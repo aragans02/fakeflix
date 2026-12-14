@@ -58,6 +58,8 @@ public enum AudioFailure: Sendable, Hashable {
     /// The book's title and author while a book plays.
     public private(set) var bookTitle: String?
     public private(set) var bookAuthor: String?
+    /// The book playing, whose place is saved on the device as it plays.
+    public private(set) var bookID: String?
     /// The book's chapters across all its parts, in order. Empty for music.
     public private(set) var chapters: [AudioChapter] = []
     /// Whether it's playing, rather than paused or stopped.
@@ -169,6 +171,7 @@ public enum AudioFailure: Sendable, Hashable {
         guard !songs.isEmpty else { return }
         loadTask?.cancel()
         kind = .music
+        bookID = nil
         bookTitle = nil
         bookAuthor = nil
         chapters = []
@@ -187,7 +190,8 @@ public enum AudioFailure: Sendable, Hashable {
         queue = parts
         chapters = Self.chapters(of: parts)
         rate = UserDefaults.standard.object(forKey: Self.rateKey) as? Float ?? 1
-        let resume = book.resumePoint ?? (0, 0)
+        bookID = book.id
+        let resume = Self.resumePoint(of: book)
         let part = chapter?.part ?? resume.part
         let start = chapter?.start ?? Ticks.duration(resume.ticks)
         load(index: part, at: start, autoplay: true)
@@ -200,6 +204,21 @@ public enum AudioFailure: Sendable, Hashable {
             self.chapters = Self.chapters(of: detailed)
             self.updateNowPlaying()
         }
+    }
+
+    /// Where a book carries on: the place saved on the device, unless the server's is newer, as after listening on
+    /// another device.
+    static func resumePoint(of book: Audiobook) -> (part: Int, ticks: Int) {
+        let server = book.resumePoint ?? (0, 0)
+        guard let local = BookPositions.position(of: book.id),
+            let part = book.parts.firstIndex(where: { $0.id == local.itemID })
+        else { return server }
+        // The server's last-played time moves with this device's own reports too, so it has to be clearly newer.
+        let serverPlayed = book.lastPlayed ?? .distantPast
+        if serverPlayed > local.saved.addingTimeInterval(60), book.listenedTicks > 0 {
+            return server
+        }
+        return (part, local.ticks)
     }
 
     /// Plays one item of the queue from the start.
@@ -345,6 +364,7 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// Stops and empties the queue.
     public func stop() {
+        savePlace()
         loadTask?.cancel()
         let ending = reporter
         let at = position
@@ -361,6 +381,7 @@ public enum AudioFailure: Sendable, Hashable {
         isPlaying = false
         position = .zero
         duration = .zero
+        bookID = nil
         bookTitle = nil
         bookAuthor = nil
         progressGeneration += 1
@@ -519,7 +540,11 @@ public enum AudioFailure: Sendable, Hashable {
         } else {
             isPlaying = false
             position = duration
-            if kind == .audiobook { setSleepTimer(minutes: nil) }
+            if kind == .audiobook {
+                setSleepTimer(minutes: nil)
+                // Heard to the end: the next listen starts from the beginning.
+                if let bookID { BookPositions.remove(bookID) }
+            }
         }
     }
 
@@ -589,9 +614,16 @@ public enum AudioFailure: Sendable, Hashable {
         ].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// Saves the place in the book playing on the device.
+    private func savePlace() {
+        guard kind == .audiobook, let bookID, let itemID = current?.id, pendingStart == nil else { return }
+        BookPositions.save(.init(itemID: itemID, ticks: Ticks.from(position), saved: .now), for: bookID)
+    }
+
     private func report(force: Bool) {
         guard let reporter, force || ContinuousClock.now - lastReport >= .seconds(10) else { return }
         lastReport = .now
+        savePlace()
         let at = position
         let paused = !isPlaying
         Task { await reporter.progress(at: at, isPaused: paused) }

@@ -505,6 +505,7 @@ struct BookView: View {
 
     private func mark(played: Bool) async {
         guard let library else { return }
+        BookPositions.remove(book.id)
         for part in book.parts {
             guard let id = part.id else { continue }
             _ = try? await (played ? library.markPlayed(id: id) : library.markUnplayed(id: id))
