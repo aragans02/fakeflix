@@ -21,9 +21,18 @@ struct SeerrSection: View {
     }
 
     var body: some View {
-        Group {
+        // A VStack, not a Group: a Group passes its modifiers to its children, and with none yet the search below
+        // would never start.
+        VStack(alignment: .leading, spacing: 0) {
             if checked, status == nil {
-                EmptyView()
+                Label(
+                    String(
+                        localized: "Couldn't reach Seerr to look for films and shows that aren't here yet.",
+                        bundle: .module, comment: "Shown when the Seerr check fails."),
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             } else if let status, !status.isUsable {
                 Label(
                     String(

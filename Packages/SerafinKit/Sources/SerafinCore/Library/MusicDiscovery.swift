@@ -18,10 +18,12 @@ public struct MusicRelease: Hashable, Sendable, Identifiable {
 /// Searches MusicBrainz, the open music database Lidarr itself uses, so what's found is what Lidarr can fetch. Only the
 /// search term is sent, with no account or anything about the user.
 public enum MusicCatalogue {
+    /// The kinds of record Lidarr's metadata profile takes beyond plain studio releases.
+    private static let allowedSecondaryTypes: Set<String> = ["Soundtrack", "Mixtape/Street"]
     private static let userAgent = "Fakeflix/1.0 ( https://github.com/aragans02/fakeflix )"
 
-    /// Albums, EPs and singles matching `term`, best matches first. Compilations, live records and the like are left
-    /// out, as Lidarr's profile leaves them out.
+    /// Albums, EPs and singles matching `term`, best matches first. Soundtracks and mixtapes are kept; compilations,
+    /// live records and the like are left out, as Lidarr's profile leaves them out.
     public static func search(_ term: String) async throws -> [MusicRelease] {
         var components = URLComponents(string: "https://musicbrainz.org/ws/2/release-group")
         components?.queryItems = [
@@ -39,7 +41,7 @@ public enum MusicCatalogue {
         else { return [] }
         return groups.compactMap { group in
             guard let id = group["id"] as? String, let title = group["title"] as? String,
-                (group["secondary-types"] as? [String] ?? []).isEmpty
+                Set(group["secondary-types"] as? [String] ?? []).isSubset(of: allowedSecondaryTypes)
             else { return nil }
             let type = group["primary-type"] as? String
             guard ["Album", "EP", "Single"].contains(type ?? "") else { return nil }
