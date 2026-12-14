@@ -11,6 +11,7 @@ public struct RootView: View {
     @Environment(AppLock.self) private var lock: AppLock?
     @Environment(AppRequests.self) private var requests: AppRequests?
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
+    @AppStorage(Accent.everywhereKey) private var themeEverywhere = true
     @State private var musicFavourites = MusicFavourites()
 
     /// Creates the root view. It expects the app's ``AppSession`` in the environment.
@@ -51,6 +52,7 @@ public struct RootView: View {
         // The accent chosen in Settings, for system controls and for the controls that set their own tint.
         .tint(accent.color)
         .environment(\.accent, accent.color)
+        .environment(\.themeEverywhere, themeEverywhere)
         // No scroll bar anywhere, in any direction. Sheets don't take this from here, so each sets it too.
         .scrollIndicators(.never)
         .modifier(AddressCheck())

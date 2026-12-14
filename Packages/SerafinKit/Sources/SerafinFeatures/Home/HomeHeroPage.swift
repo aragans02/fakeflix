@@ -15,6 +15,8 @@ struct HomeHeroPage: View {
     /// The page's size, which decides how wide a backdrop to ask for.
     @State private var size: CGSize = .zero
     @Environment(\.artwork) private var artwork
+    @Environment(\.themeEverywhere) private var themeEverywhere
+    @Environment(\.accent) private var accent
     @Environment(\.media) private var media
     @Environment(\.navigate) private var navigate
     @Environment(\.zoomNamespace) private var zoom
@@ -33,7 +35,7 @@ struct HomeHeroPage: View {
                     backdrop: backdrop,
                     backdropIsPoster: usesPoster,
                     logo: logo,
-                    tint: tint ?? startingTint,
+                    tint: themeEverywhere ? accent : tint ?? startingTint,
                     zoomNamespace: zoom,
                     playZoomNamespace: playerZoom,
                     play: play,

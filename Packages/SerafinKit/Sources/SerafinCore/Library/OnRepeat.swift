@@ -32,12 +32,7 @@ extension LibraryRepository {
             custom[Self.listenPrefix + id] = .some(minutes.map(String.init).joined(separator: " "))
         }
         preferences.customPrefs = custom
-        preferences.client = Self.listensClient
-        var request = Paths.updateDisplayPreferences(
-            displayPreferencesID: Self.listensPreferences, userID: userID, client: Self.listensClient,
-            DisplayPreferencesDto())
-        request.body = preferences
-        _ = try await client.send(request)
+        try await saveFakeflixPreferences(Self.listensPreferences, preferences)
     }
 
     /// The songs On Repeat holds: the most listened to in the last 28 days, then the most recent among equals, up to
@@ -93,10 +88,26 @@ extension LibraryRepository {
     }
 
     private func listenPreferences() async throws -> ListenPreferences {
+        try await fakeflixPreferences(Self.listensPreferences)
+    }
+
+    /// One of Fakeflix's own preference sets on the server, kept per user under the client name "Fakeflix". Jellyfin
+    /// stores these for any client, so they're a place to keep small per-user data every device can reach.
+    func fakeflixPreferences(_ id: String) async throws -> ListenPreferences {
         let request = Paths.getDisplayPreferences(
-            displayPreferencesID: Self.listensPreferences, userID: userID, client: Self.listensClient
+            displayPreferencesID: id, userID: userID, client: Self.listensClient
         ).withResponse(ListenPreferences.self)
         return try await client.send(request).value
+    }
+
+    /// Saves one of Fakeflix's preference sets.
+    func saveFakeflixPreferences(_ id: String, _ preferences: ListenPreferences) async throws {
+        var preferences = preferences
+        preferences.client = Self.listensClient
+        var request = Paths.updateDisplayPreferences(
+            displayPreferencesID: id, userID: userID, client: Self.listensClient, DisplayPreferencesDto())
+        request.body = preferences
+        _ = try await client.send(request)
     }
 
     /// The listens a set of preferences holds, without those older than 28 days or unreadable.

@@ -14,6 +14,8 @@ struct ItemDetailView: View {
     @Environment(\.zoomNamespace) private var zoom
     @Environment(AppSession.self) private var session: AppSession?
     @Environment(DownloadCenter.self) private var downloads: DownloadCenter?
+    @Environment(\.themeEverywhere) private var themeEverywhere
+    @Environment(\.accent) private var accent
     private let zoomSource: String?
     private let arrivesFromHomeHero: Bool
 
@@ -97,7 +99,8 @@ struct ItemDetailView: View {
         }
         // The artwork's colour once it's known, neutral until then: never the chosen accent, which would show for a
         // moment and then change.
-        .tint(model.tint ?? ArtworkTint.neutral)
+        // With the theme colour everywhere, the theme's; otherwise the artwork's.
+        .tint(themeEverywhere ? accent : model.tint ?? ArtworkTint.neutral)
     }
 }
 
@@ -118,6 +121,8 @@ private struct DetailContent: View {
     @Environment(\.playerZoomNamespace) private var playerZoom
     @Environment(\.media) private var media
     @Environment(\.artwork) private var artwork
+    @Environment(\.themeEverywhere) private var themeEverywhere
+    @Environment(\.accent) private var accent
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -186,7 +191,7 @@ private struct DetailContent: View {
                     // A picked season's own picture, once it has one; the show's otherwise.
                     backdrop: model.seasonArtwork?.image ?? backdrop,
                     logo: logo,
-                    tint: model.tint ?? ArtworkTint.neutral,
+                    tint: themeEverywhere ? accent : model.tint ?? ArtworkTint.neutral,
                     playZoomNamespace: playerZoom,
                     startOver: {
                         playback.play(playable, from: .beginning, zoomSource: pillZoom)

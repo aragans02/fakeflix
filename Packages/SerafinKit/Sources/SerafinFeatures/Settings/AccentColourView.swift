@@ -6,26 +6,35 @@ import SwiftUI
 /// A new colour applies at once, here and behind the sheet, so the preview and the app change together.
 struct AccentColourView: View {
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
+    @AppStorage(Accent.everywhereKey) private var everywhere = true
 
     /// The screen's title, which is also its row in Settings.
     static var title: String {
         String(
-            localized: "Accent Color", bundle: .module,
-            comment: "Title of the accent color screen, and its row in Settings.")
+            localized: "Theme Colour", bundle: .module,
+            comment: "Title of the theme colour screen, and its row in Settings.")
     }
 
     var body: some View {
         Form {
             Section {
                 AccentPicker(selection: $accent)
+            }
+            Section {
+                Toggle(
+                    String(localized: "Use Everywhere", bundle: .module, comment: "Toggle: theme colour on every screen."),
+                    isOn: $everywhere)
             } footer: {
                 Text(
-                    String(
-                        localized:
-                            "Buttons, links, selections and the tab bar take this color. Colors taken from artwork stay as they are.",
-                        bundle: .module,
-                        comment: "Settings footer under the accent color choices."
-                    )
+                    everywhere
+                        ? String(
+                            localized:
+                                "Every screen takes this colour, including film, show and player screens that would otherwise take theirs from the artwork.",
+                            bundle: .module, comment: "Footer under the theme colour toggle, when on.")
+                        : String(
+                            localized:
+                                "Buttons, links, selections and the tab bar take this colour. Film, show and player screens take their colour from the artwork.",
+                            bundle: .module, comment: "Footer under the theme colour toggle, when off.")
                 )
             }
             Section {

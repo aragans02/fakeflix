@@ -40,6 +40,8 @@ import SwiftUI
             case .playlist(let playlist): PlaylistView(playlist: playlist)
             case .mix(let mix): MixView(mix: mix)
             case .musicSearch: MusicSearchView()
+            case .imports: ImportsView()
+            case .importDetail(let saved): ImportDetailView(saved: saved)
             }
         }
     }
@@ -81,6 +83,8 @@ import SwiftUI
                     UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
                 }
             }
+            // Songs that have arrived since go into the playlists imported from Spotify and Apple Music.
+            try? await library.syncImports()
             let lists = (try? await library.musicPlaylists()) ?? []
             onRepeat = lists.first { $0.name == LibraryRepository.onRepeatName }
             playlists = lists.filter { $0.id != onRepeat?.id }
@@ -197,6 +201,11 @@ import SwiftUI
                             ChipLabel(
                                 title: String(localized: "Search", bundle: .module, comment: "Chip opening music search."),
                                 symbol: "magnifyingglass")
+                        }
+                        NavigationLink(value: AudioRoute.imports) {
+                            ChipLabel(
+                                title: String(localized: "Import", bundle: .module, comment: "Chip opening playlist import."),
+                                symbol: "square.and.arrow.down")
                         }
                         ForEach(MusicSection.allCases, id: \.self) { section in
                             NavigationLink(value: AudioRoute.musicSection(section)) {
@@ -673,20 +682,19 @@ import SwiftUI
 
         var body: some View {
             List {
-                VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 12) {
                     MixCover(mix: mix)
                         .frame(maxWidth: 240)
                         .clipShape(.rect(cornerRadius: 8, style: .continuous))
                         .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
+                        .frame(maxWidth: .infinity)
                     Text(mix.title)
                         .font(.title2.bold())
                     Text(mix.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
                     PlayShuffleButtons(songs: mix.songs)
                 }
-                .frame(maxWidth: .infinity)
                 .listRowSeparator(.hidden)
                 if mix.songs.isEmpty {
                     ContentUnavailableView(

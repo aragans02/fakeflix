@@ -26,6 +26,8 @@ enum AudioRoute: Hashable {
     case playlist(BaseItemDto)
     case mix(MusicMix)
     case musicSearch
+    case imports
+    case importDetail(PlaylistImport)
 }
 
 /// The lists the Music tab's home links to.

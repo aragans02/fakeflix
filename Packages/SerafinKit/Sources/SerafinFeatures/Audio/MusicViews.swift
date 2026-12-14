@@ -247,11 +247,22 @@ import SwiftUI
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        naming = true
+                    Menu {
+                        Button {
+                            naming = true
+                        } label: {
+                            Label(
+                                String(localized: "New Playlist", bundle: .module, comment: "Button."),
+                                systemImage: "plus")
+                        }
+                        NavigationLink(value: AudioRoute.imports) {
+                            Label(
+                                String(localized: "Import from Spotify or Apple Music", bundle: .module, comment: "Button."),
+                                systemImage: "square.and.arrow.down")
+                        }
                     } label: {
                         Image(systemName: "plus")
-                            .accessibilityLabel(String(localized: "New Playlist", bundle: .module, comment: "Button."))
+                            .accessibilityLabel(String(localized: "Add Playlist", bundle: .module, comment: "Button."))
                     }
                 }
             }
@@ -328,11 +339,12 @@ import SwiftUI
                             }
                         }
                         .frame(maxWidth: 220)
+                        .frame(maxWidth: .infinity)
                         Text(playlist.name ?? "")
                             .font(.title2.bold())
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         PlayShuffleButtons(songs: songs)
                     }
-                    .frame(maxWidth: .infinity)
                     .listRowSeparator(.hidden)
                     ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                         SongRow(song: song, showsCover: true) {
@@ -776,10 +788,9 @@ import SwiftUI
         }
 
         private var header: some View {
-            VStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(album.name ?? "")
                     .font(.title2.bold())
-                    .multilineTextAlignment(.center)
                 if let artist = album.albumArtist {
                     if let artistID = album.albumArtists?.first?.id {
                         NavigationLink(value: AudioRoute.artist(BaseItemDto(id: artistID, name: artist, type: .musicArtist))) {
@@ -793,6 +804,7 @@ import SwiftUI
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
 
         private var albumMenu: some View {
@@ -919,13 +931,13 @@ import SwiftUI
         }
 
         private var header: some View {
-            VStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 12) {
                 AudioCover(item: details ?? artist, cornerRadius: 90, symbol: "music.mic")
                     .frame(width: 180)
                     .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
+                    .frame(maxWidth: .infinity)
                 Text(artist.name ?? "")
                     .font(.largeTitle.bold())
-                    .multilineTextAlignment(.center)
                 HStack(spacing: 12) {
                     Button {
                         Task { await playMix() }

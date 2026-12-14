@@ -363,10 +363,9 @@ struct BookView: View {
                     .frame(maxWidth: 260)
                     .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
                     .padding(.top, 8)
-                VStack(spacing: 4) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(book.title)
                         .font(.title2.bold())
-                        .multilineTextAlignment(.center)
                     if let author = book.author {
                         Text(author)
                             .font(.title3)
@@ -376,6 +375,7 @@ struct BookView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 12) {
                     Button {
                         if isThisBookPlaying {

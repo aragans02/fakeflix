@@ -131,14 +131,14 @@ import SwiftUI
                         .shadow(color: .black.opacity(0.45), radius: 40, y: 20)
                         .scaleEffect(audio.isPlaying ? 1 : 0.9)
                         .animation(.spring(.bouncy), value: audio.isPlaying)
-                    VStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text(audio.current?.name ?? "")
                             .font(.largeTitle.bold())
                         Text(audio.current?.albumArtist ?? audio.current?.artists?.first ?? "")
                             .font(.title3)
                             .opacity(0.8)
                     }
-                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .lineLimit(2)
                     lyricLine
                     Spacer(minLength: 0)
@@ -176,7 +176,7 @@ import SwiftUI
             {
                 Text(lines[current].text)
                     .font(.title.bold())
-                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .id(current)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                     .animation(.easeInOut(duration: 0.35), value: current)
