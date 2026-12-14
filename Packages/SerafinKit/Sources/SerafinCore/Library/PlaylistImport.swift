@@ -79,6 +79,8 @@ public enum RequestStatus: Hashable, Sendable {
     case requested(album: String)
     /// No release of it could be found.
     case notFound
+    /// The user's Seerr account can't make requests.
+    case denied
 
     init(_ stored: String?) {
         guard let stored else {
@@ -89,10 +91,25 @@ public enum RequestStatus: Hashable, Sendable {
             self = .requested(album: String(stored.dropFirst("requested:".count)))
         } else if stored == "notfound" {
             self = .notFound
+        } else if stored == "denied" {
+            self = .denied
         } else {
             self = .waiting
         }
     }
+}
+
+/// Whether this server can fetch missing songs, as its request helper last said.
+///
+/// Requests go through a small helper the server's owner runs beside Lidarr. It reads imports from Jellyfin and
+/// stamps each user's preferences every half hour, so the app knows it's there without reaching Lidarr itself.
+public enum RequestService: Hashable, Sendable {
+    /// The helper is running and this user may request.
+    case available
+    /// The helper is running, but this user's Seerr account can't request.
+    case denied
+    /// No helper has been heard from: missing songs are only listed.
+    case unavailable
 }
 
 /// Problems reading a playlist link.
@@ -378,6 +395,17 @@ extension LibraryRepository {
             if let index = Int(key.dropFirst(prefix.count)) { statuses[index] = RequestStatus(value) }
         }
         return statuses
+    }
+
+    /// Whether missing songs can be requested on this server, from the helper's last stamp.
+    public func requestService() async -> RequestService {
+        guard let stamp = try? await fakeflixPreferences(Self.requestsPreferences).customPrefs?["helper"] ?? nil
+        else { return .unavailable }
+        let parts = stamp.split(separator: " ")
+        guard parts.count == 2, let seconds = Double(parts[1]),
+            Date().timeIntervalSince1970 - seconds < 2 * 3600
+        else { return .unavailable }
+        return parts[0] == "denied" ? .denied : .available
     }
 
     /// Saves an import, replacing the one with the same ID.

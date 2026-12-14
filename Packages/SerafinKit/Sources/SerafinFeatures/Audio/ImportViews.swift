@@ -162,6 +162,7 @@ import SwiftUI
         @State private var link = ""
         @State private var name = ""
         @State private var phase = Phase.idle
+        @State private var service = RequestService.unavailable
 
         enum Phase {
             case idle, reading, creating
@@ -190,6 +191,7 @@ import SwiftUI
                 }
                 .navigationTitle(String(localized: "Import Playlist", bundle: .module, comment: "Sheet title."))
                 .navigationBarTitleDisplayMode(.inline)
+                .task { service = await library?.requestService() ?? .unavailable }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .close) { dismiss() }
@@ -259,11 +261,7 @@ import SwiftUI
                         .font(.subheadline.weight(.medium))
                     let missing = found.tracks.count - found.matchedCount
                     if missing > 0 {
-                        Text(
-                            String(
-                                localized:
-                                    "The other \(missing) will be requested and added to the playlist as they download.",
-                                bundle: .module, comment: "What happens to missing songs."))
+                        Text(missingText(missing))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -275,6 +273,25 @@ import SwiftUI
                 ForEach(Array(found.tracks.enumerated()), id: \.offset) { _, track in
                     TrackStatusRow(track: track, status: nil)
                 }
+            }
+        }
+
+        private func missingText(_ missing: Int) -> String {
+            switch service {
+            case .available:
+                String(
+                    localized: "The other \(missing) will be requested and added to the playlist as they download.",
+                    bundle: .module, comment: "What happens to missing songs.")
+            case .denied:
+                String(
+                    localized:
+                        "Your Seerr account can't make requests, so the other \(missing) won't be fetched. They're added if they arrive another way.",
+                    bundle: .module, comment: "Missing songs when the user can't request.")
+            case .unavailable:
+                String(
+                    localized:
+                        "This server isn't set up to fetch music, so the other \(missing) are listed and added if they arrive.",
+                    bundle: .module, comment: "Missing songs when the server has no request helper.")
             }
         }
 
@@ -359,6 +376,8 @@ import SwiftUI
                     : String(localized: "Requested: \(album)", bundle: .module, comment: "Import song status.")
             case .notFound:
                 return String(localized: "No release found", bundle: .module, comment: "Import song status.")
+            case .denied:
+                return String(localized: "Not requested", bundle: .module, comment: "Import song status.")
             case .waiting, nil:
                 return String(localized: "Waiting to be requested", bundle: .module, comment: "Import song status.")
             }
@@ -369,6 +388,7 @@ import SwiftUI
             switch status {
             case .requested: return "arrow.down.circle"
             case .notFound: return "exclamationmark.circle"
+            case .denied: return "minus.circle"
             case .waiting, nil: return "clock"
             }
         }
@@ -388,6 +408,7 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @Environment(\.dismiss) private var dismiss
         @State private var statuses: [Int: RequestStatus] = [:]
+        @State private var service = RequestService.available
         @State private var isWorking = false
         @State private var confirmingDelete = false
 
@@ -403,6 +424,20 @@ import SwiftUI
                             }
                         }
                         ProgressView(value: Double(saved.matchedCount), total: Double(max(saved.tracks.count, 1)))
+                        if saved.matchedCount < saved.tracks.count, service != .available {
+                            Label(
+                                service == .denied
+                                    ? String(
+                                        localized: "Your Seerr account can't request, so missing songs aren't fetched.",
+                                        bundle: .module, comment: "Import notice.")
+                                    : String(
+                                        localized: "This server isn't set up to fetch music. Missing songs are added if they arrive.",
+                                        bundle: .module, comment: "Import notice."),
+                                systemImage: "info.circle"
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.vertical, 4)
                     if let id = saved.playlistID {
@@ -422,7 +457,8 @@ import SwiftUI
                 }
                 Section {
                     ForEach(Array(saved.tracks.enumerated()), id: \.offset) { index, track in
-                        TrackStatusRow(track: track, status: statuses[index] ?? .waiting)
+                        // Without a helper to ask for it, a missing song isn't waiting for anything.
+                        TrackStatusRow(track: track, status: statuses[index] ?? (service == .available ? .waiting : .denied))
                     }
                 } header: {
                     Text(String(localized: "Songs", bundle: .module, comment: "Section header."))
@@ -482,6 +518,7 @@ import SwiftUI
             if sync { try? await library.syncImports() }
             if let fresh = try? await library.imports().first(where: { $0.id == saved.id }) { saved = fresh }
             statuses = (try? await library.requestStatuses(of: saved.id)) ?? [:]
+            service = await library.requestService()
         }
 
         private func reread() async {
