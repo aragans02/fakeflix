@@ -22,7 +22,7 @@ struct SearchView: View {
             .searchable(
                 text: $model.query, isPresented: $isSearchPresented, placement: fieldPlacement,
                 prompt: String(
-                    localized: "Movies, shows and people", bundle: .module, comment: "Placeholder in the search field.")
+                    localized: "Films, shows and people", bundle: .module, comment: "Placeholder in the search field.")
             )
             .onSubmit(of: .search) { model.remember() }
             // A task rather than onChange, so the request that first opens this tab isn't missed.
@@ -78,9 +78,16 @@ struct SearchView: View {
         case .failed(let message):
             FailureState(message: message) { Task { await model.search(in: media) } }
         case .results(let results) where results.isEmpty:
-            ContentUnavailableView.search(text: model.term)
+            // Nothing in the library: what Seerr could fetch instead.
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.large) {
+                    ContentUnavailableView.search(text: model.term)
+                    SeerrSection(term: model.term)
+                }
+                .padding(Spacing.medium)
+            }
         case .results(let results):
-            SearchResultsView(results: results)
+            SearchResultsView(results: results, term: model.term)
                 // Opening a result covers the results, which is when a search has found what it was for.
                 .onDisappear {
                     if model.isShowingResults { model.remember() }
@@ -109,6 +116,32 @@ private struct SearchStart: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                NavigationLink {
+                    RequestsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "tray.and.arrow.down.fill")
+                            .font(.title3)
+                            .foregroundStyle(.tint)
+                            .frame(width: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Your Requests", bundle: .module, comment: "Link to the requests screen."))
+                                .font(.headline)
+                            Text(
+                                String(
+                                    localized: "Films, shows and music you've asked for, and how far each has got.",
+                                    bundle: .module, comment: "Under the Your Requests link."))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                    .padding(14)
+                    .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 16, style: .continuous))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
                 if !model.recents.isEmpty {
                     RecentSearchesList(model: model)
                 }
@@ -183,6 +216,7 @@ private struct RecentSearchesList: View {
 /// Results grouped into shows, movies, episodes, people and collections, in that order.
 private struct SearchResultsView: View {
     let results: MediaSearchResults
+    let term: String
     @ScaledMetric(relativeTo: .subheadline) private var posterWidth = 104.0
     @ScaledMetric(relativeTo: .subheadline) private var thumbnailWidth = 220.0
     @ScaledMetric(relativeTo: .subheadline) private var personWidth = 96.0
@@ -216,6 +250,7 @@ private struct SearchResultsView: View {
                     results.collections,
                     width: posterWidth
                 ) { PosterLink(item: $0) }
+                SeerrSection(term: term)
             }
             .padding(Spacing.medium)
         }
