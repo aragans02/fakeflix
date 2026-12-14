@@ -12,6 +12,7 @@ public struct RootView: View {
     @Environment(AppRequests.self) private var requests: AppRequests?
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
     @AppStorage(Accent.everywhereKey) private var themeEverywhere = true
+    @AppStorage(Accent.backgroundsKey) private var themeBackgrounds = true
     @State private var musicFavourites = MusicFavourites()
 
     /// Creates the root view. It expects the app's ``AppSession`` in the environment.
@@ -53,6 +54,7 @@ public struct RootView: View {
         .tint(accent.color)
         .environment(\.accent, accent.color)
         .environment(\.themeEverywhere, themeEverywhere)
+        .environment(\.themeBackgrounds, themeBackgrounds)
         // No scroll bar anywhere, in any direction. Sheets don't take this from here, so each sets it too.
         .scrollIndicators(.never)
         .modifier(AddressCheck())
@@ -198,7 +200,7 @@ struct MainTabs: View {
                 systemImage: "square.grid.2x2",
                 value: AppTab.library
             ) {
-                TabStack(path: $paths.library) { LibrariesView() }
+                TabStack(path: $paths.library) { LibrariesView().themeBackground() }
             }
             Tab(
                 String(localized: "Music", bundle: .module, comment: "Title of the music tab."),
@@ -215,7 +217,7 @@ struct MainTabs: View {
                 BooksTab()
             }
             Tab(value: AppTab.search, role: .search) {
-                TabStack(path: $paths.search) { SearchView() }
+                TabStack(path: $paths.search) { SearchView().themeBackground() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)

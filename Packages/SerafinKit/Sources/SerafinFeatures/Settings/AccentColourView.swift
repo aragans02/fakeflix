@@ -6,7 +6,6 @@ import SwiftUI
 /// A new colour applies at once, here and behind the sheet, so the preview and the app change together.
 struct AccentColourView: View {
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
-    @AppStorage(Accent.everywhereKey) private var everywhere = true
 
     /// The screen's title, which is also its row in Settings.
     static var title: String {
@@ -21,21 +20,7 @@ struct AccentColourView: View {
                 AccentPicker(selection: $accent)
             }
             Section {
-                Toggle(
-                    String(localized: "Use Everywhere", bundle: .module, comment: "Toggle: theme colour on every screen."),
-                    isOn: $everywhere)
-            } footer: {
-                Text(
-                    everywhere
-                        ? String(
-                            localized:
-                                "Every screen takes this colour, including film, show and player screens that would otherwise take theirs from the artwork.",
-                            bundle: .module, comment: "Footer under the theme colour toggle, when on.")
-                        : String(
-                            localized:
-                                "Buttons, links, selections and the tab bar take this colour. Film, show and player screens take their colour from the artwork.",
-                            bundle: .module, comment: "Footer under the theme colour toggle, when off.")
-                )
+                ThemeToggles()
             }
             Section {
                 AccentSample(accent: accent)
@@ -114,3 +99,34 @@ private struct AccentSample: View {
             .dynamicTypeSize(.accessibility5)
     }
 #endif
+
+/// Where the theme colour applies: every screen, and page backgrounds.
+struct ThemeToggles: View {
+    @AppStorage(Accent.everywhereKey) private var everywhere = true
+    @AppStorage(Accent.backgroundsKey) private var backgrounds = true
+
+    var body: some View {
+        Toggle(isOn: $everywhere) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(localized: "Use Everywhere", bundle: .module, comment: "Toggle: theme colour on every screen."))
+                Text(
+                    String(
+                        localized: "Film, show and player screens too, instead of colours from the artwork.",
+                        bundle: .module, comment: "Explanation under the Use Everywhere toggle."))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        Toggle(isOn: $backgrounds) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(String(localized: "Tint Backgrounds", bundle: .module, comment: "Toggle: wash backgrounds."))
+                Text(
+                    String(
+                        localized: "A faint wash of the colour across the top of each page.", bundle: .module,
+                        comment: "Explanation under the Tint Backgrounds toggle."))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}

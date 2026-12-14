@@ -9,8 +9,8 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            AccountsSection()
             AppearanceSection()
+            AccountsSection()
             PlaybackSection(server: session.account?.server, isOneOfSeveral: session.servers.count > 1)
                 // Each server keeps its own caps, so another server's section starts afresh.
                 .id(session.account?.server.id)
@@ -87,17 +87,16 @@ enum Website {
     static let support = URL(string: "https://github.com/timsullivan2019/serafin")
 }
 
-/// The accent colour, for buttons, links, selections and the tab bar, as a row that opens its own screen.
+/// The theme colour, first in Settings: every colour as a swatch, with where it applies.
 private struct AppearanceSection: View {
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
 
     var body: some View {
         Section {
-            NavigationLink(value: Route.accentColour) {
-                LabeledContent(AccentColourView.title, value: accent.name)
-            }
+            AccentPicker(selection: $accent)
+            ThemeToggles()
         } header: {
-            Text(String(localized: "Appearance", bundle: .module, comment: "Settings section header."))
+            Text(AccentColourView.title)
         }
     }
 }

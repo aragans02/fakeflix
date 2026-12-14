@@ -31,6 +31,10 @@ import SwiftUI
         let route: AudioRoute
 
         var body: some View {
+            page.themeBackground()
+        }
+
+        @ViewBuilder private var page: some View {
             switch route {
             case .album(let album): AlbumView(album: album)
             case .artist(let artist): ArtistView(artist: artist)
@@ -123,6 +127,7 @@ import SwiftUI
 
         var body: some View {
             content
+                .themeBackground()
                 .toolbar(.hidden, for: .navigationBar)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     MusicHeader(views: loadedViews, viewID: $viewID)
@@ -188,6 +193,7 @@ import SwiftUI
     private struct MusicHeader: View {
         let views: [BaseItemDto]
         @Binding var viewID: String?
+        @State private var showsTheme = false
 
         var body: some View {
             HStack(spacing: 6) {
@@ -212,6 +218,13 @@ import SwiftUI
                                 ChipLabel(title: section.title)
                             }
                         }
+                        Button {
+                            showsTheme = true
+                        } label: {
+                            ChipLabel(
+                                title: String(localized: "Theme", bundle: .module, comment: "Chip opening the theme colour."),
+                                symbol: "paintpalette")
+                        }
                         if views.count > 1 {
                             Menu {
                                 Picker(selection: $viewID) {
@@ -232,7 +245,18 @@ import SwiftUI
             }
             .padding(.leading, 8)
             .padding(.vertical, 6)
-            .background(Color.background)
+            .background { ThemeTopColour() }
+            .sheet(isPresented: $showsTheme) {
+                NavigationStack {
+                    AccentColourView()
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(role: .close) { showsTheme = false }
+                            }
+                        }
+                }
+                .presentationDetents([.medium, .large])
+            }
         }
     }
 

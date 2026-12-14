@@ -44,6 +44,7 @@ struct BooksTab: View {
     var body: some View {
         NavigationStack(path: $path) {
             BooksHome()
+                .themeBackground()
                 .navigationDestination(for: AudioRoute.self) { route in
                     AudioDestination(route: route)
                 }
