@@ -29,24 +29,30 @@ extension LibraryRepository {
         log[songID, default: []].append(now)
         var custom = (preferences.customPrefs ?? [:]).filter { !$0.key.hasPrefix(Self.listenPrefix) }
         for (id, minutes) in log {
-            custom[Self.listenPrefix + id] = minutes.map(String.init).joined(separator: " ")
+            custom[Self.listenPrefix + id] = .some(minutes.map(String.init).joined(separator: " "))
         }
         preferences.customPrefs = custom
         preferences.client = Self.listensClient
-        let request = Paths.updateDisplayPreferences(
-            displayPreferencesID: Self.listensPreferences, userID: userID, client: Self.listensClient, preferences)
+        var request = Paths.updateDisplayPreferences(
+            displayPreferencesID: Self.listensPreferences, userID: userID, client: Self.listensClient,
+            DisplayPreferencesDto())
+        request.body = preferences
         _ = try await client.send(request)
     }
 
     /// The songs On Repeat holds: the most listened to in the last 28 days, then the most recent among equals, up to
     /// `limit`. While the log is young it's topped up from the server's play counts in the same window.
     public func onRepeatSongIDs(listens: [String: [Int]], limit: Int = 25) async throws -> [String] {
-        var ids =
-            listens
-            .map { (id: $0.key, count: $0.value.count, last: $0.value.max() ?? 0) }
-            .sorted { $0.count == $1.count ? $0.last > $1.last : $0.count > $1.count }
-            .prefix(limit)
-            .map(\.id)
+        struct Entry {
+            let id: String
+            let count: Int
+            let last: Int
+        }
+        let entries: [Entry] = listens.map { key, minutes in
+            Entry(id: key, count: minutes.count, last: minutes.max() ?? 0)
+        }
+        let ranked = entries.sorted { a, b in a.count == b.count ? a.last > b.last : a.count > b.count }
+        var ids: [String] = ranked.prefix(limit).map { $0.id }
         if ids.count < 20 {
             var parameters = musicParameters(parent: nil, types: [.audio])
             parameters.filters = [.isPlayed]
@@ -86,20 +92,54 @@ extension LibraryRepository {
         return try await musicPlaylists().first { $0.id == playlistID } ?? existing
     }
 
-    private func listenPreferences() async throws -> DisplayPreferencesDto {
+    private func listenPreferences() async throws -> ListenPreferences {
         let request = Paths.getDisplayPreferences(
-            displayPreferencesID: Self.listensPreferences, userID: userID, client: Self.listensClient)
+            displayPreferencesID: Self.listensPreferences, userID: userID, client: Self.listensClient
+        ).withResponse(ListenPreferences.self)
         return try await client.send(request).value
     }
 
     /// The listens a set of preferences holds, without those older than 28 days or unreadable.
-    static func listens(in custom: [String: String]) -> [String: [Int]] {
+    static func listens(in custom: [String: String?]) -> [String: [Int]] {
         let cutoff = Int(Date().timeIntervalSince1970 / 60) - listenWindowMinutes
         var log: [String: [Int]] = [:]
-        for (key, value) in custom where key.hasPrefix(listenPrefix) {
+        for (key, stored) in custom where key.hasPrefix(listenPrefix) {
+            guard let value = stored else { continue }
             let minutes = value.split(separator: " ").compactMap { Int($0) }.filter { $0 >= cutoff }
             if !minutes.isEmpty { log[String(key.dropFirst(listenPrefix.count))] = minutes }
         }
         return log
+    }
+}
+
+/// Display preferences as the server sends them. The SDK's own type can't be used: the server puts nulls among the
+/// custom preferences, which a dictionary of strings can't hold.
+struct ListenPreferences: Codable, Sendable {
+    var id: String?
+    var sortBy: String?
+    var sortOrder: String?
+    var rememberIndexing: Bool?
+    var rememberSorting: Bool?
+    var showBackdrop: Bool?
+    var showSidebar: Bool?
+    var primaryImageHeight: Int?
+    var primaryImageWidth: Int?
+    var scrollDirection: String?
+    var customPrefs: [String: String?]?
+    var client: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id = "Id"
+        case sortBy = "SortBy"
+        case sortOrder = "SortOrder"
+        case rememberIndexing = "RememberIndexing"
+        case rememberSorting = "RememberSorting"
+        case showBackdrop = "ShowBackdrop"
+        case showSidebar = "ShowSidebar"
+        case primaryImageHeight = "PrimaryImageHeight"
+        case primaryImageWidth = "PrimaryImageWidth"
+        case scrollDirection = "ScrollDirection"
+        case customPrefs = "CustomPrefs"
+        case client = "Client"
     }
 }
