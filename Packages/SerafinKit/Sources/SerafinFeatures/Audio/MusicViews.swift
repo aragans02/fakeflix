@@ -333,7 +333,8 @@ import SwiftUI
                     VStack(spacing: 12) {
                         Group {
                             if playlist.name == LibraryRepository.onRepeatName {
-                                OnRepeatCover().clipShape(.rect(cornerRadius: 16, style: .continuous))
+                                // The name is written under the cover, so the cover goes without it.
+                                OnRepeatCover(compact: true).clipShape(.rect(cornerRadius: 16, style: .continuous))
                             } else {
                                 AudioCover(item: playlist, cornerRadius: 16, symbol: "music.note.list")
                             }
@@ -567,6 +568,7 @@ import SwiftUI
                         String(localized: "Play", bundle: .module, comment: "Button that starts playback."),
                         systemImage: "play.fill"
                     )
+                    .labelStyle(.titleAndIcon)
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
@@ -577,6 +579,7 @@ import SwiftUI
                         String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."),
                         systemImage: "shuffle"
                     )
+                    .labelStyle(.titleAndIcon)
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
