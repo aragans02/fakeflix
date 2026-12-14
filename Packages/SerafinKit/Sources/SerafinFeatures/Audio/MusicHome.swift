@@ -80,19 +80,12 @@ import SwiftUI
             recentlyPlayed = await played ?? []
             recentlyAdded = await added ?? []
 
-            let key = "uk.aragan.fakeflix.onRepeat.updated.\(library.userID)"
-            let last = UserDefaults.standard.double(forKey: key)
-            if force || Date().timeIntervalSince1970 - last > 1800 {
-                if (try? await library.refreshOnRepeat(listens: log)) != nil {
-                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
-                }
+            func loadPlaylists() async {
+                let lists = (try? await library.musicPlaylists()) ?? []
+                onRepeat = lists.first { $0.name == LibraryRepository.onRepeatName }
+                playlists = lists.filter { $0.id != onRepeat?.id }
             }
-            // Songs that have arrived since go into the playlists imported from Spotify and Apple Music.
-            try? await library.syncImports()
-            let lists = (try? await library.musicPlaylists()) ?? []
-            onRepeat = lists.first { $0.name == LibraryRepository.onRepeatName }
-            playlists = lists.filter { $0.id != onRepeat?.id }
-
+            await loadPlaylists()
             let made = await Task.detached(priority: .userInitiated) {
                 let artists = MixMaker.topArtists(in: all, listens: log)
                 let artistMixes = artists.map {
@@ -113,6 +106,18 @@ import SwiftUI
             dailyMixes = made.1.map { $0.with(cover: cover($0.cover?.id)) }
             genres = made.2
             isLoaded = true
+
+            // The page shows now; On Repeat and imported playlists catch up behind it.
+            let key = "uk.aragan.fakeflix.onRepeat.updated.\(library.userID)"
+            let last = UserDefaults.standard.double(forKey: key)
+            if force || Date().timeIntervalSince1970 - last > 1800 {
+                if (try? await library.refreshOnRepeat(listens: log)) != nil {
+                    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
+                }
+            }
+            // Songs that have arrived since go into the playlists imported from Spotify and Apple Music.
+            try? await library.syncImports()
+            await loadPlaylists()
         }
     }
 
