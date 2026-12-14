@@ -17,6 +17,7 @@ public struct SeerrResult: Decodable, Hashable, Sendable, Identifiable {
     public let firstAirDate: String?
     public let posterPath: String?
     public let overview: String?
+    public let voteAverage: Double?
     public let mediaInfo: SeerrMediaInfo?
 
     /// The film's title or the show's name.

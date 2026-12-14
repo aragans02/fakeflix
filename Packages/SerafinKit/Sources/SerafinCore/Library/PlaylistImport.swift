@@ -7,12 +7,15 @@ import JellyfinAPI
 public enum ImportSource: String, Codable, Hashable, Sendable {
     case spotify
     case appleMusic
+    /// Asked for from search: an album, EP or single found on MusicBrainz.
+    case search
 
     /// The service's name, as written on screen.
     public var name: String {
         switch self {
         case .spotify: "Spotify"
         case .appleMusic: "Apple Music"
+        case .search: "MusicBrainz"
         }
     }
 }
@@ -23,16 +26,28 @@ public struct ImportedTrack: Codable, Hashable, Sendable {
     public var artists: [String]
     public var album: String?
     public var durationMs: Int?
-    /// The Jellyfin song it matched, once there is one.
+    /// The Jellyfin song it matched, once there is one: for a whole release, one of its songs.
     public var songID: String?
+    /// "album" when this asks for a whole release rather than one song.
+    public var kind: String?
+    /// The release's MusicBrainz release-group ID, when known, which Lidarr looks up exactly.
+    public var mbid: String?
 
-    public init(title: String, artists: [String], album: String? = nil, durationMs: Int? = nil, songID: String? = nil) {
+    public init(
+        title: String, artists: [String], album: String? = nil, durationMs: Int? = nil, songID: String? = nil,
+        kind: String? = nil, mbid: String? = nil
+    ) {
         self.title = title
         self.artists = artists
         self.album = album
         self.durationMs = durationMs
         self.songID = songID
+        self.kind = kind
+        self.mbid = mbid
     }
+
+    /// Whether this asks for a whole release.
+    public var isRelease: Bool { kind == "album" }
 
     /// "Title · Artist, Artist".
     public var artistLine: String { artists.joined(separator: ", ") }
@@ -309,9 +324,20 @@ public enum PlaylistMatcher {
             guard let name = song.name else { continue }
             byTitle[normalised(name), default: []].append(song)
         }
+        var byAlbum: [String: [BaseItemDto]] = [:]
+        for song in library {
+            guard let album = song.album else { continue }
+            byAlbum[normalised(album), default: []].append(song)
+        }
         return tracks.map { track in
             var track = track
-            if track.songID == nil { track.songID = best(for: track, among: byTitle[normalised(track.title)] ?? [])?.id }
+            guard track.songID == nil else { return track }
+            if track.isRelease {
+                // A release is here once any of its songs is, by the same artist.
+                track.songID = best(for: ImportedTrack(title: track.title, artists: track.artists), among: byAlbum[normalised(track.title)] ?? [])?.id
+            } else {
+                track.songID = best(for: track, among: byTitle[normalised(track.title)] ?? [])?.id
+            }
             return track
         }
     }
@@ -439,7 +465,7 @@ extension LibraryRepository {
 
     /// Matches the missing songs of every import again and adds any that have arrived to their playlists.
     public func syncImports() async throws {
-        let saved = try await imports().filter { $0.matchedCount < $0.tracks.count && $0.playlistID != nil }
+        let saved = try await imports().filter { $0.matchedCount < $0.tracks.count }
         guard !saved.isEmpty else { return }
         let library = try await allMusicSongs()
         for one in saved { try await syncImport(one, library: library, force: false) }
@@ -453,8 +479,11 @@ extension LibraryRepository {
     {
         var updated = saved
         updated.tracks = PlaylistMatcher.match(saved.tracks, in: library)
-        guard force || updated.matchedCount != saved.matchedCount, let playlistID = updated.playlistID else {
-            return saved
+        guard force || updated.matchedCount != saved.matchedCount else { return saved }
+        // A request from search has no playlist: it's done once its songs are here.
+        guard let playlistID = updated.playlistID else {
+            try await saveImport(updated)
+            return updated
         }
         refreshAudio()
         let current = try await playlistSongs(playlistID)

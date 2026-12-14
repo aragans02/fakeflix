@@ -19,10 +19,14 @@ struct SearchView: View {
             .background(Color.background)
             .navigationTitle(String(localized: "Search", bundle: .module, comment: "Title of the search tab."))
             .profileToolbar()
+            #if os(iOS)
+                // Artists, albums and playlists found here open as they do in the Music tab.
+                .navigationDestination(for: AudioRoute.self) { AudioDestination(route: $0) }
+            #endif
             .searchable(
                 text: $model.query, isPresented: $isSearchPresented, placement: fieldPlacement,
                 prompt: String(
-                    localized: "Films, shows and people", bundle: .module, comment: "Placeholder in the search field.")
+                    localized: "Films, shows, music and people", bundle: .module, comment: "Placeholder in the search field.")
             )
             .onSubmit(of: .search) { model.remember() }
             // A task rather than onChange, so the request that first opens this tab isn't missed.
@@ -78,14 +82,23 @@ struct SearchView: View {
         case .failed(let message):
             FailureState(message: message) { Task { await model.search(in: media) } }
         case .results(let results) where results.isEmpty:
-            // Nothing in the library: what Seerr could fetch instead.
+            // No films or shows here: music that matches, and what Seerr could fetch.
             ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.large) {
-                    ContentUnavailableView.search(text: model.term)
+                VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                    Text(
+                        String(
+                            localized: "No films or shows in your library match “\(model.term)”.", bundle: .module,
+                            comment: "Shown when the library search finds no films or shows."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     SeerrSection(term: model.term)
+                    #if os(iOS)
+                        SearchMusicSection(term: model.term)
+                    #endif
                 }
                 .padding(Spacing.medium)
             }
+            .scrollDismissesKeyboard(.immediately)
         case .results(let results):
             SearchResultsView(results: results, term: model.term)
                 // Opening a result covers the results, which is when a search has found what it was for.
@@ -251,6 +264,9 @@ private struct SearchResultsView: View {
                     width: posterWidth
                 ) { PosterLink(item: $0) }
                 SeerrSection(term: term)
+                #if os(iOS)
+                    SearchMusicSection(term: term)
+                #endif
             }
             .padding(Spacing.medium)
         }
