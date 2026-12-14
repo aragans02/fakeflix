@@ -654,6 +654,7 @@ import SwiftUI
         @Environment(\.musicViewID) private var viewID
         @Environment(\.audioLibrary) private var library
         @State private var addingToPlaylist = false
+        @State private var queued = 0
 
         private var isCurrent: Bool { audio?.current?.id == song.id }
 
@@ -715,6 +716,30 @@ import SwiftUI
             .padding(.vertical, 4)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+            // Swipe right to play it next, left to add it to the end of the queue.
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button {
+                    audio?.playNext([song])
+                    queued += 1
+                } label: {
+                    Label(
+                        String(localized: "Play Next", bundle: .module, comment: "Swipe action."),
+                        systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+                .tint(.accentColor)
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button {
+                    audio?.addToQueue([song])
+                    queued += 1
+                } label: {
+                    Label(
+                        String(localized: "Add to Queue", bundle: .module, comment: "Swipe action."),
+                        systemImage: "text.line.last.and.arrowtriangle.forward")
+                }
+                .tint(.indigo)
+            }
+            .sensoryFeedback(.success, trigger: queued)
             .contextMenu { menu }
             .sheet(isPresented: $addingToPlaylist) {
                 AddToPlaylistSheet(songIDs: song.id.map { [$0] } ?? [])
@@ -786,7 +811,8 @@ import SwiftUI
         @State private var addingToPlaylist = false
 
         var body: some View {
-            ScrollView {
+            // A list, not a scroll view, so songs can be swiped to the queue.
+            List {
                 VStack(spacing: 16) {
                     AudioCover(item: album, cornerRadius: 14)
                         .frame(maxWidth: 280)
@@ -794,12 +820,12 @@ import SwiftUI
                         .padding(.top, 8)
                     header
                     PlayShuffleButtons(songs: loadedTracks)
-                    trackList
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 24)
-                .readableWidth()
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                trackList
             }
+            .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { FavouriteButton(item: album) }
@@ -875,29 +901,34 @@ import SwiftUI
         @ViewBuilder private var trackList: some View {
             switch tracks {
             case .loading:
-                ProgressView().padding(.top, 40)
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             case .failed(let message):
                 AudioUnavailable(
                     title: String(localized: "Couldn't Load Songs", bundle: .module, comment: "Album failure title."),
                     symbol: "exclamationmark.triangle", message: message
                 ) { Task { await load() } }
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             case .loaded(let songs):
                 let discs = Set(songs.compactMap(\.parentIndexNumber)).count > 1
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(songs.enumerated()), id: \.element.id) { offset, song in
-                        if discs, song.parentIndexNumber != (offset > 0 ? songs[offset - 1].parentIndexNumber : nil) {
-                            Text(
-                                String(
-                                    localized: "Disc \(song.parentIndexNumber ?? 1)", bundle: .module,
-                                    comment: "Heading over an album's disc.")
-                            )
-                            .font(.headline)
-                            .padding(.top, 16)
-                        }
-                        SongRow(song: song) {
-                            audio?.play(songs: songs, startingAt: offset)
-                        }
-                        .padding(.vertical, 2)
+                ForEach(Array(songs.enumerated()), id: \.element.id) { offset, song in
+                    if discs, song.parentIndexNumber != (offset > 0 ? songs[offset - 1].parentIndexNumber : nil) {
+                        Text(
+                            String(
+                                localized: "Disc \(song.parentIndexNumber ?? 1)", bundle: .module,
+                                comment: "Heading over an album's disc.")
+                        )
+                        .font(.headline)
+                        .padding(.top, 12)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                    }
+                    SongRow(song: song) {
+                        audio?.play(songs: songs, startingAt: offset)
                     }
                 }
             }

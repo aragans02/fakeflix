@@ -519,50 +519,96 @@ private struct ChapterList: View {
 private struct QueueList: View {
     let audio: AudioEngine
     @Environment(\.audioLibrary) private var library
+    @Environment(\.dismiss) private var dismiss
+
+    /// Where the songs after the current one start in the queue.
+    private var nextStart: Int { min(audio.index + 1, audio.queue.count) }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            List {
-                ForEach(Array(audio.queue.enumerated()), id: \.offset) { offset, song in
-                    Button {
-                        audio.jump(to: offset)
-                    } label: {
-                        HStack(spacing: 12) {
-                            AudioCover(item: song, cornerRadius: 6).frame(width: 40)
-                            VStack(alignment: .leading) {
-                                Text(song.name ?? "")
-                                    .foregroundStyle(
-                                        offset == audio.index ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                                    .lineLimit(1)
-                                Text(song.albumArtist ?? song.artists?.first ?? "")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
+        List {
+            if let current = audio.current {
+                Section {
+                    QueueRow(song: current, isCurrent: true)
+                } header: {
+                    Text(String(localized: "Now Playing", bundle: .module, comment: "Queue section header."))
+                }
+            }
+            Section {
+                ForEach(Array(audio.queue[nextStart...].enumerated()), id: \.offset) { offset, song in
+                    QueueRow(song: song, isCurrent: false)
+                        .contentShape(.rect)
+                        .onTapGesture { audio.jump(to: nextStart + offset) }
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                audio.removeFromQueue(at: IndexSet(integer: nextStart + offset))
+                            } label: {
+                                Label(
+                                    String(localized: "Remove from Queue", bundle: .module, comment: "Menu item."),
+                                    systemImage: "minus.circle")
                             }
                         }
-                    }
-                    .opacity(offset < audio.index ? 0.5 : 1)
-                    .id(offset)
-                    .deleteDisabled(offset == audio.index)
                 }
-                .onMove { audio.moveInQueue(from: $0, to: $1) }
-                .onDelete { audio.removeFromQueue(at: $0) }
+                .onMove { from, to in
+                    audio.moveInQueue(from: IndexSet(from.map { $0 + nextStart }), to: to + nextStart)
+                }
+                .deleteDisabled(true)
+            } header: {
+                Label(
+                    audio.isShuffled
+                        ? String(localized: "Shuffling", bundle: .module, comment: "Queue header while shuffled.")
+                        : String(localized: "Next Up", bundle: .module, comment: "Queue section header."),
+                    systemImage: audio.isShuffled ? "shuffle" : "list.bullet")
             }
-            .onAppear { proxy.scrollTo(audio.index, anchor: .top) }
         }
-        .navigationTitle(String(localized: "Up Next", bundle: .module, comment: "Title of the queue."))
+        .environment(\.editMode, .constant(.active))
+        .scrollContentBackground(.hidden)
+        .navigationTitle(String(localized: "Queue", bundle: .module, comment: "Title of the queue."))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { EditButton() }
-            ToolbarItem(placement: .bottomBar) {
-                Button {
-                    Task { await surpriseMe() }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Button {
+                        Task { await surpriseMe() }
+                    } label: {
+                        Label(
+                            String(localized: "Surprise Me", bundle: .module, comment: "Button that plays random songs."),
+                            systemImage: "dice")
+                    }
                 } label: {
-                    Label(
-                        String(localized: "Surprise Me", bundle: .module, comment: "Button that plays random songs."),
-                        systemImage: "dice")
+                    Image(systemName: "ellipsis")
+                        .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
                 }
             }
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 12) {
+                Button {
+                    audio.toggleShuffle()
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: "shuffle").font(.title3)
+                        Text(String(localized: "Shuffle", bundle: .module, comment: "Button.")).font(.caption)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(audio.isShuffled ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                }
+                .buttonStyle(.glass)
+                SleepTimerMenu(audio: audio) {
+                    VStack(spacing: 4) {
+                        Image(systemName: "timer").font(.title3)
+                        if let deadline = audio.sleepDeadline {
+                            Text(timerInterval: Date.now...deadline, countsDown: true)
+                                .font(.caption.monospacedDigit())
+                        } else {
+                            Text(String(localized: "Timer", bundle: .module, comment: "Sleep timer button.")).font(.caption)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .foregroundStyle(audio.sleepDeadline != nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
         }
     }
 
@@ -570,6 +616,57 @@ private struct QueueList: View {
         guard let library, let songs = try? await library.shuffledSongs(in: nil, limit: 100), !songs.isEmpty
         else { return }
         audio.play(songs: songs)
+    }
+}
+
+/// A song in the queue: cover, title and artists.
+private struct QueueRow: View {
+    let song: BaseItemDto
+    let isCurrent: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AudioCover(item: song, cornerRadius: 4).frame(width: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(song.name ?? "")
+                    .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .lineLimit(1)
+                Text((song.artists ?? []).isEmpty ? (song.albumArtist ?? "") : (song.artists ?? []).joined(separator: ", "))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .listRowBackground(Color.clear)
+    }
+}
+
+/// The sleep timer's choices, for songs as for books, with whatever label the caller gives it.
+private struct SleepTimerMenu<Label: View>: View {
+    let audio: AudioEngine
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Menu {
+            if audio.sleepDeadline != nil || audio.sleepsAtChapterEnd {
+                Button(role: .destructive) {
+                    audio.setSleepTimer(minutes: nil)
+                } label: {
+                    SwiftUI.Label(
+                        String(localized: "Turn Off Timer", bundle: .module, comment: "Cancels the sleep timer."),
+                        systemImage: "moon.zzz")
+                }
+            }
+            ForEach(BookPreferences.sleepTimers, id: \.self) { minutes in
+                Button(String(localized: "\(minutes) Minutes", bundle: .module, comment: "Sleep timer choice.")) {
+                    audio.setSleepTimer(minutes: minutes)
+                }
+            }
+        } label: {
+            label
+        }
+        .buttonStyle(.glass)
+        .accessibilityLabel(String(localized: "Sleep Timer", bundle: .module, comment: "Menu of sleep timers."))
     }
 }
 
