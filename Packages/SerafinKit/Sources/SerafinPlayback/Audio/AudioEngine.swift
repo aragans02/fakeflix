@@ -118,6 +118,8 @@ public enum AudioFailure: Sendable, Hashable {
     @ObservationIgnored private var endWatch: (any NSObjectProtocol)?
     /// Set while a new item waits to be ready before moving to where it starts, so the clock doesn't show zero.
     @ObservationIgnored private var pendingStart: Task<Void, Never>?
+    /// Notices a stream that never gets ready.
+    @ObservationIgnored private var readinessWatch: Task<Void, Never>?
     @ObservationIgnored private var sleepTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var reporter: AudioReporter?
@@ -379,12 +381,19 @@ public enum AudioFailure: Sendable, Hashable {
             failure = .unplayable
             return
         }
-        let item = AVPlayerItem(url: url)
+        // Jellyfin labels some files with types iOS doesn't know, such as audio/m4b, and the player then waits for
+        // ever. The file's own format, from its extension, is the type the player is told instead.
+        var options: [String: Any] = [:]
+        if let type = Self.mimeType(of: queue[newIndex]) {
+            options[AVURLAssetOverrideMIMETypeKey] = type
+        }
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
         item.audioTimePitchAlgorithm = .timeDomain
         player.replaceCurrentItem(with: item)
         watchEnd(of: item)
         reporter = AudioReporter(client: client, itemID: id, playSession: session)
         pendingStart?.cancel()
+        readinessWatch?.cancel()
         if start > .zero {
             // A seek before the item is ready is dropped, so this waits for it, up to half a minute.
             let time = CMTime(seconds: Double(Ticks.from(start)) / Double(Ticks.perSecond), preferredTimescale: 600)
@@ -396,8 +405,11 @@ public enum AudioFailure: Sendable, Hashable {
                     if Task.isCancelled { return }
                 }
                 guard item.status == .readyToPlay, player.currentItem === item else {
-                    // Failed or replaced: the clock takes over again, and shows any error.
-                    if player.currentItem === item { self?.pendingStart = nil }
+                    // Failed, timed out or replaced: the clock takes over again, and shows any error.
+                    if player.currentItem === item {
+                        self?.pendingStart = nil
+                        if item.status == .unknown { self?.streamTimedOut() }
+                    }
                     return
                 }
                 _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
@@ -405,8 +417,14 @@ public enum AudioFailure: Sendable, Hashable {
                 self.pendingStart = nil
                 if autoplay { self.play() }
             }
-        } else if autoplay {
-            play()
+        } else {
+            if autoplay { play() }
+            pendingStart = nil
+            readinessWatch = Task { [weak self, player] in
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled, player.currentItem === item, item.status == .unknown else { return }
+                self?.streamTimedOut()
+            }
         }
         let reporter = reporter
         let paused = !autoplay
@@ -414,6 +432,22 @@ public enum AudioFailure: Sendable, Hashable {
         lastReport = .now
         updateNowPlaying()
         loadArtwork(for: queue[newIndex])
+    }
+
+    /// The type of a file that plays as it is, from its container or extension. Nil for anything the server converts,
+    /// which arrives as HLS and says so itself.
+    static func mimeType(of item: BaseItemDto) -> String? {
+        let fromPath = item.path.flatMap { path in
+            path.split(separator: ".").last.map { String($0).lowercased() }
+        }
+        let container = (item.container?.split(separator: ",").first.map(String.init) ?? fromPath)?.lowercased()
+        switch container {
+        case "m4b", "m4a", "mp4", "aac": return "audio/mp4"
+        case "mp3": return "audio/mpeg"
+        case "flac": return "audio/flac"
+        case "wav": return "audio/wav"
+        default: return nil
+        }
     }
 
     /// The universal audio address: the file itself when iOS plays its format, otherwise AAC over HLS.
@@ -444,6 +478,14 @@ public enum AudioFailure: Sendable, Hashable {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.itemEnded() }
         }
+    }
+
+    private func streamTimedOut() {
+        Self.logger.error("Audio stream never became ready")
+        player.pause()
+        isPlaying = false
+        isBuffering = false
+        failure = .streamFailed
     }
 
     private func itemEnded() {
