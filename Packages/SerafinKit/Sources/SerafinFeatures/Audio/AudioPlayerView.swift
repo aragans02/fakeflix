@@ -52,11 +52,8 @@ struct AudioMiniPlayer: View {
 struct AudioPlayerView: View {
     @Bindable var audio: AudioEngine
     @Environment(\.dismiss) private var dismiss
-    /// Where the scrubber is while it's dragged, in seconds into the span.
+    /// Where the scrubber is while it's dragged or the player catches up, in seconds into the span.
     @State private var scrubbing: Double?
-    /// Whether a drag is under way. The slider can send a last value after it says the drag ended, which mustn't
-    /// start another.
-    @State private var isDragging = false
     @State private var showsList = false
     @State private var playTaps = 0
 
@@ -152,24 +149,10 @@ struct AudioPlayerView: View {
         let length = (span.end - span.start) / .seconds(1)
         let elapsed = scrubbing ?? ((audio.position - span.start) / .seconds(1))
         return VStack(spacing: 4) {
-            Slider(
-                value: Binding(
-                    get: { min(max(elapsed, 0), length) },
-                    set: { value in
-                        if isDragging {
-                            scrubbing = value
-                        } else {
-                            // A tap on the bar, with no drag: go straight there.
-                            seek(to: span.start + .milliseconds(Int64(value * 1000)))
-                        }
-                    }),
-                in: 0...max(length, 1),
-                onEditingChanged: { editing in
-                    isDragging = editing
-                    if !editing, let scrubbing {
-                        seek(to: span.start + .milliseconds(Int64(scrubbing * 1000)))
-                    }
-                })
+            Scrubber(
+                value: min(max(elapsed, 0), length), length: max(length, 1),
+                onChange: { scrubbing = $0 },
+                onEnd: { seek(to: span.start + .milliseconds(Int64($0 * 1000))) })
             HStack {
                 Text(AudioTime.clock(.milliseconds(Int64(elapsed * 1000))))
                 Spacer()
@@ -189,7 +172,7 @@ struct AudioPlayerView: View {
         scrubbing = (target - span.start) / .seconds(1)
         Task {
             await audio.seek(to: target)
-            if !isDragging { scrubbing = nil }
+            scrubbing = nil
         }
     }
 
@@ -334,6 +317,65 @@ struct AudioPlayerView: View {
                 : AnyShapeStyle(.secondary))
         }
         .accessibilityLabel(String(localized: "Sleep Timer", bundle: .module, comment: "Menu of sleep timers."))
+    }
+}
+
+/// The player's timeline. It reads drags itself rather than through a slider: inside a sheet, the sheet's own swipe
+/// can take the touch from a slider, which then never says the drag ended, and so never moves playback.
+private struct Scrubber: View {
+    let value: Double
+    let length: Double
+    let onChange: (Double) -> Void
+    let onEnd: (Double) -> Void
+    @State private var dragged: Double?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let shown = dragged ?? value
+            let fraction = min(max(shown / length, 0), 1)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(.secondary.opacity(0.3))
+                    .frame(height: dragged == nil ? 6 : 10)
+                Capsule()
+                    .fill(.tint)
+                    .frame(width: max(width * fraction, 6), height: dragged == nil ? 6 : 10)
+                Circle()
+                    .fill(.white)
+                    .shadow(color: .black.opacity(0.25), radius: 3)
+                    .frame(width: dragged == nil ? 14 : 22)
+                    .offset(x: width * fraction - (dragged == nil ? 7 : 11))
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        let seconds = min(max(drag.location.x / width, 0), 1) * length
+                        dragged = seconds
+                        onChange(seconds)
+                    }
+                    .onEnded { drag in
+                        let seconds = min(max(drag.location.x / width, 0), 1) * length
+                        dragged = nil
+                        onEnd(seconds)
+                    }
+            )
+            .animation(.snappy(duration: 0.15), value: dragged == nil)
+        }
+        .frame(height: 30)
+        .accessibilityElement()
+        .accessibilityLabel(String(localized: "Position", bundle: .module, comment: "The player's timeline."))
+        .accessibilityValue(AudioTime.clock(.milliseconds(Int64(value * 1000))))
+        .accessibilityAdjustableAction { direction in
+            let step = min(30, length / 20)
+            switch direction {
+            case .increment: onEnd(min(length, value + step))
+            case .decrement: onEnd(max(0, value - step))
+            @unknown default: break
+            }
+        }
     }
 }
 

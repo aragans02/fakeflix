@@ -150,6 +150,8 @@ struct AddServerView: View {
 private struct WelcomeHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
+            FakeflixLogo(height: 88)
+                .padding(.bottom, Spacing.xSmall)
             Text(String(localized: "Welcome to Fakeflix", bundle: .module, comment: "Greeting on the first screen."))
                 .typography(.largeTitle)
                 .foregroundStyle(.textPrimary)

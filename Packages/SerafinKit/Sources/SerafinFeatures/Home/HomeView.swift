@@ -42,6 +42,7 @@ struct HomeView: View {
             // poster. The bar never changes while scrolling, which kept the scroll from settling.
             .toolbar(removing: showsTitle ? nil : .title)
             .profileToolbar()
+            .modifier(LogoToolbar())
             .overlay(alignment: .top) {
                 if isRefreshing, showsHero {
                     ProgressView()
@@ -373,3 +374,19 @@ private struct LatestRowView: View {
             .dynamicTypeSize(.accessibility5)
     }
 #endif
+
+/// The logo in the top-leading corner of Home, as in other streaming apps.
+private struct LogoToolbar: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    FakeflixLogo(height: 30)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+        #else
+            content
+        #endif
+    }
+}
