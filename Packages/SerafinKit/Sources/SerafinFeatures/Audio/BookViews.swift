@@ -423,7 +423,7 @@ struct BookView: View {
                     .padding(.bottom, 8)
                 ForEach(chapters) { chapter in
                     Button {
-                        audio?.play(book: Audiobook(id: book.id, parts: parts), from: chapter)
+                        audio?.play(book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: chapter)
                     } label: {
                         HStack {
                             Text(chapter.displayTitle)

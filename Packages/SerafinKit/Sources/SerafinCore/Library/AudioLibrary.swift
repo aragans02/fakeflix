@@ -16,27 +16,33 @@ public enum AudioLibraryKind: Sendable, Hashable {
     }
 }
 
-/// An audiobook: one file, such as an M4B, or several parts in one folder that share an album tag, such as a book
-/// ripped to one MP3 per chapter. Jellyfin lists each file as an item of its own, so the parts are put together here.
+/// An audiobook: one file, such as an M4B, or several parts in one folder, such as a book ripped to one MP3 per
+/// chapter. Jellyfin lists each file as an item of its own, so the parts are put together here.
 public struct Audiobook: Identifiable, Hashable, Sendable {
     /// The folder and album the parts share, or the single file's ID.
     public let id: String
     /// The parts in listening order. Never empty.
     public let parts: [BaseItemDto]
 
+    /// The name of the folder the parts are in, which titles a book whose files carry no album tag.
+    public let folderName: String?
+
     /// Creates a book from its parts, putting them in listening order: disc, then track, then name.
-    public init(id: String, parts: [BaseItemDto]) {
+    public init(id: String, parts: [BaseItemDto], folderName: String? = nil) {
         self.id = id
         self.parts = parts.sorted(by: Self.listeningOrder)
+        self.folderName = folderName
     }
 
     /// The part whose cover and details stand for the book.
     public var first: BaseItemDto { parts[0] }
 
-    /// The book's title: the album tag the parts share, or the file's own name.
+    /// The book's title: the album tag the parts share, else the folder's name for a book in parts, else the file's
+    /// own name.
     public var title: String {
-        if parts.count > 1, let album = first.album, !album.isEmpty { return album }
-        return first.name ?? first.album ?? ""
+        if let album = first.album, !album.isEmpty, parts.allSatisfy({ $0.album == album }) { return album }
+        if parts.count > 1, let folderName, !folderName.isEmpty { return folderName }
+        return first.name ?? folderName ?? ""
     }
 
     /// Who wrote it, as the files' album artist or artist tags say.
@@ -91,23 +97,37 @@ public struct Audiobook: Identifiable, Hashable, Sendable {
         return (a.sortName ?? a.name ?? "").localizedStandardCompare(b.sortName ?? b.name ?? "") == .orderedAscending
     }
 
-    /// Puts the audiobook files Jellyfin lists into books: files in the same folder with the same album tag are
-    /// one book, and any other file is a book of its own.
-    public static func grouping(_ items: [BaseItemDto]) -> [Audiobook] {
+    /// Puts the audiobook files Jellyfin lists into books. The files in one folder are one book, unless they carry
+    /// different album tags, as in an author's folder holding several single-file books; then each album is a book.
+    ///
+    /// - Parameter folderNames: The names of the folders the files are in, by ID, for titling books whose files
+    ///   aren't tagged.
+    public static func grouping(_ items: [BaseItemDto], folderNames: [String: String] = [:]) -> [Audiobook] {
         var order: [String] = []
-        var groups: [String: [BaseItemDto]] = [:]
+        var folders: [String: [BaseItemDto]] = [:]
         for item in items {
             guard let id = item.id else { continue }
-            let key: String
-            if let album = item.album, !album.isEmpty, let parent = item.parentID {
-                key = "\(parent)|\(album)"
-            } else {
-                key = id
-            }
-            if groups[key] == nil { order.append(key) }
-            groups[key, default: []].append(item)
+            let key = item.parentID ?? id
+            if folders[key] == nil { order.append(key) }
+            folders[key, default: []].append(item)
         }
-        return order.compactMap { key in groups[key].map { Audiobook(id: key, parts: $0) } }
+        return order.flatMap { key -> [Audiobook] in
+            let files = folders[key] ?? []
+            let name = folderNames[key]
+            let albums = Set(files.compactMap { $0.album }.filter { !$0.isEmpty })
+            // Several albums in one folder, each tagged on every file: a book per album.
+            guard albums.count > 1, files.allSatisfy({ !($0.album ?? "").isEmpty }) else {
+                return [Audiobook(id: key, parts: files, folderName: name)]
+            }
+            var albumOrder: [String] = []
+            var byAlbum: [String: [BaseItemDto]] = [:]
+            for file in files {
+                let album = file.album ?? ""
+                if byAlbum[album] == nil { albumOrder.append(album) }
+                byAlbum[album, default: []].append(file)
+            }
+            return albumOrder.map { Audiobook(id: "\(key)|\($0)", parts: byAlbum[$0] ?? [], folderName: name) }
+        }
     }
 }
 
@@ -205,7 +225,24 @@ extension LibraryRepository {
         var parameters = audioParameters(parent: viewID, types: [.audioBook])
         parameters.sortBy = [.sortName]
         parameters.sortOrder = [.ascending]
-        return Audiobook.grouping(try await items(parameters))
+        let files = try await items(parameters)
+        return Audiobook.grouping(files, folderNames: try await folderNames(of: files))
+    }
+
+    /// The names of the folders `files` are in, by folder ID, asked for a hundred at a time.
+    private func folderNames(of files: [BaseItemDto]) async throws -> [String: String] {
+        var ids: [String] = []
+        for id in files.compactMap(\.parentID) where !ids.contains(id) { ids.append(id) }
+        var names: [String: String] = [:]
+        for start in stride(from: 0, to: ids.count, by: 100) {
+            var parameters = Paths.GetItemsParameters(userID: userID)
+            parameters.ids = Array(ids[start..<min(start + 100, ids.count)])
+            parameters.enableImages = false
+            for folder in try await items(parameters) {
+                if let id = folder.id, let name = folder.name { names[id] = name }
+            }
+        }
+        return names
     }
 
     /// One part of a book with its chapters, for playing it.
