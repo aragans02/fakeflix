@@ -11,11 +11,58 @@ extension EnvironmentValues {
     @Entry var audioLibrary: LibraryRepository? = nil
 }
 
+extension EnvironmentValues {
+    /// The music library the Music tab is browsing, or nil for all of them.
+    @Entry var musicViewID: String? = nil
+}
+
 /// A screen in the Music or Books tab.
 enum AudioRoute: Hashable {
     case album(BaseItemDto)
     case artist(BaseItemDto)
     case book(Audiobook)
+    case musicSection(MusicSection)
+    case genre(BaseItemDto)
+    case playlist(BaseItemDto)
+}
+
+/// The lists the Music tab's home links to.
+enum MusicSection: Hashable, CaseIterable {
+    case albums, artists, songs, genres, playlists, favourites
+
+    var title: String {
+        switch self {
+        case .albums: String(localized: "Albums", bundle: .module, comment: "Music section.")
+        case .artists: String(localized: "Artists", bundle: .module, comment: "Music section.")
+        case .songs: String(localized: "Songs", bundle: .module, comment: "Music section.")
+        case .genres: String(localized: "Genres", bundle: .module, comment: "Music section.")
+        case .playlists: String(localized: "Playlists", bundle: .module, comment: "Music section.")
+        case .favourites: String(localized: "Favourites", bundle: .module, comment: "Music section.")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .albums: "square.stack"
+        case .artists: "music.mic"
+        case .songs: "music.note"
+        case .genres: "guitars"
+        case .playlists: "music.note.list"
+        case .favourites: "heart"
+        }
+    }
+}
+
+extension MusicSearchScope {
+    var title: String {
+        switch self {
+        case .all: String(localized: "All", bundle: .module, comment: "Search scope.")
+        case .artists: String(localized: "Artists", bundle: .module, comment: "Music section.")
+        case .albums: String(localized: "Albums", bundle: .module, comment: "Music section.")
+        case .songs: String(localized: "Songs", bundle: .module, comment: "Music section.")
+        case .playlists: String(localized: "Playlists", bundle: .module, comment: "Music section.")
+        }
+    }
 }
 
 /// A square cover: an album's, a book's, or a song's album's, loaded through the shared pipeline.

@@ -11,6 +11,7 @@ public struct RootView: View {
     @Environment(AppLock.self) private var lock: AppLock?
     @Environment(AppRequests.self) private var requests: AppRequests?
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
+    @State private var musicFavourites = MusicFavourites()
 
     /// Creates the root view. It expects the app's ``AppSession`` in the environment.
     public init() {}
@@ -34,6 +35,7 @@ public struct RootView: View {
                     .environment(\.artwork, session.artwork)
                     .environment(\.audioLibrary, library)
                     .environment(session.audio)
+                    .environment(musicFavourites)
                     .environment(session.downloads)
                     .environment(
                         \.signInEnded,

@@ -58,30 +58,58 @@ struct AudioPlayerView: View {
     @State private var settle: Task<Void, Never>?
     @State private var showsList = false
     @State private var playTaps = 0
+    @State private var showsLyrics = false
+    @State private var showsStudio = false
+    @State private var addingToPlaylist: [String]?
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.audioLibrary) private var library
+    @Environment(MusicFavourites.self) private var favourites: MusicFavourites?
 
     var body: some View {
-        VStack(spacing: 20) {
-            Capsule()
-                .fill(.secondary.opacity(0.5))
-                .frame(width: 40, height: 5)
-                .padding(.top, 8)
-            Spacer(minLength: 0)
-            AudioCover(item: audio.current, cornerRadius: 16, symbol: isBook ? "book.closed" : "music.note")
-                .frame(maxWidth: 340)
-                .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
-                .scaleEffect(audio.isPlaying || isBook ? 1 : 0.86)
-                .animation(.spring(.bouncy), value: audio.isPlaying)
-            Spacer(minLength: 0)
-            titles
-            scrubber
-            controls
-            bottomRow
+        Group {
+            if verticalSizeClass == .compact {
+                // Landscape on a phone: the cover on the left, everything else beside it.
+                HStack(spacing: 28) {
+                    centrePiece
+                        .frame(maxHeight: .infinity)
+                    VStack(spacing: 14) {
+                        Spacer(minLength: 0)
+                        titles
+                        scrubber
+                        controls
+                        bottomRow
+                    }
+                    .frame(maxWidth: 420)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 12)
+            } else {
+                VStack(spacing: 20) {
+                    Capsule()
+                        .fill(.secondary.opacity(0.5))
+                        .frame(width: 40, height: 5)
+                        .padding(.top, 8)
+                    Spacer(minLength: 0)
+                    centrePiece
+                    Spacer(minLength: 0)
+                    titles
+                    scrubber
+                    controls
+                    bottomRow
+                }
+                .padding(.horizontal, 28)
+                .padding(.bottom, 16)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            }
         }
-        .padding(.horizontal, 28)
-        .padding(.bottom, 16)
-        .frame(maxWidth: 520)
-        .frame(maxWidth: .infinity)
         .background { backdrop }
+        .fullScreenCover(isPresented: $showsStudio) {
+            StudioModeView(audio: audio)
+        }
+        .sheet(item: Binding(get: { addingToPlaylist.map(SongIDs.init) }, set: { addingToPlaylist = $0?.ids })) {
+            AddToPlaylistSheet(songIDs: $0.ids)
+        }
         .sheet(isPresented: $showsList) {
             NavigationStack {
                 Group {
@@ -102,6 +130,22 @@ struct AudioPlayerView: View {
 
     private var isBook: Bool { audio.kind == .audiobook }
 
+    /// The cover, or the lyrics in its place.
+    @ViewBuilder private var centrePiece: some View {
+        if showsLyrics, !isBook {
+            LyricsView(audio: audio)
+                .frame(maxWidth: 520)
+                .transition(.opacity)
+        } else {
+            AudioCover(item: audio.current, cornerRadius: 16, symbol: isBook ? "book.closed" : "music.note")
+                .frame(maxWidth: 340)
+                .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
+                .scaleEffect(audio.isPlaying || isBook ? 1 : 0.86)
+                .animation(.spring(.bouncy), value: audio.isPlaying)
+                .transition(.opacity)
+        }
+    }
+
     private var backdrop: some View {
         AudioCover(item: audio.current, cornerRadius: 0)
             .scaledToFill()
@@ -112,6 +156,56 @@ struct AudioPlayerView: View {
     }
 
     private var titles: some View {
+        HStack(alignment: .top, spacing: 12) {
+            titleText
+            if !isBook, let song = audio.current {
+                FavouriteButton(item: song)
+                    .font(.title2)
+                songMenu(song)
+            }
+        }
+    }
+
+    private func songMenu(_ song: BaseItemDto) -> some View {
+        Menu {
+            Button {
+                addingToPlaylist = song.id.map { [$0] }
+            } label: {
+                Label(
+                    String(localized: "Add to Playlist…", bundle: .module, comment: "Menu item."),
+                    systemImage: "text.badge.plus")
+            }
+            Button {
+                startMix(from: song)
+            } label: {
+                Label(
+                    String(localized: "Start Mix", bundle: .module, comment: "Menu item that plays similar songs."),
+                    systemImage: "dot.radiowaves.left.and.right")
+            }
+            Button {
+                showsStudio = true
+            } label: {
+                Label(
+                    String(localized: "Studio Mode", bundle: .module, comment: "Menu item for the full-screen view."),
+                    systemImage: "sparkles.tv")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle.fill")
+                .font(.title2)
+                .symbolRenderingMode(.hierarchical)
+                .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
+        }
+        .foregroundStyle(.primary)
+    }
+
+    private func startMix(from song: BaseItemDto) {
+        guard let library, let id = song.id else { return }
+        Task {
+            if let mix = try? await library.instantMix(from: id), !mix.isEmpty { audio.play(songs: mix) }
+        }
+    }
+
+    private var titleText: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(isBook ? (audio.currentChapter?.displayTitle ?? audio.current?.name ?? "") : (audio.current?.name ?? ""))
                 .font(.title3.bold())
@@ -122,6 +216,9 @@ struct AudioPlayerView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            if let quality = audio.quality {
+                QualityBadge(quality: quality)
+            }
             if let failure = audio.failure {
                 Label(failure.message, systemImage: "exclamationmark.triangle")
                     .font(.footnote)
@@ -253,10 +350,32 @@ struct AudioPlayerView: View {
                 Spacer()
                 sleepMenu
                 Spacer()
+            } else {
+                toggle(
+                    "quote.bubble", on: showsLyrics,
+                    String(localized: "Lyrics", bundle: .module, comment: "Button that shows lyrics.")
+                ) {
+                    withAnimation(.snappy) { showsLyrics.toggle() }
+                }
+                Spacer()
+                toggle(
+                    "shuffle", on: audio.isShuffled,
+                    String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles.")
+                ) { audio.toggleShuffle() }
+                Spacer()
             }
             RoutePicker()
                 .frame(width: 44, height: 44)
             Spacer()
+            if !isBook {
+                toggle(
+                    audio.repeatMode == .one ? "repeat.1" : "repeat", on: audio.repeatMode != .off,
+                    audio.repeatMode == .one
+                        ? String(localized: "Repeat One", bundle: .module, comment: "Repeat setting.")
+                        : String(localized: "Repeat", bundle: .module, comment: "Button that repeats.")
+                ) { audio.cycleRepeat() }
+                Spacer()
+            }
             Button {
                 showsList = true
             } label: {
@@ -271,6 +390,19 @@ struct AudioPlayerView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
+    }
+
+    private func toggle(_ symbol: String, on: Bool, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .frame(width: 44, height: 44)
+                .background(on ? AnyShapeStyle(.white.opacity(0.18)) : AnyShapeStyle(.clear), in: .circle)
+                .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var speedMenu: some View {
@@ -364,36 +496,61 @@ private struct ChapterList: View {
     }
 }
 
-/// The songs queued, the one playing marked, each playing from there.
+/// The songs queued, the one playing marked, each playing from there. Drag to reorder, swipe to remove.
 private struct QueueList: View {
     let audio: AudioEngine
+    @Environment(\.audioLibrary) private var library
 
     var body: some View {
         ScrollViewReader { proxy in
-            List(Array(audio.queue.enumerated()), id: \.offset) { offset, song in
-                Button {
-                    audio.jump(to: offset)
-                } label: {
-                    HStack(spacing: 12) {
-                        AudioCover(item: song, cornerRadius: 6).frame(width: 40)
-                        VStack(alignment: .leading) {
-                            Text(song.name ?? "")
-                                .foregroundStyle(offset == audio.index ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                                .lineLimit(1)
-                            Text(song.albumArtist ?? song.artists?.first ?? "")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            List {
+                ForEach(Array(audio.queue.enumerated()), id: \.offset) { offset, song in
+                    Button {
+                        audio.jump(to: offset)
+                    } label: {
+                        HStack(spacing: 12) {
+                            AudioCover(item: song, cornerRadius: 6).frame(width: 40)
+                            VStack(alignment: .leading) {
+                                Text(song.name ?? "")
+                                    .foregroundStyle(
+                                        offset == audio.index ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                                    .lineLimit(1)
+                                Text(song.albumArtist ?? song.artists?.first ?? "")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
                         }
                     }
+                    .opacity(offset < audio.index ? 0.5 : 1)
+                    .id(offset)
+                    .deleteDisabled(offset == audio.index)
                 }
-                .opacity(offset < audio.index ? 0.5 : 1)
-                .id(offset)
+                .onMove { audio.moveInQueue(from: $0, to: $1) }
+                .onDelete { audio.removeFromQueue(at: $0) }
             }
             .onAppear { proxy.scrollTo(audio.index, anchor: .top) }
         }
         .navigationTitle(String(localized: "Up Next", bundle: .module, comment: "Title of the queue."))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { EditButton() }
+            ToolbarItem(placement: .bottomBar) {
+                Button {
+                    Task { await surpriseMe() }
+                } label: {
+                    Label(
+                        String(localized: "Surprise Me", bundle: .module, comment: "Button that plays random songs."),
+                        systemImage: "dice")
+                }
+            }
+        }
+    }
+
+    private func surpriseMe() async {
+        guard let library, let songs = try? await library.shuffledSongs(in: nil, limit: 100), !songs.isEmpty
+        else { return }
+        audio.play(songs: songs)
     }
 }
 
