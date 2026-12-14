@@ -7,6 +7,9 @@
     "Play" : {
       "comment" : "Shortcuts' name for the shortcut that plays a movie, show or episode."
     },
+    "Play ${item}" : {
+
+    },
     "Search" : {
       "comment" : "Shortcuts' name for the shortcut that searches the library."
     }

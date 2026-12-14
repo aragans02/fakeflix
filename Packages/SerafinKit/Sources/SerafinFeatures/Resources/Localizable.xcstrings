@@ -4,6 +4,32 @@
     "%@" : {
       "comment" : "Text from the library or the app, shown as it is."
     },
+    "%@ · %@" : {
+      "comment" : "A title's kind and year in Siri, Shortcuts and Spotlight, such as Movie · 2010.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ downloaded" : {
+      "comment" : "Under Cancel Download: how much has arrived, such as 42% downloaded."
+    },
+    "%@ left" : {
+      "comment" : "Time left in a book, such as 3 hr left.\nTime left in a book."
+    },
+    "%@ per episode" : {
+      "comment" : "A show's run time: how long its episodes run on average, such as 45 min per episode."
+    },
+    "%@ reports this as its own address, and answers there." : {
+      "comment" : "Under the offer to add the address a server gives for itself on its own network. The argument is the server's name."
+    },
+    "%@ reports this as its own address, and answers there. Fakeflix uses whichever address answers best where you are." : {
+      "comment" : "Message of the question offering to add the address a server gives for itself, once it's added. The argument is the server's name."
+    },
     "%@ Saved to your Jellyfin account, so your other Jellyfin apps follow them too." : {
       "comment" : "Footer under the language settings: what the subtitle mode does, then where they're saved."
     },
@@ -18,31 +44,8 @@
         }
       }
     },
-    "%@ downloaded" : {
-      "comment" : "Under Cancel Download: how much has arrived, such as 42% downloaded."
-    },
-    "%@ per episode" : {
-      "comment" : "A show's run time: how long its episodes run on average, such as 45 min per episode."
-    },
-    "%@ reports this as its own address, and answers there." : {
-      "comment" : "Under the offer to add the address a server gives for itself on its own network. The argument is the server's name."
-    },
-    "%@ reports this as its own address, and answers there. Fakeflix uses whichever address answers best where you are." : {
-      "comment" : "Message of the question offering to add the address a server gives for itself, once it's added. The argument is the server's name."
-    },
     "%@ uses HTTP, so your sign-in and what you watch cross your network unencrypted. Only connect on a network you trust, like your home Wi-Fi." : {
       "comment" : "Warning before connecting over plain HTTP. The argument is the server's name."
-    },
-    "%@ · %@" : {
-      "comment" : "A title's kind and year in Siri, Shortcuts and Spotlight, such as Movie · 2010.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ · %2$@"
-          }
-        }
-      }
     },
     "%@, %@" : {
       "comment" : "Spoken value of a library's sort button: what it sorts by, then which way, such as Name, A to Z.",
@@ -62,6 +65,29 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$@. %2$@"
+          }
+        }
+      }
+    },
+    "%lld episodes" : {
+      "comment" : "How many episodes a season has, under its name in the season menu, such as 10 episodes.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld episode"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld episodes"
+                }
+              }
+            }
           }
         }
       }
@@ -92,28 +118,8 @@
     "%lld Mbps" : {
       "comment" : "Streaming quality cap in megabits per second, such as 8 Mbps."
     },
-    "%lld episodes" : {
-      "comment" : "How many episodes a season has, under its name in the season menu, such as 10 episodes.",
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld episode"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld episodes"
-                }
-              }
-            }
-          }
-        }
-      }
+    "%lld Minutes" : {
+      "comment" : "Sleep timer choice."
     },
     "%lld movies and shows" : {
       "comment" : "A number of movies and shows: in Shortcuts, and on a person's page.",
@@ -179,6 +185,15 @@
     "Add" : {
       "comment" : "Button that adds the typed address to a server."
     },
+    "Add a Books library with your audiobooks to your Jellyfin server and they show here." : {
+      "comment" : "Books tab empty message."
+    },
+    "Add a movie or TV library on your server and it appears here." : {
+      "comment" : "Explanation when there are no movie or TV libraries."
+    },
+    "Add a music library to your Jellyfin server and it shows here." : {
+      "comment" : "Music tab empty message."
+    },
     "Add Account" : {
       "comment" : "Settings row: sign in another user."
     },
@@ -188,11 +203,11 @@
     "Add Server" : {
       "comment" : "Title of the add server screen, and its row in Settings."
     },
-    "Add a movie or TV library on your server and it appears here." : {
-      "comment" : "Explanation when there are no movie or TV libraries."
-    },
     "Add to Favorites" : {
       "comment" : "Button and menu item that adds an item to the favorites."
+    },
+    "Add to Queue" : {
+      "comment" : "Menu item that queues a song last."
     },
     "Added to Favorites" : {
       "comment" : "Spoken once a favorite is added."
@@ -209,11 +224,20 @@
     "After 1 Minute" : {
       "comment" : "Lock grace period."
     },
+    "After 5 Minutes" : {
+      "comment" : "Lock grace period."
+    },
     "After 15 Minutes" : {
       "comment" : "Lock grace period."
     },
-    "After 5 Minutes" : {
-      "comment" : "Lock grace period."
+    "Albums" : {
+      "comment" : "Music section."
+    },
+    "All" : {
+      "comment" : "Filter of books."
+    },
+    "All Books" : {
+      "comment" : "Heading over every book."
     },
     "All Caught Up" : {
       "comment" : "Title when every movie and show has been watched."
@@ -224,17 +248,17 @@
     "All Years" : {
       "comment" : "Year filter: no filter."
     },
-    "Also Use %@ at Home?" : {
-      "comment" : "Title of the question, once a server is added, offering to add its address on the user's own network. The argument is the address, such as 192.168.1.20:8096."
-    },
-    "Also Use %@ over Tailscale?" : {
-      "comment" : "Title of the question, once a server is added, offering to add its Tailscale address. The argument is the address, such as 100.101.102.103:8096."
-    },
     "Also use %@ at home" : {
       "comment" : "Offer to add a server's address on the user's own network. The argument is the address, such as 192.168.1.20:8096."
     },
+    "Also Use %@ at Home?" : {
+      "comment" : "Title of the question, once a server is added, offering to add its address on the user's own network. The argument is the address, such as 192.168.1.20:8096."
+    },
     "Also use %@ over Tailscale" : {
       "comment" : "Offer to add a server's Tailscale address. The argument is the address, such as 100.101.102.103:8096."
+    },
+    "Also Use %@ over Tailscale?" : {
+      "comment" : "Title of the question, once a server is added, offering to add its Tailscale address. The argument is the address, such as 100.101.102.103:8096."
     },
     "Always" : {
       "comment" : "Subtitle mode: always on."
@@ -248,20 +272,35 @@
     "Appearance" : {
       "comment" : "Settings section header."
     },
+    "Artist" : {
+      "comment" : "Sort order."
+    },
+    "Artists" : {
+      "comment" : "Music section."
+    },
     "Audio" : {
       "comment" : "Detail fact: the audio's languages or format."
-    },
-    "Audio Language" : {
-      "comment" : "Settings row: the preferred audio language."
     },
     "Audio and Subtitles" : {
       "comment" : "Title of the audio and subtitles settings, and its row in Settings."
     },
+    "Audio Language" : {
+      "comment" : "Settings row: the preferred audio language."
+    },
+    "Author" : {
+      "comment" : "Sort order."
+    },
     "Automatic" : {
       "comment" : "Subtitle mode: as the video marks them."
     },
+    "Back 15 Seconds" : {
+      "comment" : "Button."
+    },
     "Below Maximum, your server converts videos above the download quality, so they take less space. Downloads are kept on this device only, not in your backups, and are removed when you sign out." : {
       "comment" : "Settings footer under the download quality and the downloads row."
+    },
+    "Books" : {
+      "comment" : "Title of the books tab."
     },
     "Buttons, links, selections and the tab bar take this color. Colors taken from artwork stay as they are." : {
       "comment" : "Settings footer under the accent color choices."
@@ -303,13 +342,10 @@
       "comment" : "Row of an item's cast and crew."
     },
     "Chapter %lld" : {
-      "comment" : "The name of a chapter the file doesn't name, such as Chapter 3."
+      "comment" : "A chapter without a name.\nThe name of a chapter the file doesn't name, such as Chapter 3."
     },
     "Chapters" : {
-      "comment" : "Row of a movie's or episode's chapters."
-    },
-    "Check This Server's Certificate" : {
-      "comment" : "Title of the certificate check."
+      "comment" : "Button that lists chapters.\nHeading over a book's chapters.\nRow of a movie's or episode's chapters.\nTitle of the chapter list."
     },
     "Check that the server is running and that you're connected to the internet." : {
       "comment" : "Explanation when the server doesn't answer."
@@ -319,6 +355,9 @@
     },
     "Check them and try again." : {
       "comment" : "Explanation when sign-in is refused."
+    },
+    "Check This Server's Certificate" : {
+      "comment" : "Title of the certificate check."
     },
     "Clear" : {
       "comment" : "Button that forgets recent searches."
@@ -362,23 +401,38 @@
     "Connect to your Jellyfin server to start watching." : {
       "comment" : "Explanation on the first screen."
     },
-    "Connected via Tailscale." : {
-      "comment" : "Under a server's addresses: Fakeflix is connected through its Tailscale address."
-    },
     "Connected via home network." : {
       "comment" : "Under a server's addresses: Fakeflix is connected through its address on the user's own network."
     },
     "Connected via remote address." : {
       "comment" : "Under a server's addresses: Fakeflix is connected through its address on the internet."
     },
-    "Continue Watching" : {
-      "comment" : "Started movies and episodes: the Home row, and the shortcut that plays the latest of them."
+    "Connected via Tailscale." : {
+      "comment" : "Under a server's addresses: Fakeflix is connected through its Tailscale address."
     },
     "Continue as %@" : {
       "comment" : "Button that signs back in as a saved user, such as Continue as Alice."
     },
+    "Continue Listening" : {
+      "comment" : "Row of books the user has started."
+    },
+    "Continue Watching" : {
+      "comment" : "Started movies and episodes: the Home row, and the shortcut that plays the latest of them."
+    },
     "Couldn't finish downloading" : {
       "comment" : "A failed download's status."
+    },
+    "Couldn't Load Albums" : {
+      "comment" : "Artist failure title."
+    },
+    "Couldn't Load Books" : {
+      "comment" : "Books tab failure title."
+    },
+    "Couldn't Load Music" : {
+      "comment" : "Music tab failure title."
+    },
+    "Couldn't Load Songs" : {
+      "comment" : "Album failure title."
     },
     "Couldn't prepare the video" : {
       "comment" : "A failed download's status: its file arrived, but Fakeflix couldn't make it ready to play."
@@ -413,6 +467,9 @@
     "Director" : {
       "comment" : "A crew member's job on a detail screen."
     },
+    "Disc %lld" : {
+      "comment" : "Heading over an album's disc."
+    },
     "Doesn't answer" : {
       "comment" : "Spoken for an address that didn't answer the test."
     },
@@ -425,11 +482,11 @@
     "Download Next Unwatched" : {
       "comment" : "Menu on a show's page that downloads the next episodes not yet watched, with a choice of how many."
     },
-    "Download Quality" : {
-      "comment" : "Settings row: the most bandwidth a downloaded video may take."
-    },
     "Download over Cellular" : {
       "comment" : "Settings switch that lets downloads use cellular data."
+    },
+    "Download Quality" : {
+      "comment" : "Settings row: the most bandwidth a downloaded video may take."
     },
     "Downloading, %@" : {
       "comment" : "A download's status while it's on its way. The value is a percentage, such as 42%."
@@ -449,6 +506,9 @@
     "Encrypted" : {
       "comment" : "Spoken for the lock beside an HTTPS server's address in Settings."
     },
+    "End of Chapter" : {
+      "comment" : "Sleep timer choice."
+    },
     "Enter your server's address, such as jellyfin.example.com or 192.168.1.20:8096." : {
       "comment" : "Explanation when a server address can't be used."
     },
@@ -467,17 +527,50 @@
     "Extra Large" : {
       "comment" : "Subtitle size."
     },
+    "Fakeflix couldn't open its list of servers. Unlock your device and try again." : {
+      "comment" : "Explanation when the saved server list can't be read."
+    },
+    "Fakeflix couldn't update its downloads on this device. Try again in a moment." : {
+      "comment" : "Explanation when the list of downloads can't be read or saved."
+    },
+    "Fakeflix is based on Serafin by Timothy Sullivan, open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0." : {
+      "comment" : "Footer under the list of open-source licenses."
+    },
+    "Fakeflix Is Locked" : {
+      "comment" : "Title of the lock screen."
+    },
+    "Fakeflix locks when it opens, and again once it has been in the background for this long. Spotlight and Siri don't show your library while the lock is on." : {
+      "comment" : "Settings footer under the lock while it's on."
+    },
+    "Fakeflix only uses unencrypted connections on your own network. Use the server's https:// address instead." : {
+      "comment" : "Explanation when plain HTTP to a public server is refused."
+    },
+    "Fakeflix skips these when the server marks them, and says so briefly. Otherwise it offers to skip them. Credits offer the next episode, which plays by itself when your account plays the next episode automatically." : {
+      "comment" : "Settings footer under the stretches the player skips without asking."
+    },
+    "Fakeflix uses whichever address answers best where you are: one at home on Wi-Fi, a remote one on cellular. Your sign-in works at all of them." : {
+      "comment" : "Footer explaining how Fakeflix picks among a server's addresses."
+    },
+    "Fakeflix works with Jellyfin 10.10 or newer and is tested through %@. This server runs %@." : {
+      "comment" : "Explanation when the server is too old. The first argument is the newest Jellyfin version Fakeflix is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
+    },
     "Favorites" : {
       "comment" : "Favorites: the library filter chip, and the Library tab's row and grid."
     },
     "Fills in this name" : {
       "comment" : "Hint on a user picture on the sign-in screen, for a user with a password."
     },
+    "Filter" : {
+      "comment" : "Prompt of a list's filter field."
+    },
     "Find movies, shows, episodes, people and collections by name." : {
       "comment" : "Explanation before anything is searched."
     },
     "Fingerprint" : {
       "comment" : "VoiceOver label of a fingerprint."
+    },
+    "Finished" : {
+      "comment" : "A book heard to the end.\nFilter of books."
     },
     "First Aired" : {
       "comment" : "Detail fact: when a show started."
@@ -496,6 +589,9 @@
     },
     "Format" : {
       "comment" : "Detail screen column heading."
+    },
+    "Forward 30 Seconds" : {
+      "comment" : "Button."
     },
     "Generated" : {
       "comment" : "Choice in the player for subtitles the device generates from the audio."
@@ -545,8 +641,23 @@
     "Intros" : {
       "comment" : "Settings switch: skip intros by themselves."
     },
+    "iOS Blocked This Connection" : {
+      "comment" : "Title when iOS refuses plain HTTP to an address."
+    },
+    "iOS couldn't read or save your sign-in. Restart your device and try again." : {
+      "comment" : "Explanation when the Keychain fails."
+    },
+    "iOS doesn't allow unencrypted connections to this address. Use the server's https:// address instead." : {
+      "comment" : "Explanation when iOS refuses plain HTTP to an address."
+    },
+    "iOS doesn't recognize the certificate for %@. Compare this SHA-256 fingerprint with the one your server shows, and trust it only if they match." : {
+      "comment" : "Explanation of the certificate check. The argument is the server's host name."
+    },
     "It may have been removed from your library." : {
       "comment" : "Explanation when an item is missing."
+    },
+    "jellyfin.example.com" : {
+      "comment" : "Example in the address field."
     },
     "Keeps your library private when someone else picks up this device, and out of Spotlight and Siri." : {
       "comment" : "Settings footer under the lock while it's off."
@@ -563,8 +674,11 @@
     "Latest in %@" : {
       "comment" : "Home row of a library's newest items, such as Latest in Movies."
     },
+    "Less" : {
+      "comment" : "Button that shortens text."
+    },
     "Library" : {
-      "comment" : "Title of the library tab."
+      "comment" : "Menu of libraries.\nTitle of the library tab."
     },
     "Licenses" : {
       "comment" : "Title of the licenses screen, and its row in Settings."
@@ -583,6 +697,9 @@
     },
     "Lowest First" : {
       "comment" : "Library sort direction for ratings."
+    },
+    "Mark as Finished" : {
+      "comment" : "Menu item that marks a book heard."
     },
     "Mark as Unwatched" : {
       "comment" : "Button and menu item that marks an item not watched."
@@ -606,7 +723,7 @@
       "comment" : "One audio channel."
     },
     "More" : {
-      "comment" : "Menu of more things to do with an item."
+      "comment" : "Button that shows all text.\nMenu button.\nMenu of more things to do with an item."
     },
     "More Episodes" : {
       "comment" : "Row of other episodes."
@@ -644,20 +761,35 @@
     "Movies, shows and people" : {
       "comment" : "Placeholder in the search field."
     },
+    "Music" : {
+      "comment" : "Title of the music tab."
+    },
     "Name" : {
-      "comment" : "Library sort option: alphabetical."
+      "comment" : "Library sort option: alphabetical.\nSort order."
     },
     "Newest First" : {
       "comment" : "Library sort direction for dates."
     },
+    "Next" : {
+      "comment" : "Button."
+    },
+    "Next Chapter" : {
+      "comment" : "Button."
+    },
     "Next Up" : {
       "comment" : "Home row of next episodes."
+    },
+    "No Audiobooks" : {
+      "comment" : "Books tab empty title."
     },
     "No Collections" : {
       "comment" : "Title when there are no collections."
     },
     "No Downloads" : {
       "comment" : "Title on the downloads screen when nothing is downloaded."
+    },
+    "No episodes in this season yet." : {
+      "comment" : "Shown under the season menu for a season with no episodes."
     },
     "No Favorites" : {
       "comment" : "Title when there are no favorites."
@@ -668,23 +800,26 @@
     "No Libraries" : {
       "comment" : "Title when the server has no libraries."
     },
+    "No longer on your server" : {
+      "comment" : "A failed download's status."
+    },
     "No Matches" : {
       "comment" : "Title when filters hide everything."
     },
-    "No episodes in this season yet." : {
-      "comment" : "Shown under the season menu for a season with no episodes."
+    "No Music Library" : {
+      "comment" : "Music tab empty title."
     },
-    "No longer on your server" : {
+    "Not enough space" : {
       "comment" : "A failed download's status."
     },
     "Not Enough Space" : {
       "comment" : "Title when a download wouldn't fit on the device."
     },
+    "Not Finished" : {
+      "comment" : "Filter of books."
+    },
     "Not Now" : {
       "comment" : "Button that turns down an offered address."
-    },
-    "Not enough space" : {
-      "comment" : "A failed download's status."
     },
     "Nothing Here Yet" : {
       "comment" : "Title when Home or the Library tab is empty."
@@ -701,20 +836,20 @@
     "Notice" : {
       "comment" : "Heading of a package's notice file."
     },
-    "OK" : {
-      "comment" : "Button that closes an alert."
-    },
     "Off" : {
       "comment" : "Subtitle mode: only when turned on."
+    },
+    "OK" : {
+      "comment" : "Button that closes an alert."
     },
     "Oldest First" : {
       "comment" : "Library sort direction for dates."
     },
-    "On This Network" : {
-      "comment" : "Servers found nearby."
-    },
     "On a phone, computer or TV where you're signed in to Jellyfin, open your profile, choose Quick Connect, and enter this code." : {
       "comment" : "How to approve a Quick Connect code."
+    },
+    "On This Network" : {
+      "comment" : "Servers found nearby."
     },
     "Only forced subtitles in the audio's language show, such as for signs or foreign speech." : {
       "comment" : "Explanation of the forced-only subtitle mode."
@@ -731,21 +866,32 @@
     "Password" : {
       "comment" : "Label of the password field."
     },
+    "Pause" : {
+      "comment" : "Button that pauses playback."
+    },
     "People" : {
       "comment" : "Search results section."
     },
     "Play" : {
-      "comment" : "Menu item that starts playback."
+      "comment" : "Button that starts playback.\nMenu item that starts playback."
     },
-    "Play ${item}" : {},
+    "Play ${item}" : {
+
+    },
     "Play Movie or Show" : {
       "comment" : "Title of the shortcut that plays a title from the library."
+    },
+    "Play Next" : {
+      "comment" : "Menu item that queues a song next."
     },
     "Playback" : {
       "comment" : "Settings section header."
     },
     "Playback Not Allowed" : {
       "comment" : "Title when the account may not play an item."
+    },
+    "Playback Speed" : {
+      "comment" : "Menu of speeds."
     },
     "Playback Stopped" : {
       "comment" : "Title when the player can't play a stream."
@@ -770,6 +916,12 @@
     },
     "Previews" : {
       "comment" : "Settings switch: skip previews by themselves."
+    },
+    "Previous" : {
+      "comment" : "Button."
+    },
+    "Previous Chapter" : {
+      "comment" : "Button."
     },
     "Privacy" : {
       "comment" : "Settings section header."
@@ -804,6 +956,12 @@
     "Recent" : {
       "comment" : "Heading over recent searches."
     },
+    "Recently Added" : {
+      "comment" : "Sort order."
+    },
+    "Recently Played" : {
+      "comment" : "Sort order."
+    },
     "Refresh Metadata" : {
       "comment" : "Menu item that asks the server to look up an item's details again."
     },
@@ -825,14 +983,14 @@
     "Remove %@" : {
       "comment" : "Button that removes a server."
     },
-    "Remove Server" : {
-      "comment" : "Settings row."
-    },
     "Remove from Favorites" : {
       "comment" : "Button and menu item that takes an item out of the favorites."
     },
     "Remove one in Settings before adding another." : {
       "comment" : "Explanation when a server already has as many addresses as Fakeflix keeps."
+    },
+    "Remove Server" : {
+      "comment" : "Settings row."
     },
     "Remove this server?" : {
       "comment" : "Title of the remove server dialog."
@@ -855,6 +1013,9 @@
     "Require Touch ID" : {
       "comment" : "Settings toggle for the lock."
     },
+    "Resume" : {
+      "comment" : "Button that carries on a book.\nButton."
+    },
     "Run Time" : {
       "comment" : "Detail fact: running time."
     },
@@ -867,11 +1028,14 @@
     "Search" : {
       "comment" : "Title of the search tab."
     },
+    "Search Fakeflix" : {
+      "comment" : "Title of the shortcut that searches the library."
+    },
     "Search For" : {
       "comment" : "What the Search shortcut looks for."
     },
-    "Search Fakeflix" : {
-      "comment" : "Title of the shortcut that searches the library."
+    "Search title or author" : {
+      "comment" : "Prompt of the books filter."
     },
     "Search Your Library" : {
       "comment" : "Title before anything is searched."
@@ -881,33 +1045,6 @@
     },
     "Searches your movies, shows and episodes in Fakeflix." : {
       "comment" : "Description of the Search shortcut."
-    },
-    "Fakeflix Is Locked" : {
-      "comment" : "Title of the lock screen."
-    },
-    "Fakeflix couldn't open its list of servers. Unlock your device and try again." : {
-      "comment" : "Explanation when the saved server list can't be read."
-    },
-    "Fakeflix couldn't update its downloads on this device. Try again in a moment." : {
-      "comment" : "Explanation when the list of downloads can't be read or saved."
-    },
-    "Fakeflix is based on Serafin by Timothy Sullivan, open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0." : {
-      "comment" : "Footer under the list of open-source licenses."
-    },
-    "Fakeflix locks when it opens, and again once it has been in the background for this long. Spotlight and Siri don't show your library while the lock is on." : {
-      "comment" : "Settings footer under the lock while it's on."
-    },
-    "Fakeflix only uses unencrypted connections on your own network. Use the server's https:// address instead." : {
-      "comment" : "Explanation when plain HTTP to a public server is refused."
-    },
-    "Fakeflix skips these when the server marks them, and says so briefly. Otherwise it offers to skip them. Credits offer the next episode, which plays by itself when your account plays the next episode automatically." : {
-      "comment" : "Settings footer under the stretches the player skips without asking."
-    },
-    "Fakeflix uses whichever address answers best where you are: one at home on Wi-Fi, a remote one on cellular. Your sign-in works at all of them." : {
-      "comment" : "Footer explaining how Fakeflix picks among a server's addresses."
-    },
-    "Fakeflix works with Jellyfin 10.10 or newer and is tested through %@. This server runs %@." : {
-      "comment" : "Explanation when the server is too old. The first argument is the newest Jellyfin version Fakeflix is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
     },
     "Server Address" : {
       "comment" : "Label of the server address field."
@@ -922,13 +1059,19 @@
       "comment" : "Menu item that shares a link."
     },
     "Show" : {
-      "comment" : "The kind of a title in Siri, Shortcuts and Spotlight."
+      "comment" : "Menu of book filters.\nThe kind of a title in Siri, Shortcuts and Spotlight."
     },
     "Show Player" : {
       "comment" : "Keyboard shortcut that opens the full-screen player."
     },
     "Shows" : {
       "comment" : "Search results section."
+    },
+    "Shuffle" : {
+      "comment" : "Button that shuffles."
+    },
+    "Shuffle All" : {
+      "comment" : "Button that shuffles a library."
     },
     "Sign In" : {
       "comment" : "Button that signs in."
@@ -939,17 +1082,17 @@
     "Sign In to %@" : {
       "comment" : "Button that opens sign-in for a saved server."
     },
-    "Sign In with Quick Connect" : {
-      "comment" : "Button that shows a Quick Connect code to approve on another device."
+    "Sign in to your Jellyfin server in Fakeflix first." : {
+      "comment" : "What Siri says when no one is signed in."
     },
     "Sign In with a Password Instead" : {
       "comment" : "Button that switches to password sign-in."
     },
+    "Sign In with Quick Connect" : {
+      "comment" : "Button that shows a Quick Connect code to approve on another device."
+    },
     "Sign Out" : {
       "comment" : "Button that signs a user out on this device."
-    },
-    "Sign in to your Jellyfin server in Fakeflix first." : {
-      "comment" : "What Siri says when no one is signed in."
     },
     "Signed Out" : {
       "comment" : "Title when a sign-in has ended."
@@ -963,6 +1106,9 @@
     "Skip Segments" : {
       "comment" : "Title of the settings for skipping marked stretches, such as intros, and its row in Settings."
     },
+    "Sleep Timer" : {
+      "comment" : "Menu of sleep timers."
+    },
     "Small" : {
       "comment" : "Subtitle size."
     },
@@ -975,26 +1121,35 @@
     "Some of these episodes have to be converted to play on this device, and your server doesn't let your account have videos converted. Your server's administrator can allow it." : {
       "comment" : "Explanation when episodes downloaded together need converting and the server's policy doesn't allow it."
     },
-    "Something Went Wrong" : {
-      "comment" : "Title for an unexpected failure."
-    },
     "Something answered at that address, but it isn't Jellyfin. Check the address and port." : {
       "comment" : "Explanation when the address isn't a Jellyfin server."
+    },
+    "Something Went Wrong" : {
+      "comment" : "Title for an unexpected failure."
     },
     "Something went wrong playing this. Try again, or lower the streaming quality in Settings." : {
       "comment" : "Explanation when the player can't play a stream."
     },
+    "Songs" : {
+      "comment" : "Music section."
+    },
     "Sort" : {
       "comment" : "Toolbar button that opens a library's sort menu."
     },
+    "Sort and Filter" : {
+      "comment" : "Menu button."
+    },
     "Sort By" : {
-      "comment" : "Heading of the sort options in a library."
+      "comment" : "Heading of the sort options in a library.\nMenu of sort orders."
     },
     "Source Code" : {
       "comment" : "Link to a package's source."
     },
     "Standard" : {
       "comment" : "Subtitle size: the system caption style's own."
+    },
+    "Start Over" : {
+      "comment" : "Menu item that clears a book's progress."
     },
     "Stereo" : {
       "comment" : "Two audio channels."
@@ -1053,9 +1208,6 @@
     "The Code Expired" : {
       "comment" : "Title when a Quick Connect code expires."
     },
-    "The Server Only Allows Its Own Network" : {
-      "comment" : "Title when Jellyfin's network settings turn the device away."
-    },
     "The episodes you've watched take up %@ on this device. They stay on your server, so you can download them again." : {
       "comment" : "Message before deleting the downloads of the episodes that have been watched. The value is a size, such as 2.4 GB."
     },
@@ -1065,8 +1217,14 @@
     "The player's Audio and Subtitles sheet shows which one is happening." : {
       "comment" : "Settings footer under the ways a video can play."
     },
+    "The server couldn't stream this. Try again in a moment." : {
+      "comment" : "Audio player failure."
+    },
     "The server ended this sign-in. Sign in again to keep watching." : {
       "comment" : "Explanation when the server no longer accepts the sign-in."
+    },
+    "The Server Only Allows Its Own Network" : {
+      "comment" : "Title when Jellyfin's network settings turn the device away."
     },
     "The server sent an answer Fakeflix didn't expect. Try again in a moment." : {
       "comment" : "Explanation for an unexpected failure."
@@ -1086,6 +1244,9 @@
     "These episodes didn't load." : {
       "comment" : "Shown under the season menu when a season's episodes fail to load."
     },
+    "This can't be played." : {
+      "comment" : "Audio player failure."
+    },
     "This Collection Is Empty" : {
       "comment" : "Title for an empty collection."
     },
@@ -1098,14 +1259,14 @@
     "This Server Has Four Addresses" : {
       "comment" : "Title when a server already has as many addresses as Fakeflix keeps."
     },
-    "This Server Needs HTTPS" : {
-      "comment" : "Title when plain HTTP is refused."
+    "This server has Quick Connect turned off, so sign in with your password." : {
+      "comment" : "Explanation when Quick Connect is disabled."
     },
     "This Server Needs an Update" : {
       "comment" : "Title when the server is too old."
     },
-    "This server has Quick Connect turned off, so sign in with your password." : {
-      "comment" : "Explanation when Quick Connect is disabled."
+    "This Server Needs HTTPS" : {
+      "comment" : "Title when plain HTTP is refused."
     },
     "This video has to be converted to play on this device, and your server doesn't let your account have videos converted. Your server's administrator can allow it." : {
       "comment" : "Explanation when a video needs converting for a download and the server's policy doesn't allow it."
@@ -1114,7 +1275,7 @@
       "comment" : "Explanation when a video is above the download quality and the server's policy doesn't allow converting it."
     },
     "Title" : {
-      "comment" : "The movie, show or episode a shortcut plays or opens."
+      "comment" : "Sort order.\nThe movie, show or episode a shortcut plays or opens."
     },
     "Too Many Streams" : {
       "comment" : "Title when the server is already playing as many streams as it allows."
@@ -1129,13 +1290,16 @@
       "comment" : "Button that pins a certificate."
     },
     "Try Again" : {
-      "comment" : "Button that retries a request."
+      "comment" : "Button that loads again.\nButton that retries a request."
     },
     "Try Downloading Again" : {
       "comment" : "Menu item that tries a failed download again."
     },
     "Turn off the lock" : {
       "comment" : "Reason the lock asks when turned off."
+    },
+    "Turn Off Timer" : {
+      "comment" : "Cancels the sleep timer."
     },
     "Turn on the lock" : {
       "comment" : "Reason the lock asks when turned on."
@@ -1160,6 +1324,9 @@
     },
     "Unwatched" : {
       "comment" : "Unwatched: the library filter chip, and the Library tab's row and grid."
+    },
+    "Up Next" : {
+      "comment" : "Button that shows the queue.\nTitle of the queue."
     },
     "Username" : {
       "comment" : "Label of the username field."
@@ -1204,13 +1371,10 @@
       "comment" : "Title when sign-in is refused."
     },
     "Year" : {
-      "comment" : "Library filter menu."
+      "comment" : "Library filter menu.\nSort order."
     },
     "You're Offline" : {
       "comment" : "Title when the device has no network connection."
-    },
-    "Your Servers" : {
-      "comment" : "Servers saved on this device."
     },
     "Your account isn't allowed to play this. Ask the person who runs your server." : {
       "comment" : "Explanation when the account may not play an item."
@@ -1236,23 +1400,11 @@
     "Your server is already playing as many streams as it allows. Try again when one ends." : {
       "comment" : "Explanation when the server is already playing as many streams as it allows."
     },
+    "Your Servers" : {
+      "comment" : "Servers saved on this device."
+    },
     "Z to A" : {
       "comment" : "Library sort direction for names."
-    },
-    "iOS Blocked This Connection" : {
-      "comment" : "Title when iOS refuses plain HTTP to an address."
-    },
-    "iOS couldn't read or save your sign-in. Restart your device and try again." : {
-      "comment" : "Explanation when the Keychain fails."
-    },
-    "iOS doesn't allow unencrypted connections to this address. Use the server's https:// address instead." : {
-      "comment" : "Explanation when iOS refuses plain HTTP to an address."
-    },
-    "iOS doesn't recognize the certificate for %@. Compare this SHA-256 fingerprint with the one your server shows, and trust it only if they match." : {
-      "comment" : "Explanation of the certificate check. The argument is the server's host name."
-    },
-    "jellyfin.example.com" : {
-      "comment" : "Example in the address field."
     }
   },
   "version" : "1.0"
