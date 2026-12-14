@@ -480,7 +480,7 @@ public enum AudioFailure: Sendable, Hashable {
             URLQueryItem(name: "PlaySessionId", value: playSession),
             URLQueryItem(name: "EnableRedirection", value: "true"),
             URLQueryItem(name: "EnableRemoteMedia", value: "false"),
-            URLQueryItem(name: "api_key", value: token),
+            URLQueryItem(name: "ApiKey", value: token),
         ]
         return components?.url
     }
