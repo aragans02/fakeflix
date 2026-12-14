@@ -554,38 +554,52 @@ import SwiftUI
         }
     }
 
-    /// Play and Shuffle side by side.
+    /// The row over a list of songs, laid out like a streaming service's: how many songs and how long on the left,
+    /// Shuffle and a big round Play on the right.
     struct PlayShuffleButtons: View {
         let songs: [BaseItemDto]
         @Environment(AudioEngine.self) private var audio: AudioEngine?
 
+        private var summary: String {
+            let ticks = songs.compactMap(\.runTimeTicks).reduce(0, +)
+            let count = String(localized: "\(songs.count) songs", bundle: .module, comment: "Number of songs in a list.")
+            guard ticks > 0 else { return count }
+            return "\(count) · \(AudioTime.length(Ticks.duration(ticks)))"
+        }
+
         var body: some View {
-            HStack(spacing: 12) {
-                Button {
-                    audio?.play(songs: songs)
-                } label: {
-                    Label(
-                        String(localized: "Play", bundle: .module, comment: "Button that starts playback."),
-                        systemImage: "play.fill"
-                    )
-                    .labelStyle(.titleAndIcon)
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
+            HStack(spacing: 20) {
+                Text(summary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
                 Button {
                     audio?.play(songs: songs, shuffled: true)
                 } label: {
-                    Label(
-                        String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."),
-                        systemImage: "shuffle"
-                    )
-                    .labelStyle(.titleAndIcon)
-                    .frame(maxWidth: .infinity)
+                    Image(systemName: "shuffle")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
                 }
-                .buttonStyle(.glass)
+                .accessibilityLabel(String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."))
+                Button {
+                    audio?.play(songs: songs)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 56)
+                        .background(.tint, in: .circle)
+                        .contentShape(.circle)
+                }
+                .accessibilityLabel(String(localized: "Play", bundle: .module, comment: "Button that starts playback."))
+                .sensoryFeedback(.impact, trigger: audio?.current?.id)
             }
-            .controlSize(.large)
+            .buttonStyle(.plain)
             .disabled(songs.isEmpty)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -642,61 +656,66 @@ import SwiftUI
 
         private var isCurrent: Bool { audio?.current?.id == song.id }
 
+        /// Every artist on the song, as "benny blanco, Juice WRLD".
+        private var artistLine: String {
+            let names = song.artists ?? []
+            return names.isEmpty ? (song.albumArtist ?? "") : names.joined(separator: ", ")
+        }
+
         var body: some View {
-            Button(action: play) {
-                HStack(spacing: 12) {
-                    leading
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(song.name ?? "")
-                            .font(.body)
-                            .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                            .lineLimit(1)
-                        if showsArtist, let artist = song.artists?.first ?? song.albumArtist {
-                            Text(artist)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            HStack(spacing: 8) {
+                Button(action: play) {
+                    HStack(spacing: 14) {
+                        if showsCover {
+                            AudioCover(item: song, cornerRadius: 4).frame(width: 52)
                         }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(song.name ?? "")
+                                .font(.body)
+                                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                if isCurrent {
+                                    Image(systemName: "waveform")
+                                        .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
+                                        .foregroundStyle(.tint)
+                                }
+                                if favourites?.isFavourite(song) == true {
+                                    Image(systemName: "heart.fill")
+                                        .foregroundStyle(.tint)
+                                        .accessibilityLabel(
+                                            String(localized: "Favourite", bundle: .module, comment: "Marker."))
+                                }
+                                if showsArtist {
+                                    Text(artistLine)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .font(.subheadline)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    Spacer(minLength: 8)
-                    if favourites?.isFavourite(song) == true {
-                        Image(systemName: "heart.fill")
-                            .font(.caption)
-                            .foregroundStyle(.pink)
-                            .accessibilityLabel(String(localized: "Favourite", bundle: .module, comment: "Marker."))
-                    }
-                    if let ticks = song.runTimeTicks {
-                        Text(AudioTime.clock(Ticks.duration(ticks)))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
+                    .contentShape(.rect)
                 }
-                .padding(.vertical, 6)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                Menu {
+                    menu
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
             }
-            .buttonStyle(.plain)
+            .padding(.vertical, 4)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
             .contextMenu { menu }
             .sheet(isPresented: $addingToPlaylist) {
                 AddToPlaylistSheet(songIDs: song.id.map { [$0] } ?? [])
-            }
-        }
-
-        @ViewBuilder private var leading: some View {
-            if showsCover {
-                AudioCover(item: song, cornerRadius: 6).frame(width: 44)
-            } else {
-                Group {
-                    if isCurrent {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
-                            .foregroundStyle(.tint)
-                    } else {
-                        Text(song.indexNumber.map(String.init) ?? "")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .font(.subheadline.monospacedDigit())
-                .frame(width: 28)
             }
         }
 
@@ -873,13 +892,10 @@ import SwiftUI
                             .font(.headline)
                             .padding(.top, 16)
                         }
-                        SongRow(
-                            song: song,
-                            showsArtist: song.artists?.first != nil && song.artists?.first != album.albumArtist
-                        ) {
+                        SongRow(song: song) {
                             audio?.play(songs: songs, startingAt: offset)
                         }
-                        Divider().padding(.leading, 40)
+                        .padding(.vertical, 2)
                     }
                 }
             }
