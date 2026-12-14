@@ -555,7 +555,7 @@ public enum AudioFailure: Sendable, Hashable {
                         "Could not start the audio session: \(error.localizedDescription, privacy: .public)")
                 }
             }
-            nowPlayingSession().becomeActiveIfPossible { _ in }
+            Self.becomeActive(nowPlayingSession())
         #endif
     }
 
@@ -569,7 +569,7 @@ public enum AudioFailure: Sendable, Hashable {
                 guard let data = try? await artwork.data(.poster, of: item, width: 600, scale: 1),
                     let image = UIImage(data: data), let self, self.current?.id == item.id
                 else { return }
-                self.nowPlayingArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                self.nowPlayingArtwork = Self.artwork(of: image)
                 self.updateNowPlaying()
             }
         #endif
@@ -600,6 +600,18 @@ public enum AudioFailure: Sendable, Hashable {
     }
 
     #if canImport(UIKit)
+        /// The Lock Screen's artwork. The system asks it for images on a queue of its own, so it's made outside the
+        /// main actor: a handler made on the main actor would trap when called from there.
+        nonisolated private static func artwork(of image: UIImage) -> MPMediaItemArtwork {
+            MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        }
+
+        /// Makes the session the one the Lock Screen shows. Its completion runs on a system queue, so it's set up
+        /// outside the main actor.
+        nonisolated private static func becomeActive(_ session: MPNowPlayingSession) {
+            session.becomeActiveIfPossible { _ in }
+        }
+
         private func nowPlayingSession() -> MPNowPlayingSession {
             if let nowPlaying { return nowPlaying }
             let session = MPNowPlayingSession(players: [player])

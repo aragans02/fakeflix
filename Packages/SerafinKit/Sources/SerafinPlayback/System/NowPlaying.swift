@@ -49,6 +49,11 @@
 
         /// Makes this app the one the Lock Screen and Control Center show.
         func becomeActive() {
+            Self.activate(session)
+        }
+
+        /// The completion runs on a system queue, so it's set up outside the main actor.
+        nonisolated private static func activate(_ session: MPNowPlayingSession) {
             session.becomeActiveIfPossible { _ in }
         }
     }
