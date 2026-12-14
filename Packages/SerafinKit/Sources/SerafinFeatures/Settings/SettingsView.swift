@@ -21,6 +21,9 @@ struct SettingsView: View {
             if let downloads = session.downloads {
                 DownloadsSection(downloads: downloads)
             }
+            if let audioDownloads = session.audioDownloads {
+                AudioDownloadsSection(downloads: audioDownloads)
+            }
             StorageSection()
             AboutSection()
             #if DEBUG
@@ -667,5 +670,37 @@ private struct SleepTimersView: View {
             }
         }
         .navigationTitle(String(localized: "Sleep Timers", bundle: .module, comment: "Screen title."))
+    }
+}
+
+/// The songs and books saved on this device: how much room they take, and deleting them.
+private struct AudioDownloadsSection: View {
+    let downloads: AudioDownloads
+    @State private var confirming = false
+
+    var body: some View {
+        Section {
+            LabeledContent(
+                String(localized: "Downloaded Music and Books", bundle: .module, comment: "Settings row."),
+                value: downloads.usedBytes.formatted(.byteCount(style: .file)))
+            if !downloads.saved.isEmpty {
+                Button(String(localized: "Delete All Music and Book Downloads", bundle: .module, comment: "Button."), role: .destructive) {
+                    confirming = true
+                }
+                .confirmationDialog(
+                    String(localized: "Delete every downloaded song and book?", bundle: .module, comment: "Confirmation title."),
+                    isPresented: $confirming, titleVisibility: .visible
+                ) {
+                    Button(String(localized: "Delete All", bundle: .module, comment: "Confirmation button."), role: .destructive) {
+                        downloads.deleteAll()
+                    }
+                }
+            }
+        } footer: {
+            Text(
+                String(
+                    localized: "They use mobile data only if film and show downloads may.", bundle: .module,
+                    comment: "Footer under the audio downloads."))
+        }
     }
 }

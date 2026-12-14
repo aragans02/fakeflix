@@ -54,7 +54,7 @@ struct BookSeries: Hashable, Identifiable {
 }
 
 enum MusicSection: Hashable, CaseIterable {
-    case albums, artists, songs, genres, playlists, favourites
+    case albums, artists, songs, genres, playlists, favourites, downloaded
 
     var title: String {
         switch self {
@@ -64,6 +64,7 @@ enum MusicSection: Hashable, CaseIterable {
         case .genres: String(localized: "Genres", bundle: .module, comment: "Music section.")
         case .playlists: String(localized: "Playlists", bundle: .module, comment: "Music section.")
         case .favourites: String(localized: "Favourites", bundle: .module, comment: "Music section.")
+        case .downloaded: String(localized: "Downloaded", bundle: .module, comment: "Music section.")
         }
     }
 
@@ -75,6 +76,7 @@ enum MusicSection: Hashable, CaseIterable {
         case .genres: "guitars"
         case .playlists: "music.note.list"
         case .favourites: "heart"
+        case .downloaded: "arrow.down.circle"
         }
     }
 }

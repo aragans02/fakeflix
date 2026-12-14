@@ -159,10 +159,8 @@ import SwiftUI
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let message):
-                AudioUnavailable(
-                    title: String(localized: "Couldn't Load Music", bundle: .module, comment: "Music tab failure title."),
-                    symbol: "exclamationmark.triangle", message: message
-                ) { Task { await loadViews() } }
+                // With no server, what's downloaded still plays.
+                OfflineMusicView(message: message) { Task { await loadViews() } }
             case .loaded(let views) where views.isEmpty:
                 AudioUnavailable(
                     title: String(localized: "No Music Library", bundle: .module, comment: "Music tab empty title."),
@@ -741,6 +739,7 @@ import SwiftUI
             .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: mix.songs) }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         Task { await save() }

@@ -22,6 +22,7 @@ import SwiftUI
                 case .genres: GenresList()
                 case .playlists: PlaylistsList()
                 case .favourites: FavouritesView()
+                case .downloaded: DownloadedMusicView()
                 }
             }
             .navigationTitle(section.title)
@@ -360,6 +361,11 @@ import SwiftUI
                 }
                 .listStyle(.plain)
             }
+            .toolbar {
+                if case .loaded(let songs) = songs {
+                    ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: songs) }
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .task { await load() }
         }
@@ -655,6 +661,7 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @State private var addingToPlaylist = false
         @State private var queued = 0
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         private var isCurrent: Bool { audio?.current?.id == song.id }
 
@@ -681,6 +688,12 @@ import SwiftUI
                                     Image(systemName: "waveform")
                                         .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
                                         .foregroundStyle(.tint)
+                                }
+                                if downloads?.isDownloaded(song.id) == true {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .foregroundStyle(.tint)
+                                        .accessibilityLabel(
+                                            String(localized: "Downloaded", bundle: .module, comment: "Marker."))
                                 }
                                 if favourites?.isFavourite(song) == true {
                                     Image(systemName: "heart.fill")
@@ -747,6 +760,7 @@ import SwiftUI
         }
 
         @ViewBuilder private var menu: some View {
+            DownloadMenuItems(items: [song])
             Button {
                 favourites?.toggle(song, library: library)
             } label: {
@@ -828,6 +842,7 @@ import SwiftUI
             .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: loadedTracks) }
                 ToolbarItem(placement: .primaryAction) { FavouriteButton(item: album) }
                 ToolbarItem(placement: .primaryAction) { albumMenu }
             }

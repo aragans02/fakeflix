@@ -128,6 +128,8 @@ public enum AudioFailure: Sendable, Hashable {
     /// Called with a song's ID once it has played for 30 seconds or half its length, whichever comes first, for the
     /// listen log behind On Repeat.
     public var onListen: (@MainActor (String) -> Void)?
+    /// The file saved on the device for an item, if it's been downloaded: played instead of the stream.
+    public var localFile: (@MainActor (String) -> URL?)?
     /// Whether the current item's listen has been counted.
     private var listenCounted = false
 
@@ -575,11 +577,14 @@ public enum AudioFailure: Sendable, Hashable {
         lastMovement = .now
         lastSeconds = -1
         let fileType = Self.mimeType(of: queue[newIndex])
+        // A downloaded file plays from the device, with or without a connection.
+        let local = localFile?(id)
         // A file iOS plays as it is comes whole, with byte ranges, so seeking lands exactly where it's asked to.
         let url =
-            !converting && fileType != nil
-            ? staticURL(itemID: id, playSession: session)
-            : streamURL(itemID: id, playSession: session, converting: converting)
+            local
+            ?? (!converting && fileType != nil
+                ? staticURL(itemID: id, playSession: session)
+                : streamURL(itemID: id, playSession: session, converting: converting))
         guard let url else {
             failure = .unplayable
             return
@@ -587,7 +592,7 @@ public enum AudioFailure: Sendable, Hashable {
         // Jellyfin labels some files with types iOS doesn't know, such as audio/m4b, and the player then waits for
         // ever. The file's own format, from its extension, is the type the player is told instead.
         var options: [String: Any] = [:]
-        if !converting, let type = fileType {
+        if local == nil, !converting, let type = fileType {
             options[AVURLAssetOverrideMIMETypeKey] = type
         }
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))

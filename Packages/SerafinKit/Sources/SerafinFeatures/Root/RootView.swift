@@ -37,6 +37,7 @@ public struct RootView: View {
                     .environment(\.artwork, session.artwork)
                     .environment(\.audioLibrary, library)
                     .environment(session.audio)
+                    .environment(session.audioDownloads)
                     .environment(musicFavourites)
                     .environment(session.downloads)
                     .environment(

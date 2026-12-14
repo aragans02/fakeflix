@@ -60,12 +60,14 @@ struct BooksTab: View {
 /// The Books tab's first screen: Continue Listening, then every book.
 private struct BooksHome: View {
     enum Sort: Hashable { case title, author, added, recent }
-    enum Show: Hashable { case all, unfinished, finished }
+    enum Show: Hashable { case all, unfinished, finished, downloaded }
 
     @Environment(\.audioLibrary) private var library
     @Environment(AudioEngine.self) private var audio: AudioEngine?
     @State private var books: Loadable<[Audiobook]> = .loading
     @State private var series: [BookSeries] = []
+    @State private var isOffline = false
+    @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
     @State private var sort = Sort.title
     @State private var show = Show.all
     @State private var filter = ""
@@ -113,6 +115,17 @@ private struct BooksHome: View {
         case .loaded(let all):
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    if isOffline {
+                        Label(
+                            String(
+                                localized: "Can't reach your server. Showing your downloaded books.", bundle: .module,
+                                comment: "Offline banner."),
+                            systemImage: "wifi.slash"
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal)
+                    }
                     let listening = all.filter { BookProgress($0).isInProgress($0) }
                         .sorted {
                             (BookProgress($0).lastPlayed ?? .distantPast) > (BookProgress($1).lastPlayed ?? .distantPast)
@@ -189,6 +202,8 @@ private struct BooksHome: View {
                     Text(String(localized: "Not Finished", bundle: .module, comment: "Filter of books.")).tag(
                         Show.unfinished)
                     Text(String(localized: "Finished", bundle: .module, comment: "Filter of books.")).tag(Show.finished)
+                    Text(String(localized: "Downloaded", bundle: .module, comment: "Filter of books.")).tag(
+                        Show.downloaded)
                 } label: {
                     Label(
                         String(localized: "Show", bundle: .module, comment: "Menu of book filters."),
@@ -208,6 +223,7 @@ private struct BooksHome: View {
             case .all: true
             case .unfinished: !book.isFinished || BookProgress(book).isInProgress(book)
             case .finished: book.isFinished
+            case .downloaded: downloads?.areDownloaded(book.parts) == true
             }
         }
         .filter {
@@ -238,12 +254,19 @@ private struct BooksHome: View {
                 found += try await library.audiobooks(in: view.id)
             }
             books = .loaded(found)
+            isOffline = false
             if let playlists = try? await library.bookPlaylists() {
                 series = BookSeries.make(from: playlists, books: found)
             }
         } catch is CancellationError {
         } catch {
-            if case .loaded = books { return }
+            if case .loaded = books, !isOffline { return }
+            // With no server, the downloaded books still play.
+            if let saved = downloads?.books, !saved.isEmpty {
+                isOffline = true
+                books = .loaded(saved)
+                return
+            }
             books = .failed(UserMessage(error).message)
         }
     }
@@ -292,6 +315,7 @@ struct BookCover: View {
 /// A book in the list: cover, title, author and year, as plappa lists them.
 private struct BookRow: View {
     let book: Audiobook
+    @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
     var body: some View {
         NavigationLink(value: AudioRoute.book(book)) {
@@ -309,6 +333,14 @@ private struct BookRow: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                    }
+                    if downloads?.areDownloaded(book.parts) == true {
+                        Label(
+                            String(localized: "Downloaded", bundle: .module, comment: "Marker on a book."),
+                            systemImage: "arrow.down.circle.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.tint)
                     }
                 }
                 Spacer(minLength: 8)
@@ -496,6 +528,7 @@ struct BookView: View {
                     }
                     .buttonStyle(.glassProminent)
                     Menu {
+                        DownloadMenuItems(items: parts)
                         if book.isFinished || BookProgress(book).isInProgress(book) {
                             Button {
                                 Task { await mark(played: false) }
@@ -549,6 +582,9 @@ struct BookView: View {
             .readableWidth()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: parts) }
+        }
         .task { await loadDetails() }
     }
 
