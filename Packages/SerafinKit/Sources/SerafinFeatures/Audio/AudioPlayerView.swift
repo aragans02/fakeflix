@@ -199,9 +199,9 @@ struct AudioPlayerView: View {
     }
 
     private func startMix(from song: BaseItemDto) {
-        guard let library, let id = song.id else { return }
+        guard let library else { return }
         Task {
-            if let mix = try? await library.instantMix(from: id), !mix.isEmpty { audio.play(songs: mix) }
+            if let mix = try? await library.smartMix(from: song, in: nil), !mix.isEmpty { audio.play(songs: mix) }
         }
     }
 

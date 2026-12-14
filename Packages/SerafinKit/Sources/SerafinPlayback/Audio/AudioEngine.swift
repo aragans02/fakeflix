@@ -125,6 +125,12 @@ public enum AudioFailure: Sendable, Hashable {
     /// Goes up whenever the listener's place changes on the server, so screens showing progress can reload.
     public private(set) var progressGeneration = 0
 
+    /// Called with a song's ID once it has played for 30 seconds or half its length, whichever comes first, for the
+    /// listen log behind On Repeat.
+    public var onListen: (@MainActor (String) -> Void)?
+    /// Whether the current item's listen has been counted.
+    private var listenCounted = false
+
     /// The item playing, if any.
     public var current: BaseItemDto? { queue.indices.contains(index) ? queue[index] : nil }
     /// Whether anything is loaded, playing or paused.
@@ -560,6 +566,7 @@ public enum AudioFailure: Sendable, Hashable {
         }
         failure = nil
         index = newIndex
+        listenCounted = false
         position = start
         duration = Self.runTime(of: queue[newIndex])
         lastChapterID = nil
@@ -733,6 +740,15 @@ public enum AudioFailure: Sendable, Hashable {
         }
     }
 
+    /// Counts the current song as listened to once enough of it has played.
+    private func countListen() {
+        guard kind == .music, !listenCounted, isPlaying, let id = current?.id, duration > .zero,
+            position >= min(.seconds(30), duration / 2)
+        else { return }
+        listenCounted = true
+        onListen?(id)
+    }
+
     /// Every half second: the position, the state, progress reports and the chapter sleep timer.
     private func tick() {
         guard player.currentItem != nil, pendingStart == nil else { return }
@@ -740,6 +756,7 @@ public enum AudioFailure: Sendable, Hashable {
         if seconds.isFinite, seconds >= 0 {
             position = .milliseconds(Int64(seconds * 1000))
         }
+        countListen()
         if !isPlaying || abs(seconds - lastSeconds) > 0.1 {
             lastMovement = .now
             lastSeconds = seconds

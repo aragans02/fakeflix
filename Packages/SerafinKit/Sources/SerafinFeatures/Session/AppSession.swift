@@ -326,6 +326,11 @@ import os
             audio?.stop()
             let engine = AudioEngine(client: client, userID: current.user.id, artwork: artwork)
             audio = engine
+            // Listens go to the server's log for On Repeat; a failed write just loses that one listen.
+            engine.onListen = { [weak self] songID in
+                guard let library = self?.library else { return }
+                Task { try? await library.recordListen(songID) }
+            }
             // The music queue from last time comes back, paused where it was.
             Task { await engine.restoreMusicSession() }
         }
