@@ -579,8 +579,34 @@ private struct DetailToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         markButtons
-        if offersUnwatched || offersDownload || offersShowDownloads || offersRefresh || shareURL != nil {
+        downloadButton
+        if offersUnwatched || offersRefresh || shareURL != nil {
             moreMenu
+        }
+    }
+
+    /// Download, shown in the bar rather than in More: a film's or an episode's state, or a show's season and next
+    /// episodes.
+    @ToolbarContentBuilder private var downloadButton: some ToolbarContent {
+        if let downloads, offersDownload {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    DownloadMenuItem(item: item, downloads: downloads)
+                } label: {
+                    DownloadStateIcon(state: downloads.state(of: item.id))
+                }
+            }
+        } else if let downloads, offersShowDownloads {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ShowDownloadMenuItems(
+                        show: item, season: season, seasonEpisodes: seasonEpisodes, downloads: downloads)
+                } label: {
+                    Label(
+                        String(localized: "Download", bundle: .module, comment: "Menu item that downloads a video."),
+                        systemImage: "arrow.down.circle")
+                }
+            }
         }
     }
 
@@ -625,13 +651,6 @@ private struct DetailToolbar: ToolbarContent {
                     } label: {
                         Label(Self.markUnwatched, systemImage: "circle")
                     }
-                }
-                if let downloads, offersDownload {
-                    DownloadMenuItem(item: item, downloads: downloads)
-                }
-                if let downloads, offersShowDownloads {
-                    ShowDownloadMenuItems(
-                        show: item, season: season, seasonEpisodes: seasonEpisodes, downloads: downloads)
                 }
                 if offersRefresh {
                     Button {
@@ -740,3 +759,38 @@ extension MediaItem {
             .dynamicTypeSize(.accessibility5)
     }
 #endif
+
+/// A download's state as a bar icon: an arrow to download, a ring filling as it arrives, a tick once it's saved.
+struct DownloadStateIcon: View {
+    let state: DownloadCenter.ItemState
+
+    var body: some View {
+        switch state {
+        case .notDownloaded:
+            Label(Self.download, systemImage: "arrow.down.circle")
+        case .failed:
+            Label(Self.download, systemImage: "exclamationmark.arrow.circlepath")
+        case .waiting, .preparing:
+            Label(Self.download, systemImage: "clock.arrow.circlepath")
+        case .downloading(let fraction):
+            ZStack {
+                Circle().stroke(.secondary.opacity(0.35), lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0, to: fraction ?? 0.05)
+                    .stroke(.tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: "stop.fill").font(.system(size: 7))
+            }
+            .frame(width: 20, height: 20)
+            .accessibilityLabel(Self.download)
+        case .finished:
+            Label(
+                String(localized: "Downloaded", bundle: .module, comment: "Shown once a video is saved on the device."),
+                systemImage: "checkmark.circle.fill")
+        }
+    }
+
+    private static var download: String {
+        String(localized: "Download", bundle: .module, comment: "Menu item that downloads a video.")
+    }
+}

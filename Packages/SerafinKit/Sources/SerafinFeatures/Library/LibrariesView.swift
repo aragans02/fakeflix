@@ -9,16 +9,50 @@ struct LibrariesView: View {
     @Environment(\.media) private var media
     @Environment(MediaActions.self) private var actions
 
+    private let network = NetworkWatcher.shared
+
     var body: some View {
         content
             .background(Color.background)
             .navigationTitle(String(localized: "Library", bundle: .module, comment: "Title of the library tab."))
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink(value: Route.downloads) {
+                        Label(DownloadsView.title, systemImage: "arrow.down.circle")
+                    }
+                }
+            }
             .profileToolbar()
             // Again when a favourite or a watched mark changes, which the Favorites and Unwatched rows follow.
             .task(id: actions.revision) { await model.load(from: media) }
+            .onChange(of: network.connection.isOnline) { _, online in
+                if online { Task { await model.load(from: media) } }
+            }
     }
 
     @ViewBuilder private var content: some View {
+        if !network.connection.isOnline {
+            // No connection: what's downloaded, which plays without one.
+            VStack(spacing: 0) {
+                Label(
+                    String(
+                        localized: "You're offline. Showing your downloads.", bundle: .module,
+                        comment: "Banner over the downloads when there's no connection."),
+                    systemImage: "wifi.slash"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
+                .padding(.top, 4)
+                DownloadsView()
+            }
+        } else {
+            online
+        }
+    }
+
+    @ViewBuilder private var online: some View {
         switch model.phase {
         case .loading:
             Skeleton(.libraries)

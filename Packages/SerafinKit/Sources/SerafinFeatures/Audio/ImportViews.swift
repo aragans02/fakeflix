@@ -55,7 +55,7 @@ import SwiftUI
                 ImportsEmpty { importing = true }
             case .loaded(let imports):
                 List(imports) { saved in
-                    NavigationLink(value: AudioRoute.importDetail(saved)) {
+                    AudioLink(AudioRoute.importDetail(saved)) {
                         ImportRow(saved: saved)
                     }
                 }
@@ -441,7 +441,7 @@ import SwiftUI
                     }
                     .padding(.vertical, 4)
                     if let id = saved.playlistID {
-                        NavigationLink(value: AudioRoute.playlist(BaseItemDto(id: id, name: saved.name, type: .playlist))) {
+                        AudioLink(AudioRoute.playlist(BaseItemDto(id: id, name: saved.name, type: .playlist))) {
                             Label(
                                 String(localized: "Open Playlist", bundle: .module, comment: "Button."),
                                 systemImage: "music.note.list")

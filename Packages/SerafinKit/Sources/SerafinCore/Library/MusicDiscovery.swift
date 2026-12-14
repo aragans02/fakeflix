@@ -25,6 +25,9 @@ public enum MusicCatalogue {
     /// Albums, EPs and singles matching `term`, best matches first. Soundtracks and mixtapes are kept; compilations,
     /// live records and the like are left out, as Lidarr's profile leaves them out.
     public static func search(_ term: String) async throws -> [MusicRelease] {
+        let key = term.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return [] }
+        if let saved = await gate.saved(key) { return saved }
         var components = URLComponents(string: "https://musicbrainz.org/ws/2/release-group")
         components?.queryItems = [
             URLQueryItem(name: "query", value: term), URLQueryItem(name: "fmt", value: "json"),
@@ -34,12 +37,22 @@ public enum MusicCatalogue {
         var request = URLRequest(url: url)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        // MusicBrainz allows about one request a second and answers 503 beyond that: space them out, and try again
+        // a couple of times when it's busy.
+        var data = Data()
+        var response: URLResponse?
+        for attempt in 0..<3 {
+            try await gate.wait()
+            (data, response) = try await session.data(for: request)
+            if (response as? HTTPURLResponse)?.statusCode != 503 { break }
+            try await Task.sleep(for: .milliseconds(1200 * (attempt + 1)))
+        }
+        print("[Fakeflix] MusicBrainz \((response as? HTTPURLResponse)?.statusCode ?? -1)")
         guard (response as? HTTPURLResponse)?.statusCode == 200,
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let groups = root["release-groups"] as? [[String: Any]]
         else { return [] }
-        return groups.compactMap { group in
+        let releases: [MusicRelease] = groups.compactMap { group in
             guard let id = group["id"] as? String, let title = group["title"] as? String,
                 Set(group["secondary-types"] as? [String] ?? []).isSubset(of: allowedSecondaryTypes)
             else { return nil }
@@ -51,6 +64,38 @@ public enum MusicCatalogue {
             return MusicRelease(
                 id: id, title: title, artist: artist, type: type,
                 year: date.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil })
+        }
+        await gate.save(releases, for: key)
+        return releases
+    }
+
+    private static let gate = Gate()
+
+    /// A session of its own that always names the app: MusicBrainz turns away requests that don't say who's asking.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpAdditionalHeaders = ["User-Agent": userAgent, "Accept": "application/json"]
+        configuration.timeoutIntervalForRequest = 15
+        return URLSession(configuration: configuration)
+    }()
+
+    /// Keeps requests at least a second apart, and remembers recent answers.
+    private actor Gate {
+        private var next = ContinuousClock.now
+        private var answers: [String: [MusicRelease]] = [:]
+
+        func wait() async throws {
+            let now = ContinuousClock.now
+            let start = max(now, next)
+            next = start + .milliseconds(1100)
+            if start > now { try await Task.sleep(until: start, clock: .continuous) }
+        }
+
+        func saved(_ key: String) -> [MusicRelease]? { answers[key] }
+
+        func save(_ releases: [MusicRelease], for key: String) {
+            if answers.count > 50 { answers.removeAll() }
+            answers[key] = releases
         }
     }
 }

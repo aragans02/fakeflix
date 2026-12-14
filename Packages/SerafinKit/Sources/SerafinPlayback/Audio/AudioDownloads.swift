@@ -14,7 +14,7 @@ import os
     /// One saved item.
     public struct Saved: Codable, Hashable, Sendable {
         /// The server's item, as it was when saved.
-        public let item: BaseItemDto
+        public var item: BaseItemDto
         /// The file's name in the account's folder.
         public let fileName: String
         /// The file's size, once it's here.
@@ -37,11 +37,13 @@ import os
 
     private let directory: URL
     private var client: JellyfinClient
+    private let userID: String
     private static let logger = Logger(serafinCategory: "audio-downloads")
 
     /// Opens an account's saved audio, in `directory`.
-    public init(client: JellyfinClient, directory: URL) {
+    public init(client: JellyfinClient, userID: String, directory: URL) {
         self.client = client
+        self.userID = userID
         self.directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         load()
@@ -117,9 +119,27 @@ import os
             var request = URLRequest(url: url)
             request.allowsCellularAccess = UserDefaults.standard.bool(forKey: Self.cellularKey)
             AudioDownloadSession.shared.start(request, itemID: id, fileName: fileName, directory: directory)
+            saveDetails(of: id)
         }
         save()
     }
+
+    /// Keeps an item's full details with its download, such as a book part's chapters, which lists leave out, so
+    /// they're there with no connection.
+    private func saveDetails(of id: String) {
+        let client = client
+        let userID = userID
+        Task { [weak self] in
+            guard let detailed = try? await client.send(Paths.getItem(itemID: id, userID: userID)).value else { return }
+            guard let self, var entry = self.saved[id] else { return }
+            entry.item = detailed
+            self.saved[id] = entry
+            self.save()
+        }
+    }
+
+    /// A downloaded item's saved details, for when the server can't be asked.
+    public func savedItem(_ id: String) -> BaseItemDto? { saved[id]?.item }
 
     /// Deletes items' files, or stops their downloads.
     public func delete(_ itemIDs: [String]) {

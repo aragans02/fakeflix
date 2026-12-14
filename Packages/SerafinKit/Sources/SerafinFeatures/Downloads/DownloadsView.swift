@@ -1,14 +1,56 @@
 import SerafinCore
 import SerafinDesign
 import SwiftUI
+#if os(iOS)
+    import SerafinPlayback
+#endif
 
 /// The account's downloads, from Settings: what's saved, what's on its way and what failed, with the space they take.
 /// Each show's episodes are listed together, in order, under its name. Swipe a row to delete it, or delete the episodes
 /// that have been watched all at once.
 struct DownloadsView: View {
     @Environment(AppSession.self) private var session
+    #if os(iOS)
+        @Environment(AudioDownloads.self) private var audioDownloads: AudioDownloads?
+        @State private var kind = DownloadKind.video
+    #endif
 
     var body: some View {
+        #if os(iOS)
+            VStack(spacing: 0) {
+                Picker(selection: $kind) {
+                    ForEach(DownloadKind.allCases, id: \.self) { kind in
+                        Text(kind.title).tag(kind)
+                    }
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                switch kind {
+                case .video: videos
+                case .music: DownloadedMusicView()
+                case .books: DownloadedBooksView()
+                }
+            }
+            .navigationTitle(Self.title)
+            .onAppear {
+                // Open on whichever kind has something, films and TV first.
+                if session.downloads?.records.isEmpty != false, let audioDownloads {
+                    if !audioDownloads.songs.isEmpty {
+                        kind = .music
+                    } else if !audioDownloads.books.isEmpty {
+                        kind = .books
+                    }
+                }
+            }
+        #else
+            videos.navigationTitle(Self.title)
+        #endif
+    }
+
+    @ViewBuilder private var videos: some View {
         Group {
             if let center = session.downloads {
                 DownloadsList(
@@ -21,7 +63,6 @@ struct DownloadsView: View {
                 DownloadsList(records: [], progress: [:], usedBytes: 0, delete: { _ in })
             }
         }
-        .navigationTitle(Self.title)
     }
 
     /// The screen's title, its row in Settings, and the heading over the downloads on Home when the server can't be
@@ -54,7 +95,7 @@ struct DownloadsList: View {
                 Text(
                     String(
                         localized:
-                            "Movies and episodes you download appear here. Download one from its page with the More menu.",
+                            "Movies and episodes you download appear here. Download one with the arrow at the top of its page.",
                         bundle: .module,
                         comment: "Explanation on the downloads screen when nothing is downloaded."))
             }
@@ -459,6 +500,22 @@ struct DownloadRow: View {
         NavigationStack {
             DownloadsList(records: [], progress: [:], usedBytes: 0, delete: { _ in })
                 .navigationTitle(DownloadsView.title)
+        }
+    }
+#endif
+
+#if os(iOS)
+    /// The kinds of download, one at a time on the downloads screen.
+    enum DownloadKind: CaseIterable {
+        case video, music, books
+
+        var title: String {
+            switch self {
+            case .video:
+                String(localized: "Films & TV", bundle: .module, comment: "Downloads screen: films and episodes.")
+            case .music: String(localized: "Music", bundle: .module, comment: "Title of the music tab.")
+            case .books: String(localized: "Books", bundle: .module, comment: "Title of the books tab.")
+            }
         }
     }
 #endif

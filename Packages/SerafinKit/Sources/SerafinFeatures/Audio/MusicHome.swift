@@ -139,6 +139,9 @@ import SwiftUI
                     MusicHeader(views: loadedViews, viewID: $viewID)
                 }
                 .task { await loadViews() }
+                .onChange(of: NetworkWatcher.shared.connection.isOnline) { _, online in
+                    if online { Task { await loadViews() } }
+                }
                 .task(id: viewID) {
                     guard viewID != nil else { return }
                     await model.load(viewID, library: library)
@@ -155,6 +158,14 @@ import SwiftUI
         }
 
         @ViewBuilder private var content: some View {
+            if !NetworkWatcher.shared.connection.isOnline {
+                OfflineMusicView(message: OfflineText.nothingSaved) { Task { await loadViews() } }
+            } else {
+                feed
+            }
+        }
+
+        @ViewBuilder private var feed: some View {
             switch views {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -207,18 +218,18 @@ import SwiftUI
                         ChipLabel(
                             title: String(localized: "All", bundle: .module, comment: "Chip for the whole music home."),
                             isSelected: true)
-                        NavigationLink(value: AudioRoute.musicSearch) {
+                        AudioLink(AudioRoute.musicSearch) {
                             ChipLabel(
                                 title: String(localized: "Search", bundle: .module, comment: "Chip opening music search."),
                                 symbol: "magnifyingglass")
                         }
-                        NavigationLink(value: AudioRoute.imports) {
+                        AudioLink(AudioRoute.imports) {
                             ChipLabel(
                                 title: String(localized: "Import", bundle: .module, comment: "Chip opening playlist import."),
                                 symbol: "square.and.arrow.down")
                         }
                         ForEach(MusicSection.allCases, id: \.self) { section in
-                            NavigationLink(value: AudioRoute.musicSection(section)) {
+                            AudioLink(AudioRoute.musicSection(section)) {
                                 ChipLabel(title: section.title)
                             }
                         }
@@ -329,7 +340,7 @@ import SwiftUI
                 : String(localized: "Made For \(name)", bundle: .module, comment: "Home row of a listener's mixes.")
             return CardRow(title: title) {
                 if let onRepeat = model.onRepeat {
-                    NavigationLink(value: AudioRoute.playlist(onRepeat)) {
+                    AudioLink(AudioRoute.playlist(onRepeat)) {
                         BigCardLabel(
                             subtitle: String(
                                 localized: "The songs you can't stop playing, updated as you listen.", bundle: .module,
@@ -398,7 +409,7 @@ import SwiftUI
             if tiles.count >= 2 {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
                     ForEach(tiles) { tile in
-                        NavigationLink(value: tile.route) {
+                        AudioLink(tile.route) {
                             HStack(spacing: 10) {
                                 tile.cover.frame(width: 56, height: 56).clipped()
                                 Text(tile.title)
@@ -471,7 +482,7 @@ import SwiftUI
         let mix: MusicMix
 
         var body: some View {
-            NavigationLink(value: AudioRoute.mix(mix)) {
+            AudioLink(AudioRoute.mix(mix)) {
                 BigCardLabel(subtitle: mix.subtitle) { MixCover(mix: mix) }
             }
             .accessibilityLabel("\(mix.title), \(mix.subtitle)")
@@ -518,7 +529,7 @@ import SwiftUI
         let album: BaseItemDto
 
         var body: some View {
-            NavigationLink(value: AudioRoute.album(album)) {
+            AudioLink(AudioRoute.album(album)) {
                 SmallCardLabel(
                     title: album.name ?? "",
                     subtitle: [
@@ -535,7 +546,7 @@ import SwiftUI
         let playlist: BaseItemDto
 
         var body: some View {
-            NavigationLink(value: AudioRoute.playlist(playlist)) {
+            AudioLink(AudioRoute.playlist(playlist)) {
                 SmallCardLabel(
                     title: playlist.name ?? "",
                     subtitle: [
@@ -785,7 +796,7 @@ import SwiftUI
         var body: some View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                 ForEach(genres) { genre in
-                    NavigationLink(value: AudioRoute.mix(genre)) {
+                    AudioLink(AudioRoute.mix(genre)) {
                         GenreTileView(name: genre.title).frame(height: 96)
                     }
                     .buttonStyle(.plain)

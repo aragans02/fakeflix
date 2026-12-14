@@ -330,9 +330,10 @@ import os
             let engine = AudioEngine(client: client, userID: current.user.id, artwork: artwork)
             audio = engine
             let saved = AudioDownloads.directory(serverID: current.server.id, userID: current.user.id)
-                .map { AudioDownloads(client: client, directory: $0) }
+                .map { AudioDownloads(client: client, userID: current.user.id, directory: $0) }
             audioDownloads = saved
             engine.localFile = { [weak saved] id in saved?.fileURL(for: id) }
+            engine.savedDetails = { [weak saved] id in saved?.savedItem(id) }
             // Listens go to the server's log for On Repeat; a failed write just loses that one listen.
             engine.onListen = { [weak self] songID in
                 guard let library = self?.library else { return }

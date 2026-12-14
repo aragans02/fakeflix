@@ -82,6 +82,7 @@ private struct BooksHome: View {
             .toolbar { toolbar }
             .profileToolbar()
             .task { await load() }
+            .onChange(of: NetworkWatcher.shared.connection.isOnline) { Task { await load() } }
             .refreshable {
                 await library?.refreshAudio()
                 await load()
@@ -248,6 +249,13 @@ private struct BooksHome: View {
 
     private func load() async {
         guard let library else { return books = .loaded([]) }
+        // No connection at all: straight to what's downloaded, without waiting for the server to time out.
+        if !NetworkWatcher.shared.connection.isOnline {
+            let saved = downloads?.books ?? []
+            isOffline = true
+            books = saved.isEmpty ? .failed(OfflineText.nothingSaved) : .loaded(saved)
+            return
+        }
         do {
             var found: [Audiobook] = []
             for view in try await library.audioViews(.books) {
@@ -313,12 +321,12 @@ struct BookCover: View {
 }
 
 /// A book in the list: cover, title, author and year, as plappa lists them.
-private struct BookRow: View {
+struct BookRow: View {
     let book: Audiobook
     @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
     var body: some View {
-        NavigationLink(value: AudioRoute.book(book)) {
+        AudioLink(AudioRoute.book(book)) {
             HStack(spacing: 14) {
                 BookCover(book: book, cornerRadius: 6, compact: true)
                     .frame(width: 76)
@@ -365,7 +373,7 @@ private struct SeriesCard: View {
     let series: BookSeries
 
     var body: some View {
-        NavigationLink(value: AudioRoute.bookSeries(series)) {
+        AudioLink(AudioRoute.bookSeries(series)) {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .topTrailing) {
                     // The next books peek out behind the first, like a stack.
@@ -447,7 +455,7 @@ private struct ContinueCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            NavigationLink(value: AudioRoute.book(book)) {
+            AudioLink(AudioRoute.book(book)) {
                 BookCover(book: book)
             }
             .buttonStyle(.plain)

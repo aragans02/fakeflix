@@ -146,7 +146,6 @@ import SwiftUI
                 }
             }
             .listStyle(.plain)
-            .navigationTitle(String(localized: "Downloaded", bundle: .module, comment: "Screen title."))
             .toolbar {
                 if !songs.isEmpty, let downloads {
                     ToolbarItem(placement: .primaryAction) {
@@ -166,16 +165,21 @@ import SwiftUI
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
+            let offline = !NetworkWatcher.shared.connection.isOnline
             if (downloads?.songs ?? []).isEmpty {
                 AudioUnavailable(
-                    title: String(localized: "Couldn't Load Music", bundle: .module, comment: "Music tab failure title."),
-                    symbol: "exclamationmark.triangle", message: message, retry: retry)
+                    title: offline
+                        ? String(localized: "You're Offline", bundle: .module, comment: "Title with no connection.")
+                        : String(localized: "Couldn't Load Music", bundle: .module, comment: "Music tab failure title."),
+                    symbol: offline ? "wifi.slash" : "exclamationmark.triangle", message: message, retry: retry)
             } else {
                 VStack(spacing: 0) {
                     Label(
-                        String(
-                            localized: "Can't reach your server. Showing your downloads.", bundle: .module,
-                            comment: "Offline banner."),
+                        offline
+                            ? OfflineText.banner
+                            : String(
+                                localized: "Can't reach your server. Showing your downloads.", bundle: .module,
+                                comment: "Offline banner."),
                         systemImage: "wifi.slash"
                     )
                     .font(.footnote)
@@ -186,6 +190,65 @@ import SwiftUI
                     DownloadedMusicView()
                 }
             }
+        }
+    }
+
+    /// The audiobooks saved on the device, which play with no connection.
+    struct DownloadedBooksView: View {
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        var body: some View {
+            let books = downloads?.books ?? []
+            List {
+                if books.isEmpty {
+                    Text(
+                        String(
+                            localized: "Books you download show here and play with no connection. Download one with the arrow at the top of its page.",
+                            bundle: .module, comment: "No downloaded books."))
+                        .foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear)
+                } else {
+                    Section {
+                        ForEach(books) { book in
+                            BookRow(book: book)
+                                .listRowBackground(Color.clear)
+                                .swipeActions {
+                                    Button(role: .destructive) {
+                                        downloads?.delete(book.parts.compactMap(\.id))
+                                    } label: {
+                                        Label(
+                                            String(localized: "Delete", bundle: .module, comment: "Swipe action that deletes a download."),
+                                            systemImage: "trash")
+                                    }
+                                }
+                        }
+                    } footer: {
+                        if let downloads {
+                            let size = ByteCountFormatter.string(fromByteCount: downloads.usedBytes, countStyle: .file)
+                            Text(
+                                String(
+                                    localized: "Music and books use \(size) on this device.", bundle: .module,
+                                    comment: "Footer under downloaded books. The value is a size."))
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+        }
+    }
+
+    /// What the tabs say with no connection.
+    enum OfflineText {
+        static var nothingSaved: String {
+            String(
+                localized: "You're offline. Anything you download plays here with no connection.", bundle: .module,
+                comment: "Shown on a tab with no connection and nothing downloaded.")
+        }
+
+        static var banner: String {
+            String(
+                localized: "You're offline. Showing your downloads.", bundle: .module,
+                comment: "Banner over the downloads when there's no connection.")
         }
     }
 #endif

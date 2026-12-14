@@ -34,7 +34,7 @@ import SwiftUI
                 if !artists.isEmpty {
                     row(String(localized: "Artists", bundle: .module, comment: "Search results section.")) {
                         ForEach(Array(artists.prefix(12)), id: \.id) { artist in
-                            NavigationLink(value: AudioRoute.artist(artist)) {
+                            AudioLink(AudioRoute.artist(artist)) {
                                 VStack(spacing: 6) {
                                     AudioCover(item: artist, cornerRadius: 50, symbol: "music.mic").frame(width: 100)
                                     Text(artist.name ?? "").font(.subheadline.weight(.medium)).lineLimit(1)
@@ -118,7 +118,7 @@ import SwiftUI
 
         private func load() async {
             guard let library else { return }
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
             async let inLibrary = try? library.searchMusic(term, scope: .all)
             async let online = try? MusicCatalogue.search(term)

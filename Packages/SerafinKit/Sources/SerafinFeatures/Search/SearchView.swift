@@ -19,10 +19,6 @@ struct SearchView: View {
             .background(Color.background)
             .navigationTitle(String(localized: "Search", bundle: .module, comment: "Title of the search tab."))
             .profileToolbar()
-            #if os(iOS)
-                // Artists, albums and playlists found here open as they do in the Music tab.
-                .navigationDestination(for: AudioRoute.self) { AudioDestination(route: $0) }
-            #endif
             .searchable(
                 text: $model.query, isPresented: $isSearchPresented, placement: fieldPlacement,
                 prompt: String(
@@ -60,6 +56,29 @@ struct SearchView: View {
     }
 
     @ViewBuilder private var content: some View {
+        if !NetworkWatcher.shared.connection.isOnline {
+            ContentUnavailableView {
+                Label(
+                    String(localized: "You're Offline", bundle: .module, comment: "Title with no connection."),
+                    systemImage: "wifi.slash")
+            } description: {
+                Text(
+                    String(
+                        localized: "Search needs a connection. Your downloads still play.", bundle: .module,
+                        comment: "Search with no connection."))
+            } actions: {
+                NavigationLink(value: Route.downloads) {
+                    Text(
+                        String(localized: "Go to Downloads", bundle: .module, comment: "Button to the downloads screen."))
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else {
+            searchContent
+        }
+    }
+
+    @ViewBuilder private var searchContent: some View {
         switch model.phase {
         case .idle where !model.recents.isEmpty || !model.suggestions.isEmpty:
             SearchStart(model: model)

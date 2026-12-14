@@ -94,7 +94,7 @@ import SwiftUI
         var body: some View {
             LoadedList(state: artists, retry: load) { artists in
                 List(artists.filtered(by: filter), id: \.id) { artist in
-                    NavigationLink(value: AudioRoute.artist(artist)) {
+                    AudioLink(AudioRoute.artist(artist)) {
                         ArtistRowLabel(artist: artist)
                     }
                 }
@@ -235,7 +235,7 @@ import SwiftUI
             ) { playlists in
                 List {
                     ForEach(playlists, id: \.id) { playlist in
-                        NavigationLink(value: AudioRoute.playlist(playlist)) {
+                        AudioLink(AudioRoute.playlist(playlist)) {
                             PlaylistRowLabel(playlist: playlist)
                         }
                     }
@@ -256,7 +256,7 @@ import SwiftUI
                                 String(localized: "New Playlist", bundle: .module, comment: "Button."),
                                 systemImage: "plus")
                         }
-                        NavigationLink(value: AudioRoute.imports) {
+                        AudioLink(AudioRoute.imports) {
                             Label(
                                 String(localized: "Import from Spotify or Apple Music", bundle: .module, comment: "Button."),
                                 systemImage: "square.and.arrow.down")
@@ -420,7 +420,7 @@ import SwiftUI
                         ScrollView { AlbumGrid(albums: found.albums).padding() }
                     case .artists:
                         List(found.artists, id: \.id) { artist in
-                            NavigationLink(value: AudioRoute.artist(artist)) { ArtistRowLabel(artist: artist) }
+                            AudioLink(AudioRoute.artist(artist)) { ArtistRowLabel(artist: artist) }
                         }
                         .listStyle(.plain)
                     }
@@ -489,14 +489,14 @@ import SwiftUI
                 if !artists.isEmpty {
                     Section(MusicSection.artists.title) {
                         ForEach(Array(artists.prefix(8)), id: \.id) { artist in
-                            NavigationLink(value: AudioRoute.artist(artist)) { ArtistRowLabel(artist: artist) }
+                            AudioLink(AudioRoute.artist(artist)) { ArtistRowLabel(artist: artist) }
                         }
                     }
                 }
                 if !albums.isEmpty {
                     Section(MusicSection.albums.title) {
                         ForEach(Array(albums.prefix(12)), id: \.id) { album in
-                            NavigationLink(value: AudioRoute.album(album)) {
+                            AudioLink(AudioRoute.album(album)) {
                                 HStack(spacing: 12) {
                                     AudioCover(item: album, cornerRadius: 6).frame(width: 52)
                                     VStack(alignment: .leading) {
@@ -522,7 +522,7 @@ import SwiftUI
                 if !playlists.isEmpty {
                     Section(MusicSection.playlists.title) {
                         ForEach(playlists, id: \.id) { playlist in
-                            NavigationLink(value: AudioRoute.playlist(playlist)) {
+                            AudioLink(AudioRoute.playlist(playlist)) {
                                 PlaylistRowLabel(playlist: playlist)
                             }
                         }
@@ -615,7 +615,7 @@ import SwiftUI
         let album: BaseItemDto
 
         var body: some View {
-            NavigationLink(value: AudioRoute.album(album)) {
+            AudioLink(AudioRoute.album(album)) {
                 VStack(alignment: .leading, spacing: 4) {
                     AudioCover(item: album)
                     Text(album.name ?? "")
@@ -858,7 +858,7 @@ import SwiftUI
                     .font(.title2.bold())
                 if let artist = album.albumArtist {
                     if let artistID = album.albumArtists?.first?.id {
-                        NavigationLink(value: AudioRoute.artist(BaseItemDto(id: artistID, name: artist, type: .musicArtist))) {
+                        AudioLink(AudioRoute.artist(BaseItemDto(id: artistID, name: artist, type: .musicArtist))) {
                             Text(artist).font(.title3)
                         }
                     } else {

@@ -16,6 +16,33 @@ extension EnvironmentValues {
     @Entry var musicViewID: String? = nil
 }
 
+extension EnvironmentValues {
+    /// Whether the navigation stack around a view keeps ``Route``s, as the Home, Library and Search tabs do, so a
+    /// music or book screen goes onto it as ``Route/audio(_:)``.
+    @Entry var audioRoutesAsRoutes = false
+}
+
+/// A link to a music or book screen that works in any tab: the Music and Books tabs push the screen itself, the
+/// others push it wrapped in their own kind of route.
+struct AudioLink<Label: View>: View {
+    let route: AudioRoute
+    let label: Label
+    @Environment(\.audioRoutesAsRoutes) private var asRoute
+
+    init(_ route: AudioRoute, @ViewBuilder label: () -> Label) {
+        self.route = route
+        self.label = label()
+    }
+
+    var body: some View {
+        if asRoute {
+            NavigationLink(value: Route.audio(route)) { label }
+        } else {
+            NavigationLink(value: route) { label }
+        }
+    }
+}
+
 /// A screen in the Music or Books tab.
 enum AudioRoute: Hashable {
     case album(BaseItemDto)

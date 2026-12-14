@@ -130,6 +130,8 @@ public enum AudioFailure: Sendable, Hashable {
     public var onListen: (@MainActor (String) -> Void)?
     /// The file saved on the device for an item, if it's been downloaded: played instead of the stream.
     public var localFile: (@MainActor (String) -> URL?)?
+    /// A downloaded item's saved details, such as a book part's chapters, for when the server can't be asked.
+    public var savedDetails: (@MainActor (String) -> BaseItemDto?)?
     /// Whether the current item's listen has been counted.
     private var listenCounted = false
 
@@ -849,8 +851,15 @@ public enum AudioFailure: Sendable, Hashable {
                 }
             }
             var detailed = parts
+            var answered = Set<Int>()
             for await (offset, item) in group {
-                if let item { detailed[offset] = item }
+                if let item {
+                    detailed[offset] = item
+                    answered.insert(offset)
+                }
+            }
+            for offset in detailed.indices where !answered.contains(offset) {
+                if let id = detailed[offset].id, let saved = savedDetails?(id) { detailed[offset] = saved }
             }
             return detailed
         }
