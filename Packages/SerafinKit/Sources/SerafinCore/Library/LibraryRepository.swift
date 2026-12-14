@@ -589,7 +589,7 @@ public actor LibraryRepository {
     }
 
     /// Sends a change and empties the cache, since a change shows up in many lists.
-    private func changing<Value: Sendable>(_ send: () async throws -> Value) async throws -> Value {
+    func changing<Value: Sendable>(_ send: () async throws -> Value) async throws -> Value {
         let value = try await sending(statuses: [404: .notFound], send)
         emptyCache()
         return value

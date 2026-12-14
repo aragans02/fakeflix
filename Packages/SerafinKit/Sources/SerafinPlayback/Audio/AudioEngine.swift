@@ -28,6 +28,40 @@ public struct AudioChapter: Identifiable, Hashable, Sendable {
     public let title: String?
 }
 
+/// What happens at the end of the queue.
+public enum AudioRepeat: String, Sendable, Hashable, Codable {
+    /// Stop.
+    case off
+    /// Start the queue again.
+    case all
+    /// Play the same song again.
+    case one
+}
+
+/// What the file playing is, for the quality badge: codec, bit rate, sample rate and bit depth.
+public struct AudioQuality: Hashable, Sendable {
+    public let codec: String
+    public let bitrate: Int?
+    public let sampleRate: Int?
+    public let bitDepth: Int?
+    /// Whether the file itself is playing, rather than a copy the server converted.
+    public let isOriginal: Bool
+
+    /// Whether the codec keeps every bit of the original recording.
+    public var isLossless: Bool { ["FLAC", "ALAC", "WAV", "AIFF", "APE", "WV"].contains(codec) }
+
+    /// The badge's text, such as FLAC 24/96 or MP3 320.
+    public var summary: String {
+        if isLossless, let bitDepth, let sampleRate {
+            let khz = Double(sampleRate) / 1000
+            let rate = khz.rounded() == khz ? String(Int(khz)) : String(format: "%.1f", khz)
+            return "\(codec) \(bitDepth)/\(rate)"
+        }
+        if let bitrate { return "\(codec) \(bitrate / 1000)" }
+        return codec
+    }
+}
+
 /// Why something couldn't play.
 public enum AudioFailure: Sendable, Hashable {
     /// The item has no address Fakeflix can stream.
@@ -78,6 +112,12 @@ public enum AudioFailure: Sendable, Hashable {
     public private(set) var sleepsAtChapterEnd = false
     /// Why the last item couldn't play, until something else plays.
     public private(set) var failure: AudioFailure?
+    /// Whether the songs after the current one play in a random order.
+    public private(set) var isShuffled = false
+    /// What happens at the end of the queue.
+    public private(set) var repeatMode = AudioRepeat.off
+    /// What's playing, for the quality badge, once the server has said.
+    public private(set) var quality: AudioQuality?
     /// What the player reports about the stream, for finding out why something doesn't play.
     public private(set) var diagnostics = ""
     /// Whether the current item is being converted by the server because playing the file as it is stalled.
@@ -134,6 +174,8 @@ public enum AudioFailure: Sendable, Hashable {
     /// When the position last moved, or playback last started, for noticing a stream that never gets going.
     @ObservationIgnored private var lastMovement = ContinuousClock.now
     @ObservationIgnored private var lastSeconds: Double = -1
+    /// The queue in its own order while shuffled, so turning shuffle off puts it back.
+    @ObservationIgnored private var unshuffled: [BaseItemDto]?
     /// Counts jumps, so a slow one that lands after a newer one started is ignored.
     @ObservationIgnored private var seekNumber = 0
     @ObservationIgnored private var landedSeek = 0
@@ -169,9 +211,20 @@ public enum AudioFailure: Sendable, Hashable {
 
     // MARK: - Starting
 
-    /// Plays songs, starting with the one at `start`.
-    public func play(songs: [BaseItemDto], startingAt start: Int = 0) {
+    /// Plays songs, starting with the one at `start`, or in a random order when `shuffled`.
+    public func play(songs: [BaseItemDto], startingAt start: Int = 0, shuffled: Bool = false) {
         guard !songs.isEmpty else { return }
+        unshuffled = nil
+        isShuffled = false
+        if shuffled {
+            unshuffled = songs
+            isShuffled = true
+            return playQueue(songs.shuffled(), at: 0)
+        }
+        playQueue(songs, at: start)
+    }
+
+    private func playQueue(_ songs: [BaseItemDto], at start: Int) {
         loadTask?.cancel()
         kind = .music
         bookID = nil
@@ -181,11 +234,65 @@ public enum AudioFailure: Sendable, Hashable {
         setRate(1, remember: false)
         queue = songs
         load(index: min(max(start, 0), songs.count - 1), at: .zero, autoplay: true)
+        saveMusicSession()
+    }
+
+    // MARK: - Shuffle, repeat and the queue
+
+    /// Plays the songs after this one in a random order, or back in their own order.
+    public func toggleShuffle() {
+        guard kind == .music, let current else { return }
+        if isShuffled, let original = unshuffled {
+            queue = original
+            index = original.firstIndex { $0.id == current.id } ?? 0
+            unshuffled = nil
+            isShuffled = false
+        } else {
+            unshuffled = queue
+            var rest = queue
+            rest.remove(at: index)
+            queue = [current] + rest.shuffled()
+            index = 0
+            isShuffled = true
+        }
+        saveMusicSession()
+    }
+
+    /// Off, then the whole queue, then one song, then off again.
+    public func cycleRepeat() {
+        repeatMode =
+            switch repeatMode {
+            case .off: .all
+            case .all: .one
+            case .one: .off
+            }
+        saveMusicSession()
+    }
+
+    /// Takes a song out of the queue. The one playing stays.
+    public func removeFromQueue(at offsets: IndexSet) {
+        guard kind == .music else { return }
+        let removing = offsets.filter { $0 != index }
+        let before = removing.filter { $0 < index }.count
+        for offset in removing.sorted(by: >) { queue.remove(at: offset) }
+        index -= before
+        unshuffled = nil
+        saveMusicSession()
+    }
+
+    /// Moves songs in the queue, keeping the one playing playing.
+    public func moveInQueue(from source: IndexSet, to destination: Int) {
+        guard kind == .music, let currentID = current?.id else { return }
+        queue.move(fromOffsets: source, toOffset: destination)
+        index = queue.firstIndex { $0.id == currentID } ?? index
+        saveMusicSession()
     }
 
     /// Plays a book where the listener left off, or from `chapter` when one is given.
     public func play(book: Audiobook, from chapter: AudioChapter? = nil) {
         loadTask?.cancel()
+        unshuffled = nil
+        isShuffled = false
         kind = .audiobook
         bookTitle = book.title
         bookAuthor = book.author
@@ -244,18 +351,24 @@ public enum AudioFailure: Sendable, Hashable {
     public func playNext(_ songs: [BaseItemDto]) {
         guard kind == .music, isActive else { return play(songs: songs) }
         queue.insert(contentsOf: songs, at: index + 1)
+        saveMusicSession()
     }
 
     /// Adds songs to the end of the queue.
     public func addToQueue(_ songs: [BaseItemDto]) {
         guard kind == .music, isActive else { return play(songs: songs) }
         queue.append(contentsOf: songs)
+        saveMusicSession()
     }
 
     // MARK: - Controls
 
     public func play() {
         guard isActive else { return }
+        // A queue brought back from last time has no stream yet: it starts where it was left.
+        if player.currentItem == nil {
+            return load(index: index, at: position, autoplay: true)
+        }
         Task { await activateSession() }
         player.playImmediately(atRate: kind == .audiobook ? rate : 1)
         isPlaying = true
@@ -281,6 +394,8 @@ public enum AudioFailure: Sendable, Hashable {
             jump(to: following)
         } else if hasNext {
             load(index: index + 1, at: .zero, autoplay: true)
+        } else if kind == .music, repeatMode != .off, !queue.isEmpty {
+            load(index: 0, at: .zero, autoplay: true)
         }
     }
 
@@ -407,6 +522,7 @@ public enum AudioFailure: Sendable, Hashable {
     /// Stops and empties the queue.
     public func stop() {
         savePlace()
+        if kind == .music { UserDefaults.standard.removeObject(forKey: sessionKey) }
         loadTask?.cancel()
         let ending = reporter
         let at = position
@@ -514,6 +630,7 @@ public enum AudioFailure: Sendable, Hashable {
         lastReport = .now
         updateNowPlaying()
         loadArtwork(for: queue[newIndex])
+        loadQuality(of: id, converting: converting)
     }
 
     /// The type of a file that plays as it is, from its container or extension. Nil for anything the server converts,
@@ -599,8 +716,12 @@ public enum AudioFailure: Sendable, Hashable {
         reporter = nil
         Task { await ending?.stop(at: at) }
         progressGeneration += 1
-        if hasNext {
+        if kind == .music, repeatMode == .one {
+            load(index: index, at: .zero, autoplay: true)
+        } else if hasNext {
             load(index: index + 1, at: .zero, autoplay: true)
+        } else if kind == .music, repeatMode == .all {
+            load(index: 0, at: .zero, autoplay: true)
         } else {
             isPlaying = false
             position = duration
@@ -689,6 +810,7 @@ public enum AudioFailure: Sendable, Hashable {
         guard let reporter, force || ContinuousClock.now - lastReport >= .seconds(10) else { return }
         lastReport = .now
         savePlace()
+        saveMusicSession()
         let at = position
         let paused = !isPlaying
         Task { await reporter.progress(at: at, isPaused: paused) }
@@ -732,6 +854,82 @@ public enum AudioFailure: Sendable, Hashable {
             }
         }
         return chapters
+    }
+
+    // MARK: - Quality
+
+    private func loadQuality(of itemID: String, converting: Bool) {
+        quality = nil
+        let client = client
+        let userID = userID
+        Task { [weak self] in
+            guard let item = try? await client.send(Paths.getItem(itemID: itemID, userID: userID)).value,
+                let self, self.current?.id == itemID
+            else { return }
+            self.quality = Self.quality(of: item, converting: converting || self.isConverting)
+        }
+    }
+
+    static func quality(of item: BaseItemDto, converting: Bool) -> AudioQuality? {
+        let source = item.mediaSources?.first
+        let stream = source?.mediaStreams?.first { $0.type == .audio }
+        guard let codec = (stream?.codec ?? source?.container)?.uppercased() else { return nil }
+        if converting {
+            return AudioQuality(codec: "AAC", bitrate: nil, sampleRate: nil, bitDepth: nil, isOriginal: false)
+        }
+        let named = codec == "MP4A" ? "AAC" : codec
+        return AudioQuality(
+            codec: named, bitrate: stream?.bitRate ?? source?.bitrate, sampleRate: stream?.sampleRate,
+            bitDepth: stream?.bitDepth, isOriginal: true)
+    }
+
+    // MARK: - Music between launches
+
+    private struct MusicSession: Codable {
+        var ids: [String]
+        var original: [String]?
+        var index: Int
+        var ticks: Int
+        var repeatMode: AudioRepeat
+    }
+
+    private var sessionKey: String { "uk.aragan.fakeflix.audio.musicSession.\(userID)" }
+
+    /// Saves the music queue, so it comes back after the app closes.
+    private func saveMusicSession() {
+        guard kind == .music, !queue.isEmpty else { return }
+        let session = MusicSession(
+            ids: queue.compactMap(\.id), original: unshuffled?.compactMap(\.id), index: index,
+            ticks: Ticks.from(position), repeatMode: repeatMode)
+        if let data = try? JSONEncoder().encode(session) {
+            UserDefaults.standard.set(data, forKey: sessionKey)
+        }
+    }
+
+    /// Brings back the music queue from last time, paused where it was, if nothing is playing.
+    public func restoreMusicSession() async {
+        guard !isActive, let data = UserDefaults.standard.data(forKey: sessionKey),
+            let session = try? JSONDecoder().decode(MusicSession.self, from: data), !session.ids.isEmpty
+        else { return }
+        var parameters = Paths.GetItemsParameters(userID: userID)
+        parameters.ids = Array(Set(session.ids + (session.original ?? [])))
+        parameters.fields = [.primaryImageAspectRatio, .sortName]
+        parameters.enableUserData = true
+        guard let found = try? await client.send(Paths.getItems(parameters: parameters)).value.items,
+            !isActive
+        else { return }
+        let byID = Dictionary(found.compactMap { item in item.id.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
+        let songs = session.ids.compactMap { byID[$0] }
+        guard !songs.isEmpty else { return }
+        kind = .music
+        queue = songs
+        index = min(session.index, songs.count - 1)
+        unshuffled = session.original.map { $0.compactMap { byID[$0] } }
+        isShuffled = unshuffled != nil
+        repeatMode = session.repeatMode
+        position = Ticks.duration(session.ticks)
+        duration = Self.runTime(of: songs[index])
+        isPlaying = false
     }
 
     static func runTime(of item: BaseItemDto?) -> Duration {

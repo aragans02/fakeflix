@@ -324,7 +324,10 @@ import os
             audio.reconnect(client: client, artwork: artwork)
         } else {
             audio?.stop()
-            audio = AudioEngine(client: client, userID: current.user.id, artwork: artwork)
+            let engine = AudioEngine(client: client, userID: current.user.id, artwork: artwork)
+            audio = engine
+            // The music queue from last time comes back, paused where it was.
+            Task { await engine.restoreMusicSession() }
         }
         player = PlayerEngine(
             client: client,

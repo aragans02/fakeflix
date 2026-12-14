@@ -193,12 +193,13 @@ extension LibraryRepository {
     // MARK: - Music
 
     /// A music library's albums, by name.
-    public func albums(in viewID: String?, sortBy sort: [ItemSortBy] = [.sortName], ascending: Bool = true)
-        async throws -> [BaseItemDto]
-    {
+    public func albums(
+        in viewID: String?, sortBy sort: [ItemSortBy] = [.sortName], ascending: Bool = true, limit: Int? = nil
+    ) async throws -> [BaseItemDto] {
         var parameters = audioParameters(parent: viewID, types: [.musicAlbum])
         parameters.sortBy = sort
         parameters.sortOrder = [ascending ? .ascending : .descending]
+        parameters.limit = limit
         return try await items(parameters)
     }
 
