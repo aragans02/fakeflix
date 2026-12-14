@@ -35,19 +35,25 @@ public actor LibraryRepository {
     private var reads: [String: SharedRead] = [:]
     /// Where this account's last Home is kept, or nil to keep none.
     private let homeSnapshots: HomeSnapshotStore.Slot?
+    /// Where answers are kept between launches, or nil to keep none.
+    private let disk: DiskResponseCache?
+    /// The keys being fetched again behind an answer already shown.
+    private var refreshing: Set<String> = []
 
     init(
         client: JellyfinClient,
         userID: String,
         errors: ServerErrors,
         cacheLifetime: Duration = LibraryRepository.defaultCacheLifetime,
-        homeSnapshots: HomeSnapshotStore.Slot? = nil
+        homeSnapshots: HomeSnapshotStore.Slot? = nil,
+        responsesDirectory: URL? = nil
     ) {
         self.client = client
         self.userID = userID
         self.errors = errors
         self.cache = ResponseCache(lifetime: cacheLifetime)
         self.homeSnapshots = homeSnapshots
+        self.disk = responsesDirectory.map { DiskResponseCache(directory: $0) }
     }
 
     // MARK: - Home
@@ -553,9 +559,40 @@ public actor LibraryRepository {
         statuses: [Int: SerafinError] = [:],
         _ load: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
+        try await cachedInMemory(url, query, statuses: statuses, load, saved: nil)
+    }
+
+    /// ``cached(_:_:statuses:_:)`` for an answer that can be saved, which is kept on the device too, so a screen
+    /// shows it straight away after the app is opened again while the server is asked behind it.
+    func cached<Value: Codable & Sendable>(
+        _ url: URL?,
+        _ query: [(String, String?)]?,
+        statuses: [Int: SerafinError] = [:],
+        _ load: @escaping @Sendable () async throws -> Value
+    ) async throws -> Value {
+        let key = ResponseCache.key(url, query)
+        if let disk, (cache.staleValue(for: key) as Value?) == nil, let saved: Value = disk.value(for: key) {
+            cache.storeStale(saved, for: key)
+        }
+        let disk = self.disk
+        return try await cachedInMemory(url, query, statuses: statuses, load) { value in disk?.store(value, for: key) }
+    }
+
+    private func cachedInMemory<Value: Sendable>(
+        _ url: URL?,
+        _ query: [(String, String?)]?,
+        statuses: [Int: SerafinError],
+        _ load: @escaping @Sendable () async throws -> Value,
+        saved: (@Sendable (Value) -> Void)?
+    ) async throws -> Value {
         let key = ResponseCache.key(url, query)
         if let value: Value = cache.value(for: key) {
             return value
+        }
+        // An older answer is shown now, and the server asked behind it for next time.
+        if let stale: Value = cache.staleValue(for: key) {
+            refresh(key, load, saved: saved)
+            return stale
         }
         let read: SharedRead
         let caller: Int
@@ -584,8 +621,32 @@ public actor LibraryRepository {
         guard let value = answer as? Value else { throw SerafinError.unexpectedResponse(status: nil) }
         if read.generation == cacheGeneration {
             cache.store(value, for: key)
+            saved?(value)
         }
         return value
+    }
+
+    /// Asks the server again for an answer already shown, keeping the new one for the next read. A failure keeps
+    /// the old answer.
+    private func refresh<Value: Sendable>(
+        _ key: String, _ load: @escaping @Sendable () async throws -> Value, saved: (@Sendable (Value) -> Void)?
+    ) {
+        guard !refreshing.contains(key) else { return }
+        refreshing.insert(key)
+        let generation = cacheGeneration
+        Task {
+            let value = try? await load()
+            self.finishRefresh(key, value, generation: generation, saved: saved)
+        }
+    }
+
+    private func finishRefresh<Value: Sendable>(
+        _ key: String, _ value: Value?, generation: Int, saved: (@Sendable (Value) -> Void)?
+    ) {
+        refreshing.remove(key)
+        guard let value, generation == cacheGeneration else { return }
+        cache.store(value, for: key)
+        saved?(value)
     }
 
     /// Sends a change and empties the cache, since a change shows up in many lists.
@@ -598,6 +659,7 @@ public actor LibraryRepository {
     /// Forgets every cached answer, and has the reads on their way leave theirs out.
     private func emptyCache() {
         cache.removeAll()
+        disk?.removeAll()
         cacheGeneration += 1
     }
 

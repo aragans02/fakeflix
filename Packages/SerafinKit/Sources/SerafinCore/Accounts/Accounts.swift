@@ -32,6 +32,8 @@ public actor Accounts {
     private let resolver: AddressResolver
     private let images: ImagePipeline
     private let homeSnapshots: HomeSnapshotStore
+    /// Whether each library keeps its answers on disk between launches.
+    private let keepsResponses: Bool
     /// The movies and episodes saved on this device for every account, or nil when the accounts were made without
     /// downloads, as in tests and previews.
     public nonisolated let downloads: Downloads?
@@ -94,6 +96,7 @@ public actor Accounts {
             sessionConfiguration: sessionConfiguration()
         )
         self.homeSnapshots = homeSnapshots
+        self.keepsResponses = imageDiskCache
         if let downloads {
             let store = DownloadStore(directory: downloads.directory)
             let transfers = DownloadTransfers(
@@ -459,7 +462,9 @@ public actor Accounts {
             client: client,
             userID: account.user.id,
             errors: ServerErrors(pinning: pinning),
-            homeSnapshots: HomeSnapshotStore.Slot(store: homeSnapshots, account: account.key)
+            homeSnapshots: HomeSnapshotStore.Slot(store: homeSnapshots, account: account.key),
+            responsesDirectory: keepsResponses
+                ? DiskResponseCache.directory(forAccount: "\(account.key.serverID)-\(account.key.userID)") : nil
         )
         libraries[account.key] = library
         return library
