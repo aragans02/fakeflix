@@ -38,7 +38,8 @@ private struct BooksHome: View {
             .navigationTitle(String(localized: "Books", bundle: .module, comment: "Title of the books tab."))
             .searchable(
                 text: $filter,
-                prompt: String(localized: "Filter", bundle: .module, comment: "Prompt of a list's filter field."))
+                prompt: String(
+                    localized: "Search title or author", bundle: .module, comment: "Prompt of the books filter."))
             .toolbar { toolbar }
             .profileToolbar()
             .task { await load() }
@@ -96,14 +97,15 @@ private struct BooksHome: View {
                             .scrollClipDisabled()
                         }
                     }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(String(localized: "All Books", bundle: .module, comment: "Heading over every book."))
-                            .font(.title3.bold())
-                        LazyVGrid(
-                            columns: [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)], spacing: 20
-                        ) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !listening.isEmpty, filter.isEmpty {
+                            Text(String(localized: "All Books", bundle: .module, comment: "Heading over every book."))
+                                .font(.title3.bold())
+                                .padding(.bottom, 8)
+                        }
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(shown(all)) { book in
-                                BookCard(book: book)
+                                BookRow(book: book)
                             }
                         }
                     }
@@ -194,11 +196,21 @@ private struct BooksHome: View {
 struct BookCover: View {
     let book: Audiobook
     var cornerRadius: CGFloat = 10
+    /// A thin bar along the bottom for progress and a small tick, for list rows.
+    var compact = false
 
     var body: some View {
         AudioCover(item: book.first, cornerRadius: cornerRadius, symbol: "book.closed")
             .overlay(alignment: .bottom) {
-                if book.isInProgress, let progress = book.progress {
+                if compact, book.isInProgress, let progress = book.progress {
+                    GeometryReader { proxy in
+                        Rectangle()
+                            .fill(.tint)
+                            .frame(width: proxy.size.width * progress, height: 4)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+                } else if book.isInProgress, let progress = book.progress {
                     ProgressView(value: progress)
                         .progressViewStyle(.linear)
                         .tint(.white)
@@ -210,7 +222,7 @@ struct BookCover: View {
             .overlay(alignment: .topTrailing) {
                 if book.isFinished {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.title3)
+                        .font(compact ? .subheadline : .title3)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, .tint)
                         .padding(6)
@@ -219,29 +231,40 @@ struct BookCover: View {
     }
 }
 
-/// A book in the grid.
-private struct BookCard: View {
+/// A book in the list: cover, title, author and year, as plappa lists them.
+private struct BookRow: View {
     let book: Audiobook
 
     var body: some View {
         NavigationLink(value: AudioRoute.book(book)) {
-            VStack(alignment: .leading, spacing: 4) {
-                BookCover(book: book)
-                Text(book.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                if let author = book.author {
-                    Text(author)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            HStack(spacing: 14) {
+                BookCover(book: book, cornerRadius: 6, compact: true)
+                    .frame(width: 76)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(book.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let author = book.author {
+                        Label(author, systemImage: "pencil")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let year = book.year {
+                    Text(String(year))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.tint)
                 }
             }
+            .padding(.vertical, 8)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .hoverEffect(.lift)
+        .hoverEffect(.highlight)
         .accessibilityElement(children: .combine)
     }
 }
@@ -402,8 +425,9 @@ struct BookView: View {
 
     private var summary: String {
         var parts: [String] = []
+        if let year = book.year { parts.append(String(year)) }
         if let total = book.durationTicks {
-            parts.append(AudioTime.length(Ticks.duration(total)))
+            parts.append(AudioTime.clock(Ticks.duration(total)))
             if book.isInProgress {
                 let left = AudioTime.length(Ticks.duration(total - book.listenedTicks))
                 parts.append(String(localized: "\(left) left", bundle: .module, comment: "Time left in a book."))
@@ -425,17 +449,28 @@ struct BookView: View {
                     Button {
                         audio?.play(book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: chapter)
                     } label: {
-                        HStack {
+                        HStack(spacing: 14) {
+                            Group {
+                                if isCurrent(chapter) {
+                                    Image(systemName: "speaker.wave.2.fill")
+                                        .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
+                                } else {
+                                    Text(String(chapter.id + 1))
+                                }
+                            }
+                            .font(.body.monospacedDigit())
+                            .foregroundStyle(isCurrent(chapter) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            .frame(minWidth: 28, alignment: .leading)
                             Text(chapter.displayTitle)
                                 .foregroundStyle(isCurrent(chapter) ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
-                            Spacer()
-                            Text(AudioTime.clock(start(of: chapter)))
-                                .font(.caption.monospacedDigit())
+                            Spacer(minLength: 8)
+                            Text(AudioTime.clock(length(of: chapter)))
+                                .font(.subheadline.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 12)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -449,9 +484,13 @@ struct BookView: View {
         isThisBookPlaying && audio?.currentChapter?.id == chapter.id
     }
 
-    /// Where a chapter starts in the whole book.
-    private func start(of chapter: AudioChapter) -> Duration {
-        parts[..<chapter.part].reduce(Duration.zero) { $0 + Ticks.duration($1.runTimeTicks ?? 0) } + chapter.start
+    /// How long a chapter runs: to the next chapter in its part, or to the part's end.
+    private func length(of chapter: AudioChapter) -> Duration {
+        let chapters = chapters
+        if chapter.id + 1 < chapters.count, chapters[chapter.id + 1].part == chapter.part {
+            return chapters[chapter.id + 1].start - chapter.start
+        }
+        return Ticks.duration(parts[chapter.part].runTimeTicks ?? 0) - chapter.start
     }
 
     private func loadDetails() async {
