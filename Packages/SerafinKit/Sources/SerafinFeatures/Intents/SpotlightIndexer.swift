@@ -5,7 +5,7 @@ import SerafinCore
 import os
 
 /// Keeps the signed-in user's movies and shows in Spotlight, with their posters, so searching the iPhone or iPad finds
-/// them and a tap opens them in Serafin.
+/// them and a tap opens them in Fakeflix.
 ///
 /// The library is written again at most once a day, newest additions first. Each pass writes into the domain the
 /// last full pass didn't use, then removes that pass's domain, which takes away whatever has left the server. Signing
@@ -23,9 +23,9 @@ actor SpotlightIndexer {
     /// The two domains passes take turns writing into.
     static let domains = ["library-a", "library-b"]
 
-    private static let accountKey = "app.getserafin.serafin.spotlight.account"
-    private static let domainKey = "app.getserafin.serafin.spotlight.domain"
-    private static let dateKey = "app.getserafin.serafin.spotlight.date"
+    private static let accountKey = "uk.aragan.fakeflix.spotlight.account"
+    private static let domainKey = "uk.aragan.fakeflix.spotlight.domain"
+    private static let dateKey = "uk.aragan.fakeflix.spotlight.date"
     private static let logger = Logger(serafinCategory: "spotlight")
 
     private let store: any SpotlightStore
@@ -197,7 +197,7 @@ protocol SpotlightStore: Sendable {
 
 /// The app's Spotlight index. Entries are readable only while the device is unlocked.
 struct SystemSpotlight: SpotlightStore {
-    private static let indexName = "app.getserafin.serafin.library"
+    private static let indexName = "uk.aragan.fakeflix.library"
 
     var isAvailable: Bool {
         CSSearchableIndex.isIndexingAvailable()

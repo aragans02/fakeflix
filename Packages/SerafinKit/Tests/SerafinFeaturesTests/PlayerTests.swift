@@ -153,7 +153,7 @@ import Testing
     private let defaults: UserDefaults
 
     init() throws {
-        let suite = "app.getserafin.serafin.tests.\(UUID().uuidString)"
+        let suite = "uk.aragan.fakeflix.tests.\(UUID().uuidString)"
         defaults = try #require(UserDefaults(suiteName: suite))
     }
 
@@ -304,7 +304,7 @@ import Testing
 
 @Suite struct PlaybackQualityTests {
     @Test func aCapNobodyPickedIsTheDefault() throws {
-        let defaults = try #require(UserDefaults(suiteName: "app.getserafin.serafin.tests.\(UUID().uuidString)"))
+        let defaults = try #require(UserDefaults(suiteName: "uk.aragan.fakeflix.tests.\(UUID().uuidString)"))
         #expect(PlaybackQuality.saved(onCellular: false, server: nil, in: defaults) == .maximum)
         #expect(PlaybackQuality.saved(onCellular: true, server: nil, in: defaults) == .mbps8)
         defaults.set(PlaybackQuality.mbps20.rawValue, forKey: PlaybackQuality.wifiKey)

@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Serafin's spacing scale, in points, for padding, stack spacing and grid gutters.
+/// Fakeflix's spacing scale, in points, for padding, stack spacing and grid gutters.
 public enum Spacing {
     /// 4 pt.
     public static let xxSmall: CGFloat = 4

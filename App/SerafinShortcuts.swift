@@ -6,7 +6,7 @@ struct SerafinAppIntents: AppIntentsPackage {
     static var includedPackages: [any AppIntentsPackage.Type] { [SerafinIntents.self] }
 }
 
-/// What Siri understands for Serafin without any setup, and the shortcuts Serafin offers in the Shortcuts app and
+/// What Siri understands for Fakeflix without any setup, and the shortcuts Fakeflix offers in the Shortcuts app and
 /// Spotlight.
 struct SerafinShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {

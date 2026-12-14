@@ -4,7 +4,7 @@ import SerafinDesign
 import SerafinPlayback
 import SwiftUI
 
-/// The root of Serafin's interface: the connect flow until someone signs in, then the tabs, browsing as the
+/// The root of Fakeflix's interface: the connect flow until someone signs in, then the tabs, browsing as the
 /// current account.
 public struct RootView: View {
     @Environment(AppSession.self) private var session
@@ -32,6 +32,8 @@ public struct RootView: View {
                     )
                     .environment(\.media, media)
                     .environment(\.artwork, session.artwork)
+                    .environment(\.audioLibrary, library)
+                    .environment(session.audio)
                     .environment(session.downloads)
                     .environment(
                         \.signInEnded,
@@ -99,7 +101,7 @@ private struct SpotlightTrigger: Equatable {
 }
 
 /// Moves the current account's server to the address it answers best at whenever that may have changed: once the
-/// account is chosen, when the device joins or leaves a network, when Serafin comes back to the foreground, and when
+/// account is chosen, when the device joins or leaves a network, when Fakeflix comes back to the foreground, and when
 /// the player stops, since a move waits until it does.
 private struct AddressCheck: ViewModifier {
     @Environment(AppSession.self) private var session
@@ -194,8 +196,20 @@ struct MainTabs: View {
             ) {
                 TabStack(path: $paths.library) { LibrariesView() }
             }
-            // Tabs that only some servers can fill, such as Live TV and Music, go here, between Library and Search, in
-            // the phases that build them.
+            Tab(
+                String(localized: "Music", bundle: .module, comment: "Title of the music tab."),
+                systemImage: "music.note",
+                value: AppTab.music
+            ) {
+                MusicTab()
+            }
+            Tab(
+                String(localized: "Books", bundle: .module, comment: "Title of the books tab."),
+                systemImage: "headphones",
+                value: AppTab.books
+            ) {
+                BooksTab()
+            }
             Tab(value: AppTab.search, role: .search) {
                 TabStack(path: $paths.search) { SearchView() }
             }
@@ -223,6 +237,7 @@ struct MainTabs: View {
         )
         .environment(\.searchRequest, searchRequest)
         .modifier(TabChrome(playback: playback, playerZoom: playerZoom))
+        .modifier(AudioChrome(playback: playback))
         .environment(\.playerZoomNamespace, playerZoom)
         .environment(playback)
         .environment(actions)
@@ -253,8 +268,8 @@ struct MainTabs: View {
 }
 
 /// Sends the server the progress made with downloads when it may answer again: when the device joins a network, and
-/// when Serafin comes back to the foreground. The screens reload once the server has it. Coming back to the
-/// foreground also carries on writing the copies of downloads that arrived while Serafin couldn't.
+/// when Fakeflix comes back to the foreground. The screens reload once the server has it. Coming back to the
+/// foreground also carries on writing the copies of downloads that arrived while Fakeflix couldn't.
 private struct DownloadProgressSync: ViewModifier {
     let downloads: DownloadCenter?
     let actions: MediaActions
@@ -355,6 +370,8 @@ private struct TabShortcuts: View {
 enum AppTab: Hashable {
     case home
     case library
+    case music
+    case books
     case search
 }
 
@@ -370,6 +387,8 @@ struct TabPaths: Equatable {
             case .home: home
             case .library: library
             case .search: search
+            // The audio tabs keep their own screens; a page asked for there opens on Home.
+            case .music, .books: []
             }
         }
         set {
@@ -377,6 +396,7 @@ struct TabPaths: Equatable {
             case .home: home = newValue
             case .library: library = newValue
             case .search: search = newValue
+            case .music, .books: break
             }
         }
     }
@@ -385,6 +405,7 @@ struct TabPaths: Equatable {
     ///
     /// - Returns: The tab to show.
     mutating func show(_ id: String, from tab: AppTab) -> AppTab {
+        let tab = tab == .music || tab == .books ? AppTab.home : tab
         if self[tab].last != .item(id: id) {
             self[tab].append(.item(id: id))
         }
@@ -522,6 +543,37 @@ private struct TabChrome: ViewModifier {
                     PlayerView()
                         .environment(playback)
                 }
+        #endif
+    }
+}
+
+/// The audio mini player above the tab bar while music or a book plays, the full audio player it opens, and the
+/// pause when a video starts.
+private struct AudioChrome: ViewModifier {
+    let playback: PlaybackCoordinator
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+    @State private var showsPlayer = false
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            content
+                .tabViewBottomAccessory(isEnabled: audio?.isActive == true) {
+                    if let audio {
+                        AudioMiniPlayer(audio: audio, showsPlayer: $showsPlayer)
+                    }
+                }
+                .sheet(isPresented: $showsPlayer) {
+                    if let audio {
+                        AudioPlayerView(audio: audio)
+                            .presentationDragIndicator(.hidden)
+                    }
+                }
+                // Music and books pause for a video, which takes the audio over.
+                .onChange(of: playback.isPlayerPresented) { _, presented in
+                    if presented { audio?.pause() }
+                }
+        #else
+            content
         #endif
     }
 }

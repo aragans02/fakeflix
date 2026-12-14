@@ -331,7 +331,7 @@ private struct LibraryChips: View {
         }
     }
 
-    /// Makes a selection change inside Serafin's spring, so the chips and their neighbours move together.
+    /// Makes a selection change inside Fakeflix's spring, so the chips and their neighbours move together.
     private func animate(_ change: () -> Void) {
         withAnimation(Motion.animation(reduceMotion: reduceMotion), change)
     }

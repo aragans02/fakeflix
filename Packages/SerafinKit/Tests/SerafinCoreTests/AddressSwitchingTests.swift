@@ -29,7 +29,7 @@ private struct Addresses {
         defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
         try FileManager.default.createDirectory(
             at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        // What Serafin 1.0 wrote.
+        // What Fakeflix 1.0 wrote.
         let json = #"""
             {"version":1,"servers":[{"id":"s","name":"Living Room","url":"https:\/\/media.example.com",
             "lastUserID":"u","users":[{"id":"u","name":"Alice"}]}]}
@@ -307,7 +307,7 @@ private enum Answer: Sendable {
     }
 }
 
-/// An address longer than any a server really gives, which Serafin doesn't read.
+/// An address longer than any a server really gives, which Fakeflix doesn't read.
 private let oversizedAddress = "http://" + String(repeating: "a", count: 600) + ".local"
 
 @Suite struct LocalAddressTests {

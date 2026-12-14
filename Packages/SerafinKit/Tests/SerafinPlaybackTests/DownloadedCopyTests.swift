@@ -159,7 +159,7 @@ import Testing
         #expect(copy(tiles, chapters).hasScrubbingDetails)
         // Saved as having none.
         #expect(copy(tiles, []).hasScrubbingDetails)
-        // Saved before Serafin kept them, or without thumbnails.
+        // Saved before Fakeflix kept them, or without thumbnails.
         #expect(!copy(tiles, nil).hasScrubbingDetails)
         #expect(!copy(nil, chapters).hasScrubbingDetails)
     }

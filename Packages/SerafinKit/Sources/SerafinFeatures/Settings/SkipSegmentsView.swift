@@ -21,7 +21,7 @@ struct SkipSegmentsView: View {
                 Text(
                     String(
                         localized: """
-                            Serafin skips these when the server marks them, and says so briefly. Otherwise it offers to \
+                            Fakeflix skips these when the server marks them, and says so briefly. Otherwise it offers to \
                             skip them. Credits offer the next episode, which plays by itself when your account plays \
                             the next episode automatically.
                             """,

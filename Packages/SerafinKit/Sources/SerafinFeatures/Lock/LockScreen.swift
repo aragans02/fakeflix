@@ -1,14 +1,14 @@
 import SerafinDesign
 import SwiftUI
 
-/// What covers Serafin while it's locked: a lock and one button, asking for Face ID straight away.
+/// What covers Fakeflix while it's locked: a lock and one button, asking for Face ID straight away.
 struct LockScreen: View {
     let lock: AppLock
 
     var body: some View {
         VStack(spacing: Spacing.large) {
             LockSymbol()
-            Text(String(localized: "Serafin Is Locked", bundle: .module, comment: "Title of the lock screen."))
+            Text(String(localized: "Fakeflix Is Locked", bundle: .module, comment: "Title of the lock screen."))
                 .typography(.title)
                 .foregroundStyle(.textPrimary)
                 .multilineTextAlignment(.center)

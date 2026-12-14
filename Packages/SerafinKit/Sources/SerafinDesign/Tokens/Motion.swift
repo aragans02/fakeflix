@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Animation {
-    /// Serafin's default animation: the system snappy spring, 0.5 seconds with a little bounce.
+    /// Fakeflix's default animation: the system snappy spring, 0.5 seconds with a little bounce.
     public static let serafinSnappy: Animation = .spring(.snappy)
 }
 
@@ -11,7 +11,7 @@ extension Animation {
 /// app writes itself. Route every custom animation through ``animation(_:reduceMotion:)`` or
 /// ``SwiftUICore/View/serafinAnimation(value:)``.
 public enum Motion {
-    /// The animation Serafin uses instead when Reduce Motion is on: a short ease-out with no bounce, so state
+    /// The animation Fakeflix uses instead when Reduce Motion is on: a short ease-out with no bounce, so state
     /// changes still read without travel or overshoot.
     public static let reduced: Animation = .easeOut(duration: 0.15)
 

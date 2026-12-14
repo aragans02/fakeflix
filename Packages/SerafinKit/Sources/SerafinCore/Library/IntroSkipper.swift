@@ -32,7 +32,7 @@ enum IntroSkipper {
 
     /// The segments in an answer from `/Episode/{id}/IntroSkipperSegments`: an object keyed by kind, each with its
     /// start and end in seconds, named `IntroStart` and `IntroEnd` before plugin builds for Jellyfin 10.11 and
-    /// `Start` and `End` since. Kinds and entries Serafin can't read are left out.
+    /// `Start` and `End` since. Kinds and entries Fakeflix can't read are left out.
     static func segments(inSegmentsAnswer data: Data) -> [PlaybackSegment] {
         guard data.count <= responseLimit,
             let entries = try? JSONDecoder().decode([String: LossyEntry].self, from: data)

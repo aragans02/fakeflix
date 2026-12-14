@@ -21,7 +21,7 @@ public struct Account: Hashable, Sendable {
 
 /// A Quick Connect sign-in waiting for approval.
 ///
-/// The user types ``code`` into a Jellyfin app or web page where they are already signed in. Serafin then
+/// The user types ``code`` into a Jellyfin app or web page where they are already signed in. Fakeflix then
 /// exchanges the request's secret for a token. The secret never leaves SerafinCore.
 public struct QuickConnectRequest: Sendable {
     /// The code to show the user.

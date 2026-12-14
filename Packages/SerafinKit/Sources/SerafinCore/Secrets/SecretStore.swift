@@ -2,7 +2,7 @@ import Synchronization
 
 /// Stores small secrets, such as access tokens, the device ID and certificate pins, as strings by key.
 ///
-/// Serafin keeps every secret behind this protocol: ``KeychainSecretStore`` in the app and
+/// Fakeflix keeps every secret behind this protocol: ``KeychainSecretStore`` in the app and
 /// ``InMemorySecretStore`` in tests.
 public protocol SecretStore: Sendable {
     /// Returns the value saved for `key`, or nil when there is none.

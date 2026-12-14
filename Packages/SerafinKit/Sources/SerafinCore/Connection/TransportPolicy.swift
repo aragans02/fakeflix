@@ -8,7 +8,7 @@ public enum TransportSecurity: Equatable, Sendable {
     case unencryptedOnPrivateNetwork
 }
 
-/// Serafin's rule for plain HTTP: allowed on the user's own network after a warning, never to a public host.
+/// Fakeflix's rule for plain HTTP: allowed on the user's own network after a warning, never to a public host.
 public enum TransportPolicy {
     /// How a connection to `url` would be protected.
     ///

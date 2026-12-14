@@ -21,7 +21,7 @@ func library(
     let configuration = JellyfinClient.Configuration(
         url: try #require(URL(string: "https://\(host)")),
         accessToken: "token-1",
-        client: "Serafin",
+        client: "Fakeflix",
         deviceName: "iPhone",
         deviceID: "device-1",
         version: "0.1.0"

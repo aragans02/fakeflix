@@ -7,14 +7,14 @@ import Network
 /// A server can have several addresses, such as one at home and one for anywhere else. It's one server whichever
 /// answers, since a server is known by the ID it reports, so its users stay signed in at all of them.
 public struct Server: Codable, Hashable, Identifiable, Sendable {
-    /// The most addresses Serafin keeps for a server.
+    /// The most addresses Fakeflix keeps for a server.
     public static let maximumAddresses = 4
 
     /// The server's own ID, from its public system info. It stays the same if the server moves address.
     public var id: String
-    /// The name the server reports, shown in Serafin's server list.
+    /// The name the server reports, shown in Fakeflix's server list.
     public var name: String
-    /// The address Serafin connects to now, one of ``addresses``. Serafin moves it to whichever of them answers best
+    /// The address Fakeflix connects to now, one of ``addresses``. Fakeflix moves it to whichever of them answers best
     /// on the network the device is on.
     public private(set) var url: URL
     /// Every address the server answers at, in the order they were added. It always holds ``url``, and never more
@@ -30,7 +30,7 @@ public struct Server: Codable, Hashable, Identifiable, Sendable {
     /// - Parameters:
     ///   - id: The server's own ID.
     ///   - name: The name the server reports.
-    ///   - url: The address Serafin connects to.
+    ///   - url: The address Fakeflix connects to.
     ///   - addresses: Every address the server answers at. `url` is added when it's not among them, and only the first
     ///     ``maximumAddresses`` are kept.
     ///   - lastUserID: The user signed in most recently, if any.
@@ -66,7 +66,7 @@ public struct Server: Codable, Hashable, Identifiable, Sendable {
         case id, name, url, addresses, lastUserID, users
     }
 
-    /// Reads a saved server. A server saved before Serafin kept several addresses has only the one it connected to.
+    /// Reads a saved server. A server saved before Fakeflix kept several addresses has only the one it connected to.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
@@ -150,7 +150,7 @@ public struct Server: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// Where one of a server's addresses reaches it, which decides when Serafin tries it.
+/// Where one of a server's addresses reaches it, which decides when Fakeflix tries it.
 public enum ServerAddressKind: Hashable, Sendable {
     /// The user's own network, such as `192.168.1.20` or `nas.local`, which answers at home.
     case local
@@ -174,10 +174,10 @@ public enum ServerAddressKind: Hashable, Sendable {
     }
 }
 
-/// How Serafin names a server on screen.
+/// How Fakeflix names a server on screen.
 ///
 /// A server in a Docker container that nobody has named reports the container's ID as its name, twelve hex digits
-/// such as `3f9a1c07be52`, which reads like an error. Serafin shows the address's host name instead, such as `nas`,
+/// such as `3f9a1c07be52`, which reads like an error. Fakeflix shows the address's host name instead, such as `nas`,
 /// or "Jellyfin" when the address is an IP address, which says no more.
 enum ServerName {
     /// The name to show for a server that reports `name` and is reached at `url`.

@@ -3,9 +3,9 @@ import JellyfinAPI
 
 /// What an unauthenticated server reports about itself, checked to be a supported Jellyfin server.
 public struct PublicServerInfo: Equatable, Sendable {
-    /// The oldest Jellyfin release Serafin supports.
+    /// The oldest Jellyfin release Fakeflix supports.
     public static let minimumVersion = "10.10.0"
-    /// The newest Jellyfin release Serafin has been checked against, with `scripts/server_check.py` and by hand.
+    /// The newest Jellyfin release Fakeflix has been checked against, with `scripts/server_check.py` and by hand.
     /// `docs/COMPATIBILITY.md` lists what was checked on which versions.
     public static let newestTestedVersion = "12.4"
 
@@ -16,11 +16,11 @@ public struct PublicServerInfo: Equatable, Sendable {
     /// The server's version, such as "10.10.7".
     public let version: String
     /// The address the server gives for itself on its own network, such as `http://192.168.1.20:8096`, or nil when it
-    /// gives none Serafin can use. It's only a lead: a server in a container often gives an address that only the
-    /// container can reach, so Serafin offers it only once the server has answered there.
+    /// gives none Fakeflix can use. It's only a lead: a server in a container often gives an address that only the
+    /// container can reach, so Fakeflix offers it only once the server has answered there.
     public let localAddress: URL?
 
-    /// The longest local address Serafin reads. A real one is a few dozen characters.
+    /// The longest local address Fakeflix reads. A real one is a few dozen characters.
     static let maximumAddressLength = 512
 
     /// Checks the public system info a server returned.

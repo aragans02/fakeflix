@@ -3,7 +3,7 @@ import SerafinPlayback
 
 extension SubtitleStyle {
     /// Where the subtitle size is saved.
-    static let sizeKey = "app.getserafin.serafin.subtitles.size"
+    static let sizeKey = "uk.aragan.fakeflix.subtitles.size"
 
     /// The style picked in Settings, or the standard style.
     static func saved(in defaults: UserDefaults) -> SubtitleStyle {

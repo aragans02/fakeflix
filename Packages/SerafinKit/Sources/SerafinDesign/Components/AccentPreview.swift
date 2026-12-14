@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The accent colour on the parts of Serafin that take it, for the accent colour screen: the foot of a detail screen
+/// The accent colour on the parts of Fakeflix that take it, for the accent colour screen: the foot of a detail screen
 /// with its play pill, and the tab bar floating over it with its selected tab.
 ///
 /// It draws from the environment's ``SwiftUI/EnvironmentValues/accent``, so choosing another colour shows at once.

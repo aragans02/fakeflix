@@ -1,11 +1,11 @@
-name: Serafin
+name: Fakeflix
 
 options:
-  bundleIdPrefix: app.getserafin
+  bundleIdPrefix: uk.aragan
   deploymentTarget:
     iOS: "26.1"
   developmentLanguage: en
-  xcodeVersion: "27.0"
+  xcodeVersion: "26.0"
   createIntermediateGroups: true
 
 settings:
@@ -14,8 +14,8 @@ settings:
     CURRENT_PROJECT_VERSION: "7"
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    # The owner's Apple Developer team, for signing on devices and for App Store Connect.
-    DEVELOPMENT_TEAM: GZW73G7ZF7
+    # Your own team: pick your Apple ID under Signing & Capabilities in Xcode, or set it here.
+    DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 
 packages:
@@ -23,7 +23,7 @@ packages:
     path: Packages/SerafinKit
 
 targets:
-  Serafin:
+  Fakeflix:
     type: application
     platform: iOS
     sources:
@@ -33,15 +33,10 @@ targets:
         products:
           - SerafinFeatures
           - SerafinDesign
-    entitlements:
-      path: App/Serafin.entitlements
-      properties:
-        # Finding servers on the network broadcasts on UDP port 7359, which iOS allows only with this entitlement.
-        com.apple.developer.networking.multicast: true
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Serafin
+        CFBundleDisplayName: Fakeflix
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
@@ -56,8 +51,8 @@ targets:
             ts.net:
               NSExceptionAllowsInsecureHTTPLoads: true
               NSIncludesSubdomains: true
-        NSFaceIDUsageDescription: Serafin uses Face ID to unlock when you turn on its lock in Settings.
-        NSLocalNetworkUsageDescription: Serafin looks for Jellyfin servers on your network.
+        NSFaceIDUsageDescription: Fakeflix uses Face ID to unlock when you turn on its lock in Settings.
+        NSLocalNetworkUsageDescription: Fakeflix looks for Jellyfin servers on your network.
         # One window: the player, Now Playing and Picture in Picture belong to a single scene.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -74,38 +69,38 @@ targets:
           - UIInterfaceOrientationLandscapeRight
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.getserafin.serafin
+        PRODUCT_BUNDLE_IDENTIFIER: uk.aragan.fakeflix
         # The layered Icon Composer icon in App/AppIcon.icon.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         # The shortcuts' titles go into Localizable.xcstrings, as SerafinKit's strings do.
         SWIFT_EMIT_LOC_STRINGS: YES
 
-  SerafinAppTests:
+  FakeflixAppTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - path: AppTests
     dependencies:
-      - target: Serafin
+      - target: Fakeflix
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.getserafin.serafin.tests
+        PRODUCT_BUNDLE_IDENTIFIER: uk.aragan.fakeflix.tests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Serafin.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Serafin
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Fakeflix.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fakeflix
         BUNDLE_LOADER: $(TEST_HOST)
 
 schemes:
-  Serafin:
+  Fakeflix:
     build:
       targets:
-        Serafin: all
+        Fakeflix: all
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - SerafinAppTests
+        - FakeflixAppTests
         - package: SerafinKit/SerafinCoreTests
         - package: SerafinKit/SerafinPlaybackTests
         - package: SerafinKit/SerafinDesignTests

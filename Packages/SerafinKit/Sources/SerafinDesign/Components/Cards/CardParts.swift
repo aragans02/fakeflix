@@ -16,7 +16,7 @@ public struct CardButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == CardButtonStyle {
-    /// Serafin's card press effect: a gentle scale down while pressed.
+    /// Fakeflix's card press effect: a gentle scale down while pressed.
     public static var card: CardButtonStyle { CardButtonStyle() }
 }
 

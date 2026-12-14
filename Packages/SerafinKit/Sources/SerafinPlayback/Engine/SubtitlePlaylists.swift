@@ -4,11 +4,11 @@ import Foundation
 ///
 /// Jellyfin starts each WebVTT segment in its HLS stream with `X-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000`,
 /// which tells the player that cue times run ten seconds behind the video's. That's true of MPEG-TS segments, whose
-/// clock the server's muxer starts ten seconds in, but Serafin asks for fragmented MP4 segments, which keep the
+/// clock the server's muxer starts ten seconds in, but Fakeflix asks for fragmented MP4 segments, which keep the
 /// file's own times, as the cues do. So AVPlayer showed every subtitle ten seconds late. Without the map, it takes cue
 /// times as the video's own.
 ///
-/// The master playlist and the subtitle playlists come through ``StreamLoader`` under schemes of Serafin's own, which
+/// The master playlist and the subtitle playlists come through ``StreamLoader`` under schemes of Fakeflix's own, which
 /// AVPlayer leaves to the loader. In the master, the subtitle renditions point back at the loader and everything else
 /// at the server, so video, audio and the subtitles themselves still come straight from the server. Each subtitle
 /// playlist becomes a single segment for the whole track, asked for without the map. A single segment, because the

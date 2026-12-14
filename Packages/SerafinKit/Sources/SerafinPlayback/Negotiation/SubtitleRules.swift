@@ -34,7 +34,7 @@ public enum SubtitleChoice: Equatable, Sendable {
 /// How a video's starting subtitles follow Settings: the subtitle mode, the languages the viewer reads, and the
 /// language of the audio playing.
 ///
-/// Serafin decides rather than leaving it to the server, which falls back on the last subtitles picked for each video
+/// Fakeflix decides rather than leaving it to the server, which falls back on the last subtitles picked for each video
 /// and so made Settings look ignored. The modes mean:
 ///
 /// - Off: none.

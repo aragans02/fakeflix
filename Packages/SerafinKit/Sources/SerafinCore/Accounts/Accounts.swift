@@ -194,7 +194,7 @@ public actor Accounts {
     }
 
     /// Adds the address `connected` answered at to the saved server with `serverID`, after its other addresses. The
-    /// address in use stays until Serafin finds the new one answers better.
+    /// address in use stays until Fakeflix finds the new one answers better.
     ///
     /// - Returns: The server as saved, or nil when it's no longer saved.
     /// - Throws: ``SerafinError/differentServer`` when another server answered there, and

@@ -1,3 +1,21 @@
+# Fakeflix
+
+A native Jellyfin client for iPhone and iPad: movies and shows, plus music and audiobooks. Fakeflix is a fork of [Serafin](https://github.com/timsullivan2019/serafin) by Timothy Sullivan (MIT licence); the Serafin name and icon belong to its owner and aren't used here.
+
+## Building
+
+```sh
+brew install xcodegen
+xcodegen generate
+open Fakeflix.xcodeproj
+```
+
+In Xcode, choose your Apple ID team under Signing & Capabilities for the Fakeflix target, pick your iPhone and press Run.
+
+---
+
+## Upstream README
+
 # Serafin
 
 [![CI](https://github.com/timsullivan2019/serafin/actions/workflows/ci.yml/badge.svg)](https://github.com/timsullivan2019/serafin/actions/workflows/ci.yml)

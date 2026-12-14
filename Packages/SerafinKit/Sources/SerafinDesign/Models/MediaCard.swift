@@ -1,4 +1,4 @@
-/// A movie, series, season, episode or collection, in the shape Serafin's cards and headers display it.
+/// A movie, series, season, episode or collection, in the shape Fakeflix's cards and headers display it.
 ///
 /// Components in SerafinDesign render from this plain value, never from server models, so every one of them
 /// previews offline. SerafinFeatures maps the server's items into it.

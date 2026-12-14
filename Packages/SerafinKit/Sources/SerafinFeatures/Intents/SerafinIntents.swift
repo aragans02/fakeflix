@@ -1,6 +1,6 @@
 import AppIntents
 
-/// Serafin's App Intents: Continue Watching, Play, Search and Open, for Siri, Shortcuts and Spotlight.
+/// Fakeflix's App Intents: Continue Watching, Play, Search and Open, for Siri, Shortcuts and Spotlight.
 ///
 /// The app target lists this package in its own `AppIntentsPackage`, and calls ``register(session:lock:requests:)``
 /// as it starts.
@@ -22,7 +22,7 @@ public struct ContinueWatchingIntent: AppIntent {
     )
     public static let description = IntentDescription(
         LocalizedStringResource(
-            "Plays the movie or episode you were last watching in Serafin, or the next episode of a show you're watching.",
+            "Plays the movie or episode you were last watching in Fakeflix, or the next episode of a show you're watching.",
             comment: "Description of the Continue Watching shortcut."
         )
     )
@@ -49,7 +49,7 @@ public struct PlayMediaIntent: AppIntent {
         "Play Movie or Show", comment: "Title of the shortcut that plays a title from the library.")
     public static let description = IntentDescription(
         LocalizedStringResource(
-            "Plays a movie or episode in Serafin from where you left off, or a show from its next episode.",
+            "Plays a movie or episode in Fakeflix from where you left off, or a show from its next episode.",
             comment: "Description of the Play shortcut."
         )
     )
@@ -79,13 +79,13 @@ public struct PlayMediaIntent: AppIntent {
     }
 }
 
-/// Shows the search results for a term in Serafin.
+/// Shows the search results for a term in Fakeflix.
 public struct SearchLibraryIntent: ShowInAppSearchResultsIntent {
     public static let title = LocalizedStringResource(
-        "Search Serafin", comment: "Title of the shortcut that searches the library.")
+        "Search Fakeflix", comment: "Title of the shortcut that searches the library.")
     public static let description = IntentDescription(
         LocalizedStringResource(
-            "Searches your movies, shows and episodes in Serafin.", comment: "Description of the Search shortcut.")
+            "Searches your movies, shows and episodes in Fakeflix.", comment: "Description of the Search shortcut.")
     )
     public static let searchScopes: [StringSearchScope] = [.general]
     public static let supportedModes: IntentModes = .foreground(.immediate)
@@ -110,7 +110,7 @@ public struct SearchLibraryIntent: ShowInAppSearchResultsIntent {
     }
 }
 
-/// Opens a movie's, show's or episode's page in Serafin. Spotlight runs it when a result is tapped.
+/// Opens a movie's, show's or episode's page in Fakeflix. Spotlight runs it when a result is tapped.
 public struct OpenMediaIntent: OpenIntent {
     public static let title = LocalizedStringResource(
         "Open Movie or Show", comment: "Title of the shortcut that opens a title's page.")

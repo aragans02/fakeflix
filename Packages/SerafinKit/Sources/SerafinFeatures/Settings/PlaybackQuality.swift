@@ -12,9 +12,9 @@ enum PlaybackQuality: Int, CaseIterable, Identifiable {
 
     /// Where the Wi-Fi cap for every server was saved before each server had its own. It still stands for a server
     /// without one.
-    static let wifiKey = "app.getserafin.serafin.playback.maxBitrate.wifi"
+    static let wifiKey = "uk.aragan.fakeflix.playback.maxBitrate.wifi"
     /// Where the cellular cap for every server was saved before each server had its own.
-    static let cellularKey = "app.getserafin.serafin.playback.maxBitrate.cellular"
+    static let cellularKey = "uk.aragan.fakeflix.playback.maxBitrate.cellular"
     /// The Wi-Fi cap until the user picks one.
     static let wifiDefault = PlaybackQuality.maximum
     /// The cellular cap until the user picks one.

@@ -2,14 +2,14 @@ import Foundation
 import SerafinDesign
 import SwiftUI
 
-/// An open-source package inside Serafin, with its licence, from `Licences.json`, which `scripts/licences.py` writes
-/// from the packages Serafin builds with.
+/// An open-source package inside Fakeflix, with its licence, from `Licences.json`, which `scripts/licences.py` writes
+/// from the packages Fakeflix builds with.
 struct LicensedPackage: Decodable, Identifiable, Hashable {
     /// The package's identity in `Package.resolved`.
     let identity: String
     /// The name people know it by.
     let name: String
-    /// The exact version Serafin builds with.
+    /// The exact version Fakeflix builds with.
     let version: String
     /// Where its source is.
     let url: URL
@@ -98,7 +98,7 @@ struct LicenceParagraph: Hashable {
     }
 }
 
-/// The open-source software inside Serafin, each with its licence and a link to its source.
+/// The open-source software inside Fakeflix, each with its licence and a link to its source.
 struct LicencesView: View {
     var body: some View {
         List {
@@ -114,7 +114,7 @@ struct LicencesView: View {
                 Text(
                     String(
                         localized:
-                            "Serafin is open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0.",
+                            "Fakeflix is based on Serafin by Timothy Sullivan, open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0.",
                         bundle: .module,
                         comment: "Footer under the list of open-source licenses."
                     )

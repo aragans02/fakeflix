@@ -8,7 +8,7 @@ import os
 /// run on a queue of their own instead of the main thread. The asynchronous activation API needs iOS 27.
 enum PlaybackAudioSession {
     private static let logger = Logger(serafinCategory: "audio-session")
-    private static let queue = DispatchQueue(label: "app.getserafin.serafin.audio-session", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "uk.aragan.fakeflix.audio-session", qos: .userInitiated)
 
     /// Claims audio for movie playback, returning once the session is active or has failed to start.
     static func activate() async {

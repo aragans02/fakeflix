@@ -10,7 +10,7 @@ import Testing
     private let defaults: UserDefaults
 
     init() throws {
-        defaults = try #require(UserDefaults(suiteName: "app.getserafin.serafin.tests.\(UUID().uuidString)"))
+        defaults = try #require(UserDefaults(suiteName: "uk.aragan.fakeflix.tests.\(UUID().uuidString)"))
     }
 
     @Test func eachServerKeepsItsOwnCaps() {

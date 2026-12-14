@@ -24,7 +24,7 @@ import Testing
         let client = try await factory.client(for: server)
         #expect(client.accessToken == nil)
         #expect(client.configuration.url == server.url)
-        #expect(client.configuration.client == "Serafin")
+        #expect(client.configuration.client == "Fakeflix")
     }
 
     @Test func requestsGiveUpOnASilentServerAfterThirtySeconds() throws {

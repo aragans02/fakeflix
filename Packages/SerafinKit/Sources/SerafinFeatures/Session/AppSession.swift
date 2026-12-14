@@ -30,6 +30,8 @@ import os
     public private(set) var artwork: Artwork?
     /// Plays the current account's movies and episodes, or nil when no one is signed in.
     public private(set) var player: PlayerEngine?
+    /// Plays the current account's music and audiobooks, or nil when no one is signed in.
+    public private(set) var audio: AudioEngine?
     /// The current account's downloads, or nil when no one is signed in or the session has no downloads, as in
     /// previews.
     private(set) var downloads: DownloadCenter?
@@ -165,7 +167,7 @@ import os
         await accounts.answeringAddresses(ofServer: server.id)
     }
 
-    /// Adds the address `connected` answered at to `server`, which carries on at the address in use until Serafin
+    /// Adds the address `connected` answered at to `server`, which carries on at the address in use until Fakeflix
     /// finds the new one answers better.
     ///
     /// - Throws: ``SerafinError/differentServer`` when another server answered there, and
@@ -317,6 +319,13 @@ import os
                 )
             }
         }
+        // The same account at another address keeps playing; another account starts afresh.
+        if keepingDownloads, let audio {
+            audio.reconnect(client: client, artwork: artwork)
+        } else {
+            audio?.stop()
+            audio = AudioEngine(client: client, userID: current.user.id, artwork: artwork)
+        }
         player = PlayerEngine(
             client: client,
             userID: current.user.id,
@@ -331,6 +340,8 @@ import os
         library = nil
         artwork = nil
         player = nil
+        audio?.stop()
+        audio = nil
         downloads = nil
         state = .signedOut
         await previous?.stop()
@@ -347,7 +358,7 @@ import os
         }
 
         private nonisolated static func previewAccounts(servers: [Server]) -> Accounts {
-            let suite = "app.getserafin.serafin.preview.\(UUID().uuidString)"
+            let suite = "uk.aragan.fakeflix.preview.\(UUID().uuidString)"
             let directory = URL.temporaryDirectory.appending(path: suite)
             let serversFile = directory.appending(path: "servers.json")
             if !servers.isEmpty {

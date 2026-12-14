@@ -51,7 +51,7 @@ import SerafinDesign
     }
 
     /// Whether the last load failed, leaving a failure or out-of-date rows on screen, so it's worth asking again when
-    /// the device joins a network or Serafin comes back to the foreground.
+    /// the device joins a network or Fakeflix comes back to the foreground.
     var isWorthRetrying: Bool {
         failure != nil
     }

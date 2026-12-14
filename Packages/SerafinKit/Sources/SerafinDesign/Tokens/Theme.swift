@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Serafin's semantic colours. Each one resolves for light and dark appearance from `Theme.xcassets` in this
+// Fakeflix's semantic colours. Each one resolves for light and dark appearance from `Theme.xcassets` in this
 // module's resources, so values can be tuned in Xcode's colour editor without touching code.
 
 extension Color {

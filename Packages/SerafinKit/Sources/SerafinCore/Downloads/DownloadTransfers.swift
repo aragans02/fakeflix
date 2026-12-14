@@ -2,8 +2,8 @@ import Foundation
 import Synchronization
 import os
 
-/// Moves download files from the server to the device in a background `URLSession`, so transfers go on while Serafin
-/// is suspended or closed, and iOS relaunches Serafin to save each one that finishes.
+/// Moves download files from the server to the device in a background `URLSession`, so transfers go on while Fakeflix
+/// is suspended or closed, and iOS relaunches Fakeflix to save each one that finishes.
 ///
 /// Each transfer is named by the file it saves to, a download's ID and extension, which is all it carries besides its
 /// request. A finished file is moved into the media folder before the delegate returns, as URLSession deletes it
@@ -11,7 +11,7 @@ import os
 /// like any other. What happens is reported through ``events``, which ``Downloads`` reads.
 ///
 /// A transfer started into a file replaces any before it there, so only the newest is heard: iOS can report a task
-/// from an earlier launch after a new one has started into its file, as when Serafin was closed from the app switcher.
+/// from an earlier launch after a new one has started into its file, as when Fakeflix was closed from the app switcher.
 public final class DownloadTransfers: NSObject, URLSessionDownloadDelegate, Sendable {
     /// What happened to a transfer.
     public enum Event: Sendable, Equatable {
@@ -22,15 +22,15 @@ public final class DownloadTransfers: NSObject, URLSessionDownloadDelegate, Send
         /// The transfer, the session's task `task`, stopped. The resume data, when there is any, carries on from
         /// where it stopped.
         case failed(fileName: String, failure: DownloadFailure, resumeData: Data?, task: Int)
-        /// iOS stopped the transfer, the session's task `task`, because Serafin was closed from the app switcher,
-        /// which stops all of Serafin's, and reports it once Serafin runs again. It can carry on from the resume
+        /// iOS stopped the transfer, the session's task `task`, because Fakeflix was closed from the app switcher,
+        /// which stops all of Fakeflix's, and reports it once Fakeflix runs again. It can carry on from the resume
         /// data, when iOS kept what had arrived, or else start again at `url`, the address it had, using cellular
         /// data only when `allowsCellularAccess` says.
         case stoppedWhenClosed(fileName: String, resumeData: Data?, url: URL?, allowsCellularAccess: Bool, task: Int)
     }
 
     /// The identifier of the app's background session, which iOS uses to hand back its events.
-    public static let backgroundIdentifier = "app.getserafin.serafin.downloads"
+    public static let backgroundIdentifier = "uk.aragan.fakeflix.downloads"
 
     /// The background session for the app: launch events on, never left to the system's discretion.
     public static func backgroundConfiguration() -> URLSessionConfiguration {
@@ -293,8 +293,8 @@ public final class DownloadTransfers: NSObject, URLSessionDownloadDelegate, Send
     // MARK: - Failures
 
     /// What the session's task `task` into the file `fileName`, sent as `request`, ending with `error` and no saved
-    /// file means. iOS stops every transfer of Serafin's when Serafin is closed from the app switcher, and reports each
-    /// with its resume data, when it kept what had arrived, once Serafin runs again: such a transfer can carry on.
+    /// file means. iOS stops every transfer of Fakeflix's when Fakeflix is closed from the app switcher, and reports each
+    /// with its resume data, when it kept what had arrived, once Fakeflix runs again: such a transfer can carry on.
     static func stop(of task: Int, into fileName: String, request: URLRequest?, error: (any Error)?) -> Event {
         guard let error else {
             // Ended with neither a file nor an error.
@@ -323,7 +323,7 @@ public final class DownloadTransfers: NSObject, URLSessionDownloadDelegate, Send
     }
 
     /// The failure an error from the transfer or from saving the file means. A transfer iOS stopped in the background,
-    /// as when Serafin was closed or Background App Refresh is off, was interrupted.
+    /// as when Fakeflix was closed or Background App Refresh is off, was interrupted.
     static func failure(for error: any Error) -> DownloadFailure {
         if (error as? URLError)?.backgroundTaskCancelledReason != nil {
             return .interrupted

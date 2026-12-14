@@ -15,13 +15,13 @@ import os
 /// is checked before use: a size it describes incompletely, or with a dimension that's not positive or past
 /// ``maximumWidth``, ``maximumGrid`` or ``maximumCount``, is left out.
 public struct Trickplay: Codable, Hashable, Sendable {
-    /// The widest or tallest thumbnail Serafin uses, in pixels. Jellyfin makes them 320 wide unless the administrator
+    /// The widest or tallest thumbnail Fakeflix uses, in pixels. Jellyfin makes them 320 wide unless the administrator
     /// asks for other widths.
     public static let maximumWidth = 1920
-    /// The most thumbnails across or down a tile Serafin uses. Jellyfin's tiles are 10 by 10 unless the
+    /// The most thumbnails across or down a tile Fakeflix uses. Jellyfin's tiles are 10 by 10 unless the
     /// administrator changes them.
     public static let maximumGrid = 20
-    /// The most thumbnails Serafin uses of one video: one a second for more than a day. Jellyfin takes one every 10
+    /// The most thumbnails Fakeflix uses of one video: one a second for more than a day. Jellyfin takes one every 10
     /// seconds unless the administrator changes it.
     public static let maximumCount = 100_000
 
@@ -41,7 +41,7 @@ public struct Trickplay: Codable, Hashable, Sendable {
     /// say: the largest tile's size over the time its thumbnails cover.
     public let bandwidth: Int?
 
-    /// Creates a layout, or nil when a dimension isn't positive or is larger than Serafin uses.
+    /// Creates a layout, or nil when a dimension isn't positive or is larger than Fakeflix uses.
     public init?(
         width: Int, height: Int, columns: Int, rows: Int, count: Int, intervalMilliseconds: Int, bandwidth: Int? = nil
     ) {
@@ -58,7 +58,7 @@ public struct Trickplay: Codable, Hashable, Sendable {
         self.bandwidth = bandwidth.flatMap { $0 > 0 ? $0 : nil }
     }
 
-    /// The layout the server describes, or nil when it leaves a dimension out or gives one Serafin doesn't use.
+    /// The layout the server describes, or nil when it leaves a dimension out or gives one Fakeflix doesn't use.
     public init?(_ info: TrickplayInfoDto) {
         guard let width = info.width, let height = info.height, let columns = info.tileWidth,
             let rows = info.tileHeight,
@@ -74,7 +74,7 @@ public struct Trickplay: Codable, Hashable, Sendable {
     }
 
     /// Reads a layout saved with a download. Each dimension is held within the bounds a server's must keep to, so
-    /// a damaged index can't make one Serafin doesn't use, nor lose the other downloads by failing to read.
+    /// a damaged index can't make one Fakeflix doesn't use, nor lose the other downloads by failing to read.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         func value(_ key: CodingKeys, in bounds: ClosedRange<Int>) throws -> Int {
@@ -211,9 +211,9 @@ public struct Trickplay: Codable, Hashable, Sendable {
 
 extension Trickplay {
     /// The most pixels a tile is decoded at: 12 megapixels, about 48 MB in memory. A larger tile, as of thumbnails
-    /// made far wider than Serafin draws them, is decoded smaller in proportion, and its thumbnails found to scale.
+    /// made far wider than Fakeflix draws them, is decoded smaller in proportion, and its thumbnails found to scale.
     public static let maximumTilePixels = 12_000_000
-    /// The largest tile Serafin reads, in bytes: the most the image pipeline takes from the server for any picture.
+    /// The largest tile Fakeflix reads, in bytes: the most the image pipeline takes from the server for any picture.
     public static let maximumTileBytes = 20 * 1024 * 1024
 
     /// The thumbnails in tile `tile`, cut from `data`, the tile's picture as the server sends it. Nil when `data`
@@ -333,7 +333,7 @@ public struct TrickplayTileReader: Sendable {
         return try await read(index)
     }
 
-    /// The saved tile at `url`, or nil when it's larger than any tile Serafin reads.
+    /// The saved tile at `url`, or nil when it's larger than any tile Fakeflix reads.
     private static func readFile(_ url: URL) throws -> Data? {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= Trickplay.maximumTileBytes else { return nil }

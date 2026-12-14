@@ -2,7 +2,7 @@
     import CoreGraphics
     import SwiftUI
 
-    /// Every Serafin design token on one screen, for review in previews and in debug builds of the app.
+    /// Every Fakeflix design token on one screen, for review in previews and in debug builds of the app.
     public struct TokensPreview: View {
         /// Creates the token overview.
         public init() {}
@@ -10,7 +10,7 @@
         public var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                    Text(verbatim: "Serafin tokens")
+                    Text(verbatim: "Fakeflix tokens")
                         .typography(.largeTitle)
                     TokenSection(title: "Color") { ColourSwatches() }
                     TokenSection(title: "Typography") { TypographySamples() }

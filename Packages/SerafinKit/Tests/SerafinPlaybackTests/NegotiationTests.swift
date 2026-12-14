@@ -10,7 +10,7 @@ func stubClient(on host: String) throws -> JellyfinClient {
     let configuration = JellyfinClient.Configuration(
         url: try #require(URL(string: "https://\(host)")),
         accessToken: "token-1",
-        client: "Serafin",
+        client: "Fakeflix",
         deviceName: "iPhone",
         deviceID: "device-1",
         version: "0.1.0"
@@ -149,7 +149,7 @@ func body(of received: StubURLProtocol.Received) throws -> [String: Any] {
         #expect(json["EnableDirectPlay"] as? Bool == true)
         #expect(json["AllowVideoStreamCopy"] as? Bool == true)
         let profile = try #require(json["DeviceProfile"] as? [String: Any])
-        #expect(profile["Name"] as? String == "Serafin")
+        #expect(profile["Name"] as? String == "Fakeflix")
         #expect(profile["MaxStreamingBitrate"] as? Int == 8_000_000)
     }
 

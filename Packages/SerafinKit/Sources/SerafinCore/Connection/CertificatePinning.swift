@@ -9,7 +9,7 @@ public struct CertificateFingerprint: Hashable, Sendable {
     /// SHA-256 of the whole certificate in colon-separated hex, the form browsers and `openssl` show, so the user
     /// can compare it with what their server reports.
     public let certificateSHA256: String
-    /// SHA-256 of the certificate's public key. Serafin pins this, so a renewed certificate with the same key keeps
+    /// SHA-256 of the certificate's public key. Fakeflix pins this, so a renewed certificate with the same key keeps
     /// working.
     public let publicKeySHA256: String
 

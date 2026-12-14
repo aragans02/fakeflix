@@ -19,7 +19,7 @@ public struct ConnectedServer: Equatable, Identifiable, Sendable {
 /// Only the public info endpoint is called, and nothing about the device or user is sent with it: the device ID
 /// first goes to a server at sign-in, once it has shown it is Jellyfin.
 public struct ServerConnector: Sendable {
-    /// The most Serafin reads of a server's public info. A real answer is well under a kilobyte.
+    /// The most Fakeflix reads of a server's public info. A real answer is well under a kilobyte.
     static let maximumInfoSize = 64 * 1024
     /// How long a request may sit idle before the address counts as unreachable.
     public static let timeout: TimeInterval = 15

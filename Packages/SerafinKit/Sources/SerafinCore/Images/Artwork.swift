@@ -141,7 +141,7 @@ public struct Artwork: Sendable {
         )
     }
 
-    /// The widest image Serafin asks for, in pixels: wider than any hero on any screen it runs on. A view measured
+    /// The widest image Fakeflix asks for, in pixels: wider than any hero on any screen it runs on. A view measured
     /// wider than that in a passing layout, or not at all, asks for this rather than overflowing.
     static let maximumPixelWidth = 6000
 
@@ -165,9 +165,9 @@ extension ImagePipeline {
     /// The largest image download allowed. Sized images are far smaller; this stops a server sending something huge.
     nonisolated static let responseLimit = 20 * 1024 * 1024
     /// The name of the image disk cache's folder in Caches.
-    nonisolated static let diskCacheName = "app.getserafin.serafin.images"
+    nonisolated static let diskCacheName = "uk.aragan.fakeflix.images"
 
-    /// The pipeline Serafin loads every image through.
+    /// The pipeline Fakeflix loads every image through.
     ///
     /// - Parameters:
     ///   - pinning: Accepts the user's pinned certificates, as for every other request.

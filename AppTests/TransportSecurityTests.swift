@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-// App Transport Security reads the app's Info.plist, so these run inside the Serafin app as their host. iOS refuses
+// App Transport Security reads the app's Info.plist, so these run inside the Fakeflix app as their host. iOS refuses
 // a blocked request before sending anything; an allowed one here goes to an address with nothing on it, so the test
 // only checks that the failure isn't iOS's refusal.
 @Suite struct TransportSecurityTests {

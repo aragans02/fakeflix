@@ -1,6 +1,6 @@
 import os
 
-/// Marks how long Serafin takes from starting to showing something to use, as an interval in Instruments' Points of
+/// Marks how long Fakeflix takes from starting to showing something to use, as an interval in Instruments' Points of
 /// Interest: Home with its rows, or the welcome screen when no one is signed in. It carries no data about the user.
 @MainActor public enum LaunchSignpost {
     private static let signposter = OSSignposter(subsystem: Logger.serafinSubsystem, category: .pointsOfInterest)

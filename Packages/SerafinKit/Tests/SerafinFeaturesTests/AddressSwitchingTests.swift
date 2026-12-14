@@ -129,7 +129,7 @@ final class ServerAtAddresses: URLProtocol, @unchecked Sendable {
         #expect(!model.isConnecting)
         let saved = try #require(session.account?.server)
         #expect(saved.addresses.count == 2)
-        // The address in use stays until Serafin finds the new one answers better, and so does the sign-in.
+        // The address in use stays until Fakeflix finds the new one answers better, and so does the sign-in.
         #expect(saved.url == server.url)
         #expect(session.library === library)
     }

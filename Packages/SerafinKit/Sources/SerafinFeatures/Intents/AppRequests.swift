@@ -1,7 +1,7 @@
 import Observation
 import SerafinCore
 
-/// What Siri, Shortcuts and Spotlight have asked Serafin to show or play, held until the tabs can do it.
+/// What Siri, Shortcuts and Spotlight have asked Fakeflix to show or play, held until the tabs can do it.
 ///
 /// A request can arrive while the app is still starting, or while the app lock is up, so it waits here. The tabs act
 /// on it once they show and the lock is down.

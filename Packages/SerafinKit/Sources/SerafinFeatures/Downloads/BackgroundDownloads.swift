@@ -1,6 +1,6 @@
 import SerafinCore
 
-/// What the app delegate needs when iOS relaunches Serafin for its downloads.
+/// What the app delegate needs when iOS relaunches Fakeflix for its downloads.
 public enum BackgroundDownloads {
     /// Waits until the downloads' background session named `identifier` has delivered its events, so finished files
     /// are saved before iOS suspends the app again. Returns at once for any other session.

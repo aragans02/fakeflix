@@ -4,7 +4,7 @@ import SerafinCore
 import VideoToolbox
 import os
 
-/// The video this device plays beyond H.264 and HEVC, which every iPhone and iPad that runs Serafin decodes in
+/// The video this device plays beyond H.264 and HEVC, which every iPhone and iPad that runs Fakeflix decodes in
 /// hardware: AV1, which only newer chips decode, and Dolby Vision.
 ///
 /// It's read from the device: VideoToolbox says whether the chip decodes AV1 in hardware, and AVFoundation whether
@@ -64,7 +64,7 @@ public struct VideoSupport: Equatable, Sendable {
         }
     ) -> VideoSupport {
         // Dolby Vision is HEVC with extra metadata, and Apple's devices play profiles 5 and 8 alike, so either codec
-        // string counts for both. The chip isn't asked about HEVC, which every device that runs Serafin decodes in
+        // string counts for both. The chip isn't asked about HEVC, which every device that runs Fakeflix decodes in
         // hardware: on an iPhone with iOS 27, that question took VideoToolbox 4.6 seconds the first time after launch.
         let dolbyVision = plays("dvh1.05.06") || plays("dvh1.08.06")
         var av1Level: Int?

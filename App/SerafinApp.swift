@@ -33,7 +33,7 @@ struct SerafinApp: App {
         .onChange(of: phase) { _, phase in
             lock.appMoved(to: phase)
             if phase == .background {
-                // Siri offers Continue Watching and Next Up for "Play … in Serafin", and watching changes them.
+                // Siri offers Continue Watching and Next Up for "Play … in Fakeflix", and watching changes them.
                 SerafinShortcuts.updateAppShortcutParameters()
             }
         }

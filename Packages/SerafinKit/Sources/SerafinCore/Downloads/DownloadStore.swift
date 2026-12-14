@@ -7,7 +7,7 @@ import os
 /// Everything is excluded from backup, since a restored phone can download again, and protected until the device is
 /// first unlocked after a restart, so a transfer that finishes while the phone is locked can still be saved. The
 /// index holds no address, token or pin, and files are named by each download's ID: the video and the tiles of its
-/// trickplay thumbnails in `Media`, and its poster and backdrop in `Artwork`. A download whose copy Serafin writes
+/// trickplay thumbnails in `Media`, and its poster and backdrop in `Artwork`. A download whose copy Fakeflix writes
 /// keeps the file that arrived and its subtitles in `Media` too until the copy is saved. The index also keeps the
 /// changes to playback made with downloads that the server hasn't heard yet, which stay when their download is
 /// deleted. Its format is versioned so later releases can migrate it; fields added since version 1, such as
@@ -59,14 +59,14 @@ public actor DownloadStore {
 
     /// Creates a store.
     ///
-    /// - Parameter directory: Where downloads are kept. Defaults to `Serafin/Downloads` in Application Support.
+    /// - Parameter directory: Where downloads are kept. Defaults to `Fakeflix/Downloads` in Application Support.
     public init(directory: URL = DownloadStore.defaultDirectory) {
         self.directory = directory
     }
 
     /// The default folder for downloads.
     public static var defaultDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "Serafin/Downloads", directoryHint: .isDirectory)
+        URL.applicationSupportDirectory.appending(path: "Fakeflix/Downloads", directoryHint: .isDirectory)
     }
 
     /// The folder the files are saved in.
@@ -251,7 +251,7 @@ public actor DownloadStore {
     /// Saves `data` as tile `index` of the trickplay thumbnails being saved with the download `id`, in place of one
     /// saved before, and returns whether it did. Nothing is saved when there's no such download, as when it was
     /// deleted meanwhile, when it isn't saving thumbnails with a tile `index`, or when `data` isn't a picture or is
-    /// larger than any tile Serafin reads.
+    /// larger than any tile Fakeflix reads.
     @discardableResult
     public func saveTrickplayTile(_ data: Data, _ index: Int, of id: String) throws -> Bool {
         guard let layout = try record(id: id)?.trickplay?.layout, (0..<layout.tileCount).contains(index) else {

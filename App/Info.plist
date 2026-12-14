@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Serafin</string>
+	<string>Fakeflix</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -45,9 +45,9 @@
 		</dict>
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Serafin uses Face ID to unlock when you turn on its lock in Settings.</string>
+	<string>Fakeflix uses Face ID to unlock when you turn on its lock in Settings.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Serafin looks for Jellyfin servers on your network.</string>
+	<string>Fakeflix looks for Jellyfin servers on your network.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

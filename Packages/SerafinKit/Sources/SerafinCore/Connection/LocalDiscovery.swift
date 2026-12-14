@@ -7,7 +7,7 @@ public struct DiscoveredServer: Hashable, Identifiable, Sendable {
     public let id: String
     /// The server's name.
     public let name: String
-    /// The address it advertised, already checked against Serafin's transport rules.
+    /// The address it advertised, already checked against Fakeflix's transport rules.
     public let url: URL
 
     /// The name to show for the server, which is its host name when it reports a generated one. See ``ServerName``.

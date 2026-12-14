@@ -111,7 +111,7 @@ import Testing
     }
 
     @Test func theChipIsAskedOnlyAboutAV1() {
-        // Every device that runs Serafin decodes HEVC in hardware, and iOS can be slow to say so.
+        // Every device that runs Fakeflix decodes HEVC in hardware, and iOS can be slow to say so.
         var asked: [CMVideoCodecType] = []
         _ = VideoSupport.detect(
             decodesInHardware: { codec in

@@ -67,7 +67,7 @@ public struct PlayerControlActions {
 public enum SegmentPrompt: Hashable, Sendable {
     /// The pill that skips the stretch, such as Skip Intro.
     case skip(SkipSegmentButton.Kind)
-    /// The brief notice that Serafin skipped one by itself, such as "Skipped intro".
+    /// The brief notice that Fakeflix skipped one by itself, such as "Skipped intro".
     case skipped(SkipSegmentButton.Kind)
 }
 

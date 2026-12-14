@@ -8,7 +8,7 @@ import JellyfinAPI
 /// ``SecretStore``, so it survives launches but not a reinstall on another device.
 public actor DeviceIdentity {
     /// The client name every server sees.
-    public static let clientName = "Serafin"
+    public static let clientName = "Fakeflix"
 
     /// The Keychain key of the device ID.
     static let deviceIDKey = "device-id"

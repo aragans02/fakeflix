@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Serafin's corner radius scale. Corners are always continuous, never plain circular arcs.
+/// Fakeflix's corner radius scale. Corners are always continuous, never plain circular arcs.
 public enum Radius: CGFloat, CaseIterable, Sendable {
     /// 12 pt, for posters, thumbnails and chips.
     case small = 12
@@ -11,7 +11,7 @@ public enum Radius: CGFloat, CaseIterable, Sendable {
 }
 
 extension Shape where Self == RoundedRectangle {
-    /// A rectangle with continuous corners from Serafin's radius scale.
+    /// A rectangle with continuous corners from Fakeflix's radius scale.
     ///
     /// Use it anywhere SwiftUI takes a shape:
     ///

@@ -52,7 +52,7 @@ private final class TestDate: @unchecked Sendable {
     private let store = RecordingStore()
     private let date = TestDate()
     /// Where every indexer in a test keeps its notes, so a new one picks up where the last left off.
-    private let suite = "app.getserafin.serafin.tests.\(UUID().uuidString)"
+    private let suite = "uk.aragan.fakeflix.tests.\(UUID().uuidString)"
     private let alice = SessionKey(serverID: "server-1", userID: "alice")
     private let media = SampleMediaSource()
     private let everything = Set((MockMedia.movies + MockMedia.series).map(\.id))

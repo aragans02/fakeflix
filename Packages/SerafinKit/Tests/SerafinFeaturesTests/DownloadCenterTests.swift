@@ -62,7 +62,7 @@ import Testing
     }
 
     @Test func downloadsAreMadeAtMaximumUntilAnotherQualityIsPicked() throws {
-        let defaults = try #require(UserDefaults(suiteName: "app.getserafin.serafin.tests.\(UUID().uuidString)"))
+        let defaults = try #require(UserDefaults(suiteName: "uk.aragan.fakeflix.tests.\(UUID().uuidString)"))
         #expect(DownloadCenter.quality(in: defaults) == .maximum)
         #expect(DownloadCenter.quality(in: defaults).bitsPerSecond == nil)
         defaults.set(PlaybackQuality.mbps8.rawValue, forKey: DownloadCenter.qualityKey)

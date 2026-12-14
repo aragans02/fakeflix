@@ -8,7 +8,7 @@ import SerafinCore
 /// The plain-HTTP warning and the certificate check are sheets. Their buttons only close them; ``proceed(with:)``
 /// carries out the answer once the sheet has gone, so the screen never moves on under a sheet that's still closing.
 @Observable @MainActor final class AddServerModel {
-    /// A certificate the user has to check before Serafin trusts the server.
+    /// A certificate the user has to check before Fakeflix trusts the server.
     struct CertificateCheck: Identifiable {
         let fingerprint: CertificateFingerprint
         let address: ServerAddress

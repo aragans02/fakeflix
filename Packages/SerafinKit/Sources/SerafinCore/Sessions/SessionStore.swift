@@ -22,7 +22,7 @@ public struct SessionKey: Codable, Hashable, Sendable {
 /// Each token is its own ``SecretStore`` item, so signing out of one server never touches another. The current
 /// selection holds only IDs and lives in `UserDefaults`.
 public actor SessionStore {
-    private static let currentKey = "app.getserafin.serafin.currentSession"
+    private static let currentKey = "uk.aragan.fakeflix.currentSession"
 
     private let secrets: any SecretStore
     private let defaults: UserDefaults

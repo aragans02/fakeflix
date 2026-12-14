@@ -69,7 +69,7 @@ public actor HomeSnapshotStore {
 
     /// The default folder, a folder of its own in Caches.
     public static var defaultDirectory: URL {
-        URL.cachesDirectory.appending(path: "app.getserafin.serafin.home", directoryHint: .isDirectory)
+        URL.cachesDirectory.appending(path: "uk.aragan.fakeflix.home", directoryHint: .isDirectory)
     }
 
     /// The snapshot saved for `account`, or nil when there's none that can be used.

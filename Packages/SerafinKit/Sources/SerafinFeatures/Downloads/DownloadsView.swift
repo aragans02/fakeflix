@@ -354,11 +354,11 @@ struct DownloadRow: View {
             comment: "A download's status while it waits for the server to finish converting another download first.")
     }
 
-    /// A download's status while Serafin writes the copy the player opens from the file that arrived.
+    /// A download's status while Fakeflix writes the copy the player opens from the file that arrived.
     static var preparing: String {
         String(
             localized: "Preparing…", bundle: .module,
-            comment: "A download's status once its file has arrived, while Serafin makes it ready to play offline.")
+            comment: "A download's status once its file has arrived, while Fakeflix makes it ready to play offline.")
     }
 
     /// `bytes` as a size, such as "4.2 GB".
@@ -380,11 +380,11 @@ struct DownloadRow: View {
             String(localized: "Not enough space", bundle: .module, comment: "A failed download's status.")
         case .interrupted:
             String(
-                localized: "Stopped when Serafin was closed", bundle: .module, comment: "A failed download's status.")
+                localized: "Stopped when Fakeflix was closed", bundle: .module, comment: "A failed download's status.")
         case .preparationFailed:
             String(
                 localized: "Couldn't prepare the video", bundle: .module,
-                comment: "A failed download's status: its file arrived, but Serafin couldn't make it ready to play.")
+                comment: "A failed download's status: its file arrived, but Fakeflix couldn't make it ready to play.")
         case .network, .serverError, nil:
             String(localized: "Couldn't finish downloading", bundle: .module, comment: "A failed download's status.")
         }

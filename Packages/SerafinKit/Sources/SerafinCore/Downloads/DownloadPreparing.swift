@@ -7,7 +7,7 @@ public protocol DownloadPreparing: Sendable {
     /// Writes `job`'s saved file, a QuickTime movie, at ``DownloadPreparationJob/output``.
     ///
     /// - Throws: ``DownloadPreparationError`` when the saved file can't be written, or `CancellationError` when the
-    ///   calling task is cancelled, as when Serafin runs out of time in the background. A cancelled copy is written
+    ///   calling task is cancelled, as when Fakeflix runs out of time in the background. A cancelled copy is written
     ///   again later.
     func prepare(_ job: DownloadPreparationJob) async throws
 }

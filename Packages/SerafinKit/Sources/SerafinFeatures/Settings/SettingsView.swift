@@ -42,7 +42,7 @@ private struct AboutSection: View {
                     Text(
                         String(
                             localized: "Privacy Policy", bundle: .module,
-                            comment: "Settings row that opens Serafin's privacy policy on its website."))
+                            comment: "Settings row that opens Fakeflix's privacy policy on its website."))
                 }
             }
             if let support = Website.support {
@@ -50,7 +50,7 @@ private struct AboutSection: View {
                     Text(
                         String(
                             localized: "Support", bundle: .module,
-                            comment: "Settings row that opens Serafin's support page on its website."))
+                            comment: "Settings row that opens Fakeflix's support page on its website."))
                 }
             }
             NavigationLink(value: Route.licences) {
@@ -79,12 +79,12 @@ private struct AboutSection: View {
     }
 }
 
-/// Serafin's own pages on its website.
+/// Fakeflix's own pages on its website.
 enum Website {
-    /// What Serafin keeps, where, and what reaches anyone else: nothing reaches the developer.
-    static let privacyPolicy = URL(string: "https://getserafin.app/privacy/")
-    /// Help with Serafin, and how to reach the developer.
-    static let support = URL(string: "https://getserafin.app/support/")
+    /// What Fakeflix keeps, where, and what reaches anyone else: nothing reaches the developer.
+    static let privacyPolicy: URL? = nil
+    /// Help with Fakeflix, and how to reach the developer.
+    static let support = URL(string: "https://github.com/timsullivan2019/serafin")
 }
 
 /// The accent colour, for buttons, links, selections and the tab bar, as a row that opens its own screen.
@@ -182,7 +182,7 @@ private struct PlaybackSection: View {
     }
 }
 
-/// The optional lock: Face ID, Touch ID or the passcode when Serafin opens, and how long it may sit in the background
+/// The optional lock: Face ID, Touch ID or the passcode when Fakeflix opens, and how long it may sit in the background
 /// before it asks again. Changing either needs the owner to confirm.
 private struct LockSection: View {
     @Environment(AppLock.self) private var lock: AppLock?
@@ -219,12 +219,12 @@ extension LockSection {
     private func footer(lock: AppLock, check: OwnerCheck) -> String {
         if check == .unavailable {
             String(
-                localized: "Set a passcode in the Settings app to lock Serafin.", bundle: .module,
+                localized: "Set a passcode in the Settings app to lock Fakeflix.", bundle: .module,
                 comment: "Settings footer when the device has no passcode.")
         } else if lock.isEnabled {
             String(
                 localized:
-                    "Serafin locks when it opens, and again once it has been in the background for this long. Spotlight and Siri don't show your library while the lock is on.",
+                    "Fakeflix locks when it opens, and again once it has been in the background for this long. Spotlight and Siri don't show your library while the lock is on.",
                 bundle: .module, comment: "Settings footer under the lock while it's on.")
         } else {
             String(
@@ -374,7 +374,7 @@ private struct AccountsSection: View {
     }
 }
 
-/// A server's address under its section: a lock for HTTPS, or "Local network" for plain HTTP, which Serafin allows
+/// A server's address under its section: a lock for HTTPS, or "Local network" for plain HTTP, which Fakeflix allows
 /// only on the user's own network and only after a warning, so it's plain why the server was accepted.
 private struct ServerAddressLine: View {
     let url: URL

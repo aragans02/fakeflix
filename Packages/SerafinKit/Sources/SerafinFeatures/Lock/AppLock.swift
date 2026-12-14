@@ -6,9 +6,9 @@ import SwiftUI
     import LocalAuthentication
 #endif
 
-/// Serafin's optional lock, off until the owner turns it on in Settings.
+/// Fakeflix's optional lock, off until the owner turns it on in Settings.
 ///
-/// When it's on, Serafin opens locked, and locks again once it has been in the background for the grace period the
+/// When it's on, Fakeflix opens locked, and locks again once it has been in the background for the grace period the
 /// owner chose. Face ID, Touch ID or Optic ID unlocks it, with the device passcode as the fallback, so nobody is ever
 /// locked out of their own library. Time in the background is measured on a clock that changing the device's time
 /// can't wind back. A device without a passcode can't confirm its owner, so the lock steps aside there.
@@ -20,9 +20,9 @@ import SwiftUI
 
     /// Whether the lock is on.
     public private(set) var isEnabled: Bool
-    /// How long Serafin may sit in the background before it locks again.
+    /// How long Fakeflix may sit in the background before it locks again.
     private(set) var grace: LockGrace
-    /// Whether Serafin is locked now.
+    /// Whether Fakeflix is locked now.
     private(set) var isLocked: Bool
     /// Whether the owner is being asked to confirm, so a second request waits.
     private(set) var isConfirming = false
@@ -58,7 +58,7 @@ import SwiftUI
     }
 
     /// Whether something asked for from outside the app, such as by Siri, can go ahead: the lock is off, or the owner
-    /// has unlocked Serafin since it was last in the background. On the way back from the background the app hasn't
+    /// has unlocked Fakeflix since it was last in the background. On the way back from the background the app hasn't
     /// yet decided whether to lock, so a request waits until it has.
     public var isOpen: Bool {
         !isLocked && !(isEnabled && backgroundedAt != nil)
@@ -85,10 +85,10 @@ import SwiftUI
         }
     }
 
-    /// Asks the owner to unlock Serafin.
+    /// Asks the owner to unlock Fakeflix.
     func unlock() async {
         guard isLocked, !isConfirming else { return }
-        if await confirm(String(localized: "Unlock Serafin", bundle: .module, comment: "Reason the lock asks.")) {
+        if await confirm(String(localized: "Unlock Fakeflix", bundle: .module, comment: "Reason the lock asks.")) {
             isLocked = false
         }
     }
@@ -105,7 +105,7 @@ import SwiftUI
         defaults.set(enabled, forKey: Self.enabledKey)
     }
 
-    /// Sets how long Serafin may sit in the background before it locks again.
+    /// Sets how long Fakeflix may sit in the background before it locks again.
     func setGrace(_ grace: LockGrace) {
         self.grace = grace
         defaults.set(grace.rawValue, forKey: Self.graceKey)
@@ -118,7 +118,7 @@ import SwiftUI
     }
 }
 
-/// How long Serafin may sit in the background before it locks again, as iOS offers for its own passcode.
+/// How long Fakeflix may sit in the background before it locks again, as iOS offers for its own passcode.
 enum LockGrace: Int, CaseIterable, Identifiable, Sendable {
     case immediately = 0
     case oneMinute = 60

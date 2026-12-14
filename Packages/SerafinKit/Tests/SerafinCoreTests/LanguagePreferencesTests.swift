@@ -5,7 +5,7 @@ import Testing
 @testable import SerafinCore
 
 @Suite struct LanguagePreferencesTests {
-    /// A user's settings as Jellyfin sends them, with one this version of Serafin doesn't know.
+    /// A user's settings as Jellyfin sends them, with one this version of Fakeflix doesn't know.
     private static let me = #"""
         {"Name":"Alice","Id":"user-1","Configuration":{"AudioLanguagePreference":"","SubtitleLanguagePreference":"fre",
         "SubtitleMode":"Smart","PlayDefaultAudioTrack":true,"OrderedViews":["a","b"],"SomethingNewer":{"Level":3}}}
@@ -15,7 +15,7 @@ import Testing
         let configuration = JellyfinClient.Configuration(
             url: try #require(URL(string: "https://\(host)")),
             accessToken: "token-1",
-            client: "Serafin",
+            client: "Fakeflix",
             deviceName: "iPhone",
             deviceID: "device-1",
             version: "0.1.0"

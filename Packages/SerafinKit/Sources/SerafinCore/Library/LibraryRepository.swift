@@ -20,13 +20,13 @@ public actor LibraryRepository {
     static let cardFields: [ItemFields] = [.primaryImageAspectRatio, .overview]
     /// The image types lists ask for, one of each.
     static let cardImages: [ImageType] = [.primary, .backdrop, .thumb, .logo]
-    /// The kinds of library Serafin shows. A library without a kind holds a mix of movies and shows.
+    /// The kinds of library Fakeflix shows. A library without a kind holds a mix of movies and shows.
     static let supportedCollections: Set<CollectionType?> = [.movies, .tvshows, nil]
 
     /// The user the library belongs to.
     public nonisolated let userID: String
 
-    private let client: JellyfinClient
+    let client: JellyfinClient
     private let errors: ServerErrors
     private var cache: ResponseCache
     /// Goes up whenever the cache is emptied, so a read that started before then doesn't keep its answer.
@@ -390,7 +390,7 @@ public actor LibraryRepository {
         try await currentUser().conversion
     }
 
-    /// The things Serafin reads about the signed-in user.
+    /// The things Fakeflix reads about the signed-in user.
     private struct CurrentUser: Sendable {
         let imageTag: String?
         let isAdministrator: Bool
@@ -459,7 +459,7 @@ public actor LibraryRepository {
     /// Saves the user's audio and subtitle language preferences on the server.
     ///
     /// The server replaces a user's settings as a whole, so the rest of them go back exactly as the server sent them,
-    /// including any this version of Serafin doesn't know about.
+    /// including any this version of Fakeflix doesn't know about.
     public func setLanguagePreferences(_ preferences: LanguagePreferences) async throws {
         let configuration = preferences.applied(to: try await userConfiguration())
         let body = try JSONEncoder().encode(AnyJSON.object(configuration))
@@ -547,7 +547,7 @@ public actor LibraryRepository {
     ///   - statuses: What particular HTTP statuses mean for this request, beyond a 401 meaning the user's sign-in
     ///     is no longer accepted.
     ///   - load: Sends the request.
-    private func cached<Value: Sendable>(
+    func cached<Value: Sendable>(
         _ url: URL?,
         _ query: [(String, String?)]?,
         statuses: [Int: SerafinError] = [:],

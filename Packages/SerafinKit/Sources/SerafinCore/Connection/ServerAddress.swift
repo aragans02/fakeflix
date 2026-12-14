@@ -1,6 +1,6 @@
 import Foundation
 
-/// A server address as the user typed it, turned into a URL Serafin can connect to.
+/// A server address as the user typed it, turned into a URL Fakeflix can connect to.
 public struct ServerAddress: Hashable, Sendable {
     /// Jellyfin's default HTTP port.
     public static let jellyfinHTTPPort = 8096

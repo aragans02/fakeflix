@@ -57,7 +57,7 @@ struct MediaItem: Identifiable, Hashable, Sendable {
 }
 
 extension MediaItem {
-    /// The server's item as a card, or nil when it is a kind Serafin doesn't show, or has no ID.
+    /// The server's item as a card, or nil when it is a kind Fakeflix doesn't show, or has no ID.
     init?(_ item: BaseItemDto) {
         guard let id = item.id, !id.isEmpty, let kind = MediaCard.Kind(item.type) else { return nil }
         let userData = item.userData
@@ -91,7 +91,7 @@ extension MediaItem {
         source = item
     }
 
-    /// The server's items as cards, leaving out kinds Serafin doesn't show.
+    /// The server's items as cards, leaving out kinds Fakeflix doesn't show.
     static func from(_ items: [BaseItemDto]) -> [MediaItem] {
         items.compactMap(MediaItem.init)
     }
@@ -149,7 +149,7 @@ extension MediaItem {
 }
 
 extension MediaCard.Kind {
-    /// The card kind for a server item kind, or nil for kinds Serafin doesn't show, such as music or folders.
+    /// The card kind for a server item kind, or nil for kinds Fakeflix doesn't show, such as music or folders.
     init?(_ type: BaseItemKind?) {
         switch type {
         case .movie: self = .movie
@@ -164,7 +164,7 @@ extension MediaCard.Kind {
 
 /// A server's description as plain text.
 ///
-/// Overviews come from metadata providers and sometimes carry HTML. Serafin never renders it: tags are dropped,
+/// Overviews come from metadata providers and sometimes carry HTML. Fakeflix never renders it: tags are dropped,
 /// the few common entities are decoded, and line breaks are kept.
 struct PlainText {
     /// The text, or nil when nothing is left.

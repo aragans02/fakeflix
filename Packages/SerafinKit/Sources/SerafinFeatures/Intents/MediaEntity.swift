@@ -24,7 +24,7 @@ public struct MediaEntity: AppEntity, IndexedEntity {
     let caption: String?
     /// Whether it's a movie, a show or an episode.
     let kind: MediaCard.Kind
-    /// A small JPEG of the poster, made by Serafin, or nil.
+    /// A small JPEG of the poster, made by Fakeflix, or nil.
     let poster: Data?
 
     /// An entity for an item, with its poster if it has loaded.

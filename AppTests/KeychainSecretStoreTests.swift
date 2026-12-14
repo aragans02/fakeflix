@@ -3,9 +3,9 @@ import SerafinCore
 import Testing
 
 // The Keychain answers only processes with an app identity. On the simulator a bare test bundle has none, so these
-// tests run inside the Serafin app as their host.
+// tests run inside the Fakeflix app as their host.
 @Suite(.serialized) struct KeychainSecretStoreTests {
-    private let store = KeychainSecretStore(service: "app.getserafin.serafin.tests.\(UUID().uuidString)")
+    private let store = KeychainSecretStore(service: "uk.aragan.fakeflix.tests.\(UUID().uuidString)")
 
     @Test func roundTripsAValue() throws {
         defer { try? store.delete("token") }

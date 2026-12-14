@@ -2,7 +2,7 @@ import SerafinCore
 import SerafinDesign
 import SwiftUI
 
-/// The warning before Serafin connects to a server on the local network without encryption. It can't be swiped
+/// The warning before Fakeflix connects to a server on the local network without encryption. It can't be swiped
 /// away: the user picks Connect Anyway or Cancel.
 struct UnencryptedConnectionSheet: View {
     let server: Server
@@ -31,7 +31,7 @@ struct UnencryptedConnectionSheet: View {
     }
 }
 
-/// The certificate check before Serafin trusts a server whose certificate iOS doesn't. The user compares the
+/// The certificate check before Fakeflix trusts a server whose certificate iOS doesn't. The user compares the
 /// fingerprint with the one their server shows, then trusts it or cancels.
 struct CertificateSheet: View {
     let fingerprint: CertificateFingerprint

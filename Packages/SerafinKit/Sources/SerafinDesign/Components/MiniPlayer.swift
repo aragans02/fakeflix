@@ -12,6 +12,7 @@ public struct MiniPlayer: View {
     private let title: String
     private let subtitle: String?
     private let artwork: Image?
+    private let artworkAspectRatio: CGFloat
     private let isPlaying: Bool
     private let playPause: () -> Void
     private let close: () -> Void
@@ -24,7 +25,8 @@ public struct MiniPlayer: View {
     /// - Parameters:
     ///   - title: The title of what is playing.
     ///   - subtitle: A second line, such as the series and episode code.
-    ///   - artwork: A 16:9 thumbnail, or nil while it loads.
+    ///   - artwork: A thumbnail, or nil while it loads.
+    ///   - artworkAspectRatio: The thumbnail's shape: 16:9 for video, square for music and books.
     ///   - isPlaying: Whether playback is running.
     ///   - playPause: Called when the play or pause button is tapped.
     ///   - close: Called when the close button is tapped.
@@ -33,6 +35,7 @@ public struct MiniPlayer: View {
         title: String,
         subtitle: String? = nil,
         artwork: Image?,
+        artworkAspectRatio: CGFloat = 16 / 9,
         isPlaying: Bool,
         playPause: @escaping () -> Void,
         close: @escaping () -> Void,
@@ -41,6 +44,7 @@ public struct MiniPlayer: View {
         self.title = title
         self.subtitle = subtitle
         self.artwork = artwork
+        self.artworkAspectRatio = artworkAspectRatio
         self.isPlaying = isPlaying
         self.playPause = playPause
         self.close = close
@@ -115,7 +119,7 @@ public struct MiniPlayer: View {
 
     private var thumbnail: some View {
         Color.clear
-            .aspectRatio(16 / 9, contentMode: .fit)
+            .aspectRatio(artworkAspectRatio, contentMode: .fit)
             .frame(height: 32)
             .overlay {
                 if let artwork {

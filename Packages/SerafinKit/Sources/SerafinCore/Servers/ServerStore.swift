@@ -34,14 +34,14 @@ public actor ServerStore {
 
     /// Creates a store.
     ///
-    /// - Parameter fileURL: Where the list is saved. Defaults to `Serafin/servers.json` in Application Support.
+    /// - Parameter fileURL: Where the list is saved. Defaults to `Fakeflix/servers.json` in Application Support.
     public init(fileURL: URL = ServerStore.defaultFileURL) {
         self.fileURL = fileURL
     }
 
     /// The default location of the server list.
     public static var defaultFileURL: URL {
-        URL.applicationSupportDirectory.appending(path: "Serafin/servers.json", directoryHint: .notDirectory)
+        URL.applicationSupportDirectory.appending(path: "Fakeflix/servers.json", directoryHint: .notDirectory)
     }
 
     /// Every saved server, in the order they were added.

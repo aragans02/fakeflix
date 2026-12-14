@@ -5,8 +5,8 @@ import Testing
 // Signing out against the real Keychain, hosted in the app for the same reason as KeychainSecretStoreTests.
 @Suite struct SignOutKeychainTests {
     @Test func signingOutDeletesTheTokenFromTheKeychainEvenWhenTheServerIsDown() async throws {
-        let secrets = KeychainSecretStore(service: "app.getserafin.serafin.tests.\(UUID().uuidString)")
-        let suite = "app.getserafin.serafin.tests.\(UUID().uuidString)"
+        let secrets = KeychainSecretStore(service: "uk.aragan.fakeflix.tests.\(UUID().uuidString)")
+        let suite = "uk.aragan.fakeflix.tests.\(UUID().uuidString)"
         defer {
             try? secrets.delete("token.server.user")
             try? secrets.delete("device-id")

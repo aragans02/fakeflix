@@ -13,7 +13,7 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
         case waiting
         /// The file is on its way.
         case downloading
-        /// The file has arrived, and Serafin is writing the copy the player opens from it, as
+        /// The file has arrived, and Fakeflix is writing the copy the player opens from it, as
         /// ``DownloadRecord/preparation`` says.
         case preparing
         /// The whole file is saved and plays offline.
@@ -32,7 +32,7 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
     public let itemID: String
     /// The server's ID for the version saved.
     public let mediaSourceID: String
-    /// The saved file's extension, such as `mp4`, so the player knows its container: `mov` for a copy Serafin
+    /// The saved file's extension, such as `mp4`, so the player knows its container: `mov` for a copy Fakeflix
     /// writes, or the original's own when it's kept as it arrived because its copy couldn't be written.
     public var fileExtension: String
     /// When the download was asked for.
@@ -60,7 +60,7 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
     /// are. Their tiles are saved beside the file, named by the ID: tile `n` is `<id>-trickplay-<n>.jpg`.
     public var trickplay: DownloadTrickplay?
     /// The item's chapters, for the player's scrubber with no server, or nil when they weren't saved, as with a
-    /// download made before Serafin kept them. Empty for an item without chapters.
+    /// download made before Fakeflix kept them. Empty for an item without chapters.
     public var chapters: [DownloadChapter]?
 
     /// Creates a record.
@@ -145,7 +145,7 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
             return nil
         }
         let number = name[marker.upperBound...].dropLast(".jpg".count)
-        // Only a number as Serafin writes it: no sign, and no zeros in front.
+        // Only a number as Fakeflix writes it: no sign, and no zeros in front.
         guard let index = Int(number), index >= 0, String(index) == number else { return nil }
         return (String(name[..<marker.lowerBound]), index)
     }
@@ -164,7 +164,7 @@ public struct DownloadRecord: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// How a download's saved file is written when it isn't saved as it arrives, as when the server converts the video
-/// for the player while it's sent, or when subtitles in files of their own go with an original: Serafin copies the
+/// for the player while it's sent, or when subtitles in files of their own go with an original: Fakeflix copies the
 /// file that arrives into a QuickTime movie the player opens, adding subtitles the server sent as WebVTT. Until the
 /// copy is written, the file that arrived and the subtitles are kept beside the index, named by the download's ID
 /// alone.
@@ -287,11 +287,11 @@ public enum DownloadFailure: String, Codable, Sendable {
     case network
     /// The device ran out of space.
     case storageFull
-    /// The transfer stopped while Serafin wasn't running: iOS stopped it in the background, as it does when Background
-    /// App Refresh is off, or it was lost. One iOS stops because Serafin is closed from the app switcher carries on by
-    /// itself once Serafin runs again.
+    /// The transfer stopped while Fakeflix wasn't running: iOS stopped it in the background, as it does when Background
+    /// App Refresh is off, or it was lost. One iOS stops because Fakeflix is closed from the app switcher carries on by
+    /// itself once Fakeflix runs again.
     case interrupted
-    /// The file arrived, but Serafin couldn't write a copy the player opens from it.
+    /// The file arrived, but Fakeflix couldn't write a copy the player opens from it.
     case preparationFailed
 }
 

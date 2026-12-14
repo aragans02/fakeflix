@@ -9,7 +9,7 @@ private func segmentClient(on host: String) throws -> JellyfinClient {
     let configuration = JellyfinClient.Configuration(
         url: try #require(URL(string: "https://\(host)")),
         accessToken: "token-1",
-        client: "Serafin",
+        client: "Fakeflix",
         deviceName: "iPhone",
         deviceID: "device-1",
         version: "0.1.0"
@@ -145,7 +145,7 @@ private let movieID = "f137a2dd21bbc1b99aa5c0f6bf02a805"
 
     @Test func newerPluginBuildsNameTheirTimesDifferentlyAndFindMoreKinds() {
         // Builds for Jellyfin 10.11 and 12.0 answer with Start and End, and with recaps, previews and adverts. A slot
-        // the plugin marks not valid, one that ends before it starts, and kinds Serafin doesn't know are left out.
+        // the plugin marks not valid, one that ends before it starts, and kinds Fakeflix doesn't know are left out.
         let data = Data((try? Fixture.json("IntroSkipperSegments-10.11"))?.utf8 ?? "".utf8)
         #expect(
             IntroSkipper.segments(inSegmentsAnswer: data) == [

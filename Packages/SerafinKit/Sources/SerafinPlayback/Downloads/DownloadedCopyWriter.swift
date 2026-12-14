@@ -404,7 +404,7 @@ private final class MovieCopy: @unchecked Sendable {
 
     private static let logger = Logger(serafinCategory: "downloads")
 
-    private let queue = DispatchQueue(label: "app.getserafin.serafin.downloads.copy")
+    private let queue = DispatchQueue(label: "uk.aragan.fakeflix.downloads.copy")
     private let reader: AVAssetReader
     private let writer: AVAssetWriter
     private let feeds: [Feed]

@@ -1,10 +1,10 @@
 import os
 
 extension Logger {
-    /// The unified logging subsystem shared by every Serafin module. It matches the app's bundle identifier.
-    public static let serafinSubsystem = "app.getserafin.serafin"
+    /// The unified logging subsystem shared by every Fakeflix module. It matches the app's bundle identifier.
+    public static let serafinSubsystem = "uk.aragan.fakeflix"
 
-    /// Creates a logger for one area of Serafin, such as `"auth"` or `"playback"`, under ``serafinSubsystem``.
+    /// Creates a logger for one area of Fakeflix, such as `"auth"` or `"playback"`, under ``serafinSubsystem``.
     ///
     /// Log every URL, token, username, server name and item title with `privacy: .private`.
     ///

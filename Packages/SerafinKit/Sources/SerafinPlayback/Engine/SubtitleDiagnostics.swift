@@ -50,7 +50,7 @@ enum SubtitleDiagnostics {
                 SubtitlePlaylists.serverURL(for: $0.url) != nil
             }
             logger.debug(
-                "Subtitle timing: \(retimed == true ? "put in time by Serafin's playlists" : "as the server sends it", privacy: .public)"
+                "Subtitle timing: \(retimed == true ? "put in time by Fakeflix's playlists" : "as the server sends it", privacy: .public)"
             )
         #endif
     }

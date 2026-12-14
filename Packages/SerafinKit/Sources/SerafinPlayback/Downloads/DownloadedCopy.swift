@@ -14,7 +14,7 @@ public struct DownloadedCopy: Sendable {
     public var tracks: DownloadTracks?
     /// The trickplay thumbnails saved with the file, or nil when none were.
     public var trickplay: TrickplayTiles?
-    /// The item's chapters, in order, or nil when they weren't saved with it, as with a download made before Serafin
+    /// The item's chapters, in order, or nil when they weren't saved with it, as with a download made before Fakeflix
     /// kept them. The server's are shown instead when it answers.
     public var chapters: [ChapterInfo]?
     /// For an episode, the episode after it in its show that's downloaded too, which plays next when the server can't

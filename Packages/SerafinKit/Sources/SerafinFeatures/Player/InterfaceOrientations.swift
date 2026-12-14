@@ -3,7 +3,7 @@
     import UIKit
     import os
 
-    /// Which ways Serafin's interface may turn. The app delegate hands ``supported`` to UIKit.
+    /// Which ways Fakeflix's interface may turn. The app delegate hands ``supported`` to UIKit.
     ///
     /// iPad turns every way. iPhone stays upright, except that the player turns with the phone, to either side or
     /// upright, never upside down.

@@ -9,8 +9,8 @@ import os
 ///
 /// A download that isn't saved as it arrives, as when the server converts the video for the player while it's sent,
 /// is prepared once its file arrives: a ``DownloadPreparing`` writes the copy the player opens, with the subtitles
-/// saved beside it, one download at a time, for as long as iOS lets Serafin run in the background, and carries on
-/// when Serafin is next active.
+/// saved beside it, one download at a time, for as long as iOS lets Fakeflix run in the background, and carries on
+/// when Fakeflix is next active.
 ///
 /// Converting video keeps a server busy, so downloads whose video the server converts take turns: each server
 /// converts one at a time, and the others wait, oldest first, keeping where on the server their file comes from. Every
@@ -20,7 +20,7 @@ import os
 /// never appears in a URL. Resume data is kept in memory only, because it carries that header: a transfer that stops
 /// carries on from where it stopped when it's tried again during the same launch.
 ///
-/// Closing Serafin from the app switcher stops its transfers, which iOS reports once Serafin runs again, with resume
+/// Closing Fakeflix from the app switcher stops its transfers, which iOS reports once Fakeflix runs again, with resume
 /// data when it kept what had arrived. Those downloads carry on by themselves: from where they stopped when they can,
 /// or else from the start, a download whose video the server converts once it's its turn again.
 public actor Downloads {
@@ -142,7 +142,7 @@ public actor Downloads {
         }
     }
 
-    /// The extensions a saved file may have: the containers Serafin's player opens.
+    /// The extensions a saved file may have: the containers Fakeflix's player opens.
     public static let playableExtensions: Set<String> = ["mp4", "m4v", "mov"]
 
     private static let logger = Logger(serafinCategory: "downloads")
@@ -153,7 +153,7 @@ public actor Downloads {
     private let sessions: SessionStore
     private let preparer: (any DownloadPreparing)?
     private let asksForBackgroundTime: Bool
-    /// Each server's address as Serafin reaches it now, by server ID, for the downloads waiting their turn.
+    /// Each server's address as Fakeflix reaches it now, by server ID, for the downloads waiting their turn.
     private let serverURL: @Sendable (String) async -> URL?
     /// How the transfers that stopped this launch carry on, by file name.
     private var resumeData: [String: Data] = [:]
@@ -181,9 +181,9 @@ public actor Downloads {
     ///   - identity: Who this install is to the server, for the `Authorization` header.
     ///   - sessions: Where each account's token is kept.
     ///   - preparer: Writes the copies of downloads that aren't saved as they arrive, or nil to take none.
-    ///   - asksForBackgroundTime: Whether writing copies asks iOS to let Serafin finish them in the background, as the
+    ///   - asksForBackgroundTime: Whether writing copies asks iOS to let Fakeflix finish them in the background, as the
     ///     app does. Tests, which run outside an app, write them only while they run.
-    ///   - serverURL: Each server's address as Serafin reaches it now, by server ID, or nil when it's not known. A
+    ///   - serverURL: Each server's address as Fakeflix reaches it now, by server ID, or nil when it's not known. A
     ///     download whose video the server converts waits its turn only when its server's address is known.
     init(
         store: DownloadStore,
@@ -204,8 +204,8 @@ public actor Downloads {
     }
 
     /// Checks the downloads left from the last launch, then starts reading what the transfers report, once.
-    /// Downloads that were running when Serafin last stopped and have no transfer any more are marked interrupted, and
-    /// carry on once iOS reports it stopped them because Serafin was closed. Downloads waiting their turn at a server
+    /// Downloads that were running when Fakeflix last stopped and have no transfer any more are marked interrupted, and
+    /// carry on once iOS reports it stopped them because Fakeflix was closed. Downloads waiting their turn at a server
     /// that's converting none start, and the copies left to write are written. Starting a download waits for this, so
     /// a new download is never taken for one left over.
     func activate() async {
@@ -609,7 +609,7 @@ public actor Downloads {
 
     // MARK: - Preparing
 
-    /// Writes the copies of the downloads whose files have arrived and still wait for one, as when Serafin ran out of
+    /// Writes the copies of the downloads whose files have arrived and still wait for one, as when Fakeflix ran out of
     /// time in the background before it could, unless that's under way.
     public func prepareArrived() async {
         await activate()
@@ -654,7 +654,7 @@ public actor Downloads {
     }
 
     /// Writes `record`'s copy and saves it, which finishes the download, or fails it when the copy can't be written.
-    /// When the task is cancelled, as when iOS won't let Serafin run any longer, it stays waiting, to be written again.
+    /// When the task is cancelled, as when iOS won't let Fakeflix run any longer, it stays waiting, to be written again.
     private func prepare(_ record: DownloadRecord, with preparer: any DownloadPreparing) async {
         guard let preparation = record.preparation else { return }
         let subtitles = preparation.subtitles.compactMap { index -> AddedSubtitles? in
@@ -781,7 +781,7 @@ public actor Downloads {
         notify()
     }
 
-    /// Runs `operation`, asking iOS to keep Serafin running until it ends, as when it's in the background, and
+    /// Runs `operation`, asking iOS to keep Fakeflix running until it ends, as when it's in the background, and
     /// cancelling it once iOS won't any longer.
     private static func keepingAwake(_ operation: @escaping @Sendable () async -> Void) async {
         let task = Task { await operation() }
@@ -791,7 +791,7 @@ public actor Downloads {
                 if expired {
                     task.cancel()
                 } else {
-                    // Serafin keeps running while this waits.
+                    // Fakeflix keeps running while this waits.
                     Task {
                         await task.value
                         ended.signal()
@@ -891,7 +891,7 @@ public actor Downloads {
         return Self.path(of: url, under: server)
     }
 
-    /// The address of `path`, kept by a waiting download, on the server `serverID` as Serafin reaches it now, or nil
+    /// The address of `path`, kept by a waiting download, on the server `serverID` as Fakeflix reaches it now, or nil
     /// when the server's address isn't known.
     private func address(of path: String, on serverID: String) async -> URL? {
         guard let server = await serverURL(serverID) else { return nil }
@@ -1077,7 +1077,7 @@ public actor Downloads {
 
     // MARK: - Carrying on
 
-    /// Carries on the download whose transfer into `fileName`, the session's task `task`, iOS stopped when Serafin was
+    /// Carries on the download whose transfer into `fileName`, the session's task `task`, iOS stopped when Fakeflix was
     /// closed, as Try Downloading Again would: from where it stopped, when iOS kept what had arrived of a file that
     /// plays as it arrives, or else from the start at `url`, the address the transfer had, a download whose video the
     /// server converts once it's its turn again. One that can't carry on, as when its server's address isn't known,
@@ -1188,7 +1188,7 @@ public struct DownloadsSetup: Sendable {
         self.configuration = configuration
     }
 
-    /// The app's: `Serafin/Downloads` in Application Support, moved in the background session, with `preparer`
+    /// The app's: `Fakeflix/Downloads` in Application Support, moved in the background session, with `preparer`
     /// writing the copies of downloads that aren't saved as they arrive.
     public static func live(preparer: any DownloadPreparing) -> DownloadsSetup {
         DownloadsSetup(directory: DownloadStore.defaultDirectory, preparer: preparer) {

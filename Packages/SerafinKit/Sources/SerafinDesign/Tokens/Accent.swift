@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A colour people can choose in Settings for Serafin's buttons, links, selections and tab bar, in place of the
+/// A colour people can choose in Settings for Fakeflix's buttons, links, selections and tab bar, in place of the
 /// default violet. Colours taken from artwork, such as a detail screen's tint, stay as they are.
 ///
 /// Each colour resolves from `Theme.xcassets`, which `scripts/accents.py` writes. Every one is as readable as the
@@ -25,7 +25,7 @@ public enum Accent: String, CaseIterable, Identifiable, Sendable {
     case purple
     case graphite
 
-    /// Serafin's own violet, used until someone chooses another.
+    /// Fakeflix's own violet, used until someone chooses another.
     public static let standard = Accent.violet
 
     /// Where the choice is kept in `UserDefaults`.

@@ -245,7 +245,7 @@ extension ShowSeason {
 }
 
 extension HomeContent {
-    /// Home's rows from what the server sent, leaving out kinds of library and item Serafin doesn't show. Latest in
+    /// Home's rows from what the server sent, leaving out kinds of library and item Fakeflix doesn't show. Latest in
     /// Movies comes first, then Latest in Shows.
     init(_ snapshot: HomeSnapshot) {
         let libraries = MediaLibrary.ordered(snapshot.libraries.compactMap(MediaLibrary.init(view:)))

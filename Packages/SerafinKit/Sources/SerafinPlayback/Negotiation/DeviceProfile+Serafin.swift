@@ -1,10 +1,10 @@
 import JellyfinAPI
 
 extension DeviceProfile {
-    /// The bitrate Serafin asks for when the user sets no cap: 120 Mbps, above any Blu-ray remux.
+    /// The bitrate Fakeflix asks for when the user sets no cap: 120 Mbps, above any Blu-ray remux.
     public static let uncappedBitrate = 120_000_000
 
-    /// What Serafin's AVPlayer can play as it is, and what the server should make when it can't.
+    /// What Fakeflix's AVPlayer can play as it is, and what the server should make when it can't.
     ///
     /// - Direct play: MP4, M4V and MOV files with H.264 or HEVC video and AAC, MP3, AC-3, E-AC-3, ALAC or FLAC audio.
     ///   HEVC must carry the `hvc1` tag AVPlayer needs, or `dvh1` for Dolby Vision. AV1 plays too on a device whose
@@ -43,7 +43,7 @@ extension DeviceProfile {
             ],
             maxStaticBitrate: bitrate,
             maxStreamingBitrate: bitrate,
-            name: "Serafin",
+            name: "Fakeflix",
             subtitleProfiles: [
                 SubtitleProfile(format: "vtt", method: .hls),
                 SubtitleProfile(format: "mov_text", method: .embed),
@@ -70,12 +70,12 @@ extension DeviceProfile {
         )
     }
 
-    /// What Serafin asks for when it downloads: the original file whenever the player opens it as it is, and
+    /// What Fakeflix asks for when it downloads: the original file whenever the player opens it as it is, and
     /// otherwise an MP4 the server makes as it sends it, copying the video and audio where the player plays them and
     /// converting them where it doesn't, as when streaming.
     ///
     /// Text subtitles stay out of that MP4, which can't carry them as the player reads them, and come on their own as
-    /// WebVTT, to go into the copy Serafin saves. Styled ASS and SSA subtitles and image subtitles are burned into the
+    /// WebVTT, to go into the copy Fakeflix saves. Styled ASS and SSA subtitles and image subtitles are burned into the
     /// picture when they're the ones chosen.
     ///
     /// - Parameters:
@@ -107,7 +107,7 @@ extension DeviceProfile {
         return profile
     }
 
-    /// The HDR formats every device Serafin runs on plays: HDR10 and HLG, and HDR10+ as HDR10.
+    /// The HDR formats every device Fakeflix runs on plays: HDR10 and HLG, and HDR10+ as HDR10.
     static let hdrRanges: [VideoRangeType] = [.sdr, .hdr10, .hdr10Plus, .hlg]
 
     /// The Dolby Vision a device that shows it plays: profile 5, and profile 8 over HDR10, HLG or SDR.

@@ -5,6 +5,6 @@ import os
 
 @Suite struct LoggingTests {
     @Test func subsystemIsTheBundleIdentifier() {
-        #expect(Logger.serafinSubsystem == "app.getserafin.serafin")
+        #expect(Logger.serafinSubsystem == "uk.aragan.fakeflix")
     }
 }

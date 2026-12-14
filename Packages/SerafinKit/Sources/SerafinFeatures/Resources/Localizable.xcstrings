@@ -27,7 +27,7 @@
     "%@ reports this as its own address, and answers there." : {
       "comment" : "Under the offer to add the address a server gives for itself on its own network. The argument is the server's name."
     },
-    "%@ reports this as its own address, and answers there. Serafin uses whichever address answers best where you are." : {
+    "%@ reports this as its own address, and answers there. Fakeflix uses whichever address answers best where you are." : {
       "comment" : "Message of the question offering to add the address a server gives for itself, once it's added. The argument is the server's name."
     },
     "%@ uses HTTP, so your sign-in and what you watch cross your network unencrypted. Only connect on a network you trust, like your home Wi-Fi." : {
@@ -363,13 +363,13 @@
       "comment" : "Explanation on the first screen."
     },
     "Connected via Tailscale." : {
-      "comment" : "Under a server's addresses: Serafin is connected through its Tailscale address."
+      "comment" : "Under a server's addresses: Fakeflix is connected through its Tailscale address."
     },
     "Connected via home network." : {
-      "comment" : "Under a server's addresses: Serafin is connected through its address on the user's own network."
+      "comment" : "Under a server's addresses: Fakeflix is connected through its address on the user's own network."
     },
     "Connected via remote address." : {
-      "comment" : "Under a server's addresses: Serafin is connected through its address on the internet."
+      "comment" : "Under a server's addresses: Fakeflix is connected through its address on the internet."
     },
     "Continue Watching" : {
       "comment" : "Started movies and episodes: the Home row, and the shortcut that plays the latest of them."
@@ -381,7 +381,7 @@
       "comment" : "A failed download's status."
     },
     "Couldn't prepare the video" : {
-      "comment" : "A failed download's status: its file arrived, but Serafin couldn't make it ready to play."
+      "comment" : "A failed download's status: its file arrived, but Fakeflix couldn't make it ready to play."
     },
     "Created from the audio" : {
       "comment" : "Detail of subtitles the device generates from a video's audio."
@@ -537,7 +537,7 @@
       "comment" : "Explanation when Jellyfin's network settings turn the device away. Networking and LAN networks are Jellyfin's own names."
     },
     "In use" : {
-      "comment" : "Spoken for the check by the address Serafin is connected through."
+      "comment" : "Spoken for the check by the address Fakeflix is connected through."
     },
     "Information" : {
       "comment" : "Detail screen column heading."
@@ -750,7 +750,7 @@
     "Playback Stopped" : {
       "comment" : "Title when the player can't play a stream."
     },
-    "Plays a movie or episode in Serafin from where you left off, or a show from its next episode." : {
+    "Plays a movie or episode in Fakeflix from where you left off, or a show from its next episode." : {
       "comment" : "Description of the Play shortcut."
     },
     "Plays from this chapter" : {
@@ -759,11 +759,11 @@
     "Plays the episode" : {
       "comment" : "Hint on an episode card that plays when tapped."
     },
-    "Plays the movie or episode you were last watching in Serafin, or the next episode of a show you're watching." : {
+    "Plays the movie or episode you were last watching in Fakeflix, or the next episode of a show you're watching." : {
       "comment" : "Description of the Continue Watching shortcut."
     },
     "Preparing…" : {
-      "comment" : "A download's status once its file has arrived, while Serafin makes it ready to play offline."
+      "comment" : "A download's status once its file has arrived, while Fakeflix makes it ready to play offline."
     },
     "Preview" : {
       "comment" : "Header over sample controls in the chosen accent colour."
@@ -775,7 +775,7 @@
       "comment" : "Settings section header."
     },
     "Privacy Policy" : {
-      "comment" : "Settings row that opens Serafin's privacy policy on its website."
+      "comment" : "Settings row that opens Fakeflix's privacy policy on its website."
     },
     "Producer" : {
       "comment" : "A crew member's job on a detail screen."
@@ -832,7 +832,7 @@
       "comment" : "Button and menu item that takes an item out of the favorites."
     },
     "Remove one in Settings before adding another." : {
-      "comment" : "Explanation when a server already has as many addresses as Serafin keeps."
+      "comment" : "Explanation when a server already has as many addresses as Fakeflix keeps."
     },
     "Remove this server?" : {
       "comment" : "Title of the remove server dialog."
@@ -870,7 +870,7 @@
     "Search For" : {
       "comment" : "What the Search shortcut looks for."
     },
-    "Search Serafin" : {
+    "Search Fakeflix" : {
       "comment" : "Title of the shortcut that searches the library."
     },
     "Search Your Library" : {
@@ -879,40 +879,40 @@
     "Searches for this again" : {
       "comment" : "Hint on a recent search."
     },
-    "Searches your movies, shows and episodes in Serafin." : {
+    "Searches your movies, shows and episodes in Fakeflix." : {
       "comment" : "Description of the Search shortcut."
     },
-    "Serafin Is Locked" : {
+    "Fakeflix Is Locked" : {
       "comment" : "Title of the lock screen."
     },
-    "Serafin couldn't open its list of servers. Unlock your device and try again." : {
+    "Fakeflix couldn't open its list of servers. Unlock your device and try again." : {
       "comment" : "Explanation when the saved server list can't be read."
     },
-    "Serafin couldn't update its downloads on this device. Try again in a moment." : {
+    "Fakeflix couldn't update its downloads on this device. Try again in a moment." : {
       "comment" : "Explanation when the list of downloads can't be read or saved."
     },
-    "Serafin is open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0." : {
+    "Fakeflix is based on Serafin by Timothy Sullivan, open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0." : {
       "comment" : "Footer under the list of open-source licenses."
     },
-    "Serafin locks when it opens, and again once it has been in the background for this long. Spotlight and Siri don't show your library while the lock is on." : {
+    "Fakeflix locks when it opens, and again once it has been in the background for this long. Spotlight and Siri don't show your library while the lock is on." : {
       "comment" : "Settings footer under the lock while it's on."
     },
-    "Serafin only uses unencrypted connections on your own network. Use the server's https:// address instead." : {
+    "Fakeflix only uses unencrypted connections on your own network. Use the server's https:// address instead." : {
       "comment" : "Explanation when plain HTTP to a public server is refused."
     },
-    "Serafin skips these when the server marks them, and says so briefly. Otherwise it offers to skip them. Credits offer the next episode, which plays by itself when your account plays the next episode automatically." : {
+    "Fakeflix skips these when the server marks them, and says so briefly. Otherwise it offers to skip them. Credits offer the next episode, which plays by itself when your account plays the next episode automatically." : {
       "comment" : "Settings footer under the stretches the player skips without asking."
     },
-    "Serafin uses whichever address answers best where you are: one at home on Wi-Fi, a remote one on cellular. Your sign-in works at all of them." : {
-      "comment" : "Footer explaining how Serafin picks among a server's addresses."
+    "Fakeflix uses whichever address answers best where you are: one at home on Wi-Fi, a remote one on cellular. Your sign-in works at all of them." : {
+      "comment" : "Footer explaining how Fakeflix picks among a server's addresses."
     },
-    "Serafin works with Jellyfin 10.10 or newer and is tested through %@. This server runs %@." : {
-      "comment" : "Explanation when the server is too old. The first argument is the newest Jellyfin version Serafin is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
+    "Fakeflix works with Jellyfin 10.10 or newer and is tested through %@. This server runs %@." : {
+      "comment" : "Explanation when the server is too old. The first argument is the newest Jellyfin version Fakeflix is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
     },
     "Server Address" : {
       "comment" : "Label of the server address field."
     },
-    "Set a passcode in the Settings app to lock Serafin." : {
+    "Set a passcode in the Settings app to lock Fakeflix." : {
       "comment" : "Settings footer when the device has no passcode."
     },
     "Settings" : {
@@ -948,7 +948,7 @@
     "Sign Out" : {
       "comment" : "Button that signs a user out on this device."
     },
-    "Sign in to your Jellyfin server in Serafin first." : {
+    "Sign in to your Jellyfin server in Fakeflix first." : {
       "comment" : "What Siri says when no one is signed in."
     },
     "Signed Out" : {
@@ -999,7 +999,7 @@
     "Stereo" : {
       "comment" : "Two audio channels."
     },
-    "Stopped when Serafin was closed" : {
+    "Stopped when Fakeflix was closed" : {
       "comment" : "A failed download's status."
     },
     "Storage" : {
@@ -1036,7 +1036,7 @@
       "comment" : "Heading over titles the user hasn't watched, on the search tab before anything is typed."
     },
     "Support" : {
-      "comment" : "Settings row that opens Serafin's support page on its website."
+      "comment" : "Settings row that opens Fakeflix's support page on its website."
     },
     "Tailscale" : {
       "comment" : "Kind of a server address on the user's tailnet. Tailscale is a product name."
@@ -1068,7 +1068,7 @@
     "The server ended this sign-in. Sign in again to keep watching." : {
       "comment" : "Explanation when the server no longer accepts the sign-in."
     },
-    "The server sent an answer Serafin didn't expect. Try again in a moment." : {
+    "The server sent an answer Fakeflix didn't expect. Try again in a moment." : {
       "comment" : "Explanation for an unexpected failure."
     },
     "The server's certificate has changed or isn't trusted. Check it before connecting." : {
@@ -1080,7 +1080,7 @@
     "There isn't enough space on this device for this video. Free up some space and try again." : {
       "comment" : "Explanation when a download wouldn't fit on the device."
     },
-    "There's nothing to continue. Start a movie or show in Serafin first." : {
+    "There's nothing to continue. Start a movie or show in Fakeflix first." : {
       "comment" : "What Siri says when Continue Watching and Next Up are empty."
     },
     "These episodes didn't load." : {
@@ -1096,7 +1096,7 @@
       "comment" : "Title for an empty library."
     },
     "This Server Has Four Addresses" : {
-      "comment" : "Title when a server already has as many addresses as Serafin keeps."
+      "comment" : "Title when a server already has as many addresses as Fakeflix keeps."
     },
     "This Server Needs HTTPS" : {
       "comment" : "Title when plain HTTP is refused."
@@ -1140,7 +1140,7 @@
     "Turn on the lock" : {
       "comment" : "Reason the lock asks when turned on."
     },
-    "Unlock Serafin" : {
+    "Unlock Fakeflix" : {
       "comment" : "Reason the lock asks."
     },
     "Unlock with Face ID" : {
@@ -1182,7 +1182,7 @@
     "Watched · %@" : {
       "comment" : "A saved download's status once it's been watched. The value is its size, such as 640 MB."
     },
-    "Welcome to Serafin" : {
+    "Welcome to Fakeflix" : {
       "comment" : "Greeting on the first screen."
     },
     "What do you want to find?" : {
@@ -1194,7 +1194,7 @@
     "Who's Watching?" : {
       "comment" : "Heading over the users a server lists on its sign-in screen."
     },
-    "With Serafin's lock on, Siri and Shortcuts can't look in your library. Open Serafin to find it there." : {
+    "With Fakeflix's lock on, Siri and Shortcuts can't look in your library. Open Fakeflix to find it there." : {
       "comment" : "What Siri says when the app lock is on and Siri was asked to find a title."
     },
     "Writer" : {
@@ -1230,7 +1230,7 @@
     "Your server doesn't allow downloads for your account. Its administrator can turn them on." : {
       "comment" : "Explanation when the server doesn't let the user download."
     },
-    "Your server has no version of this that Serafin can play, even by converting it. Check the file on the server." : {
+    "Your server has no version of this that Fakeflix can play, even by converting it. Check the file on the server." : {
       "comment" : "Explanation when the server has no version of an item that can play."
     },
     "Your server is already playing as many streams as it allows. Try again when one ends." : {

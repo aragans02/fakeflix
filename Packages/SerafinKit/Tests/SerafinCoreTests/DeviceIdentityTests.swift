@@ -24,7 +24,7 @@ import Testing
         let identity = DeviceIdentity(secrets: secrets, deviceName: "iPad", version: "0.1.0")
         let url = try #require(URL(string: "https://media.example.com"))
         let configuration = try await identity.configuration(serverURL: url, accessToken: "token-1")
-        #expect(configuration.client == "Serafin")
+        #expect(configuration.client == "Fakeflix")
         #expect(configuration.deviceName == "iPad")
         #expect(configuration.deviceID == "device-1")
         #expect(configuration.version == "0.1.0")
@@ -37,7 +37,7 @@ import Testing
         let identity = DeviceIdentity(secrets: secrets, deviceName: "Tim's \"iPad\", 2", version: "0.1.0")
         #expect(
             try await identity.authorizationHeader(accessToken: nil)
-                == #"MediaBrowser Client="Serafin", Device="Tim's \"iPad\", 2", DeviceId="device-1", Version="0.1.0""#
+                == #"MediaBrowser Client="Fakeflix", Device="Tim's \"iPad\", 2", DeviceId="device-1", Version="0.1.0""#
         )
         #expect(try await identity.authorizationHeader(accessToken: "abc").hasSuffix(#", Token="abc""#))
     }

@@ -149,7 +149,7 @@ extension ItemDetails {
     }
 }
 
-/// How wide a download's poster and backdrop are saved: as wide as the screen Serafin shows on draws them, so they
+/// How wide a download's poster and backdrop are saved: as wide as the screen Fakeflix shows on draws them, so they
 /// look as sharp as they do streaming, and no wider.
 struct DownloadArtworkSizes: Equatable {
     /// The widest a poster card gets, in points: a column of a grid of posters at the largest text sizes, as on an iPad
@@ -199,7 +199,7 @@ struct DownloadArtworkSizes: Equatable {
         return HomeHeroPage.backdropWidth(for: CGSize(width: width, height: screenHeight * fraction))
     }
 
-    /// The sizes for the screen Serafin shows on.
+    /// The sizes for the screen Fakeflix shows on.
     @MainActor static var current: DownloadArtworkSizes {
         #if canImport(UIKit)
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }

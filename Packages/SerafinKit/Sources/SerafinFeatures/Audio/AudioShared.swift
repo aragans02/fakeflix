@@ -1,0 +1,150 @@
+import JellyfinAPI
+import Nuke
+import NukeUI
+import SerafinCore
+import SerafinDesign
+import SerafinPlayback
+import SwiftUI
+
+extension EnvironmentValues {
+    /// The signed-in library, for the Music and Books tabs. Nil in previews.
+    @Entry var audioLibrary: LibraryRepository? = nil
+}
+
+/// A screen in the Music or Books tab.
+enum AudioRoute: Hashable {
+    case album(BaseItemDto)
+    case artist(BaseItemDto)
+    case book(Audiobook)
+}
+
+/// A square cover: an album's, a book's, or a song's album's, loaded through the shared pipeline.
+struct AudioCover: View {
+    let item: BaseItemDto?
+    var cornerRadius: CGFloat = 10
+    var symbol = "music.note"
+    @Environment(\.artwork) private var artwork
+    @Environment(\.displayScale) private var scale
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let artwork, let item, width > 0,
+                    let request = artwork.request(.poster, of: item, width: width, scale: scale)
+                {
+                    LazyImage(request: request) { state in
+                        if let image = state.image {
+                            image.resizable().scaledToFill()
+                        } else {
+                            placeholder
+                        }
+                    }
+                    .pipeline(artwork.pipeline)
+                } else {
+                    placeholder
+                }
+            }
+            .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View {
+        Rectangle()
+            .fill(.surface)
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+            }
+    }
+}
+
+/// The cover of what's playing, as a SwiftUI image, for the mini player.
+struct NowPlayingThumbnail {
+    /// Loads a small cover for `item`.
+    @MainActor static func image(of item: BaseItemDto, artwork: Artwork?) async -> Image? {
+        guard let artwork, let request = artwork.request(.poster, of: item, width: 64, scale: 3),
+            let image = try? await artwork.pipeline.image(for: request)
+        else { return nil }
+        #if canImport(UIKit)
+            return Image(uiImage: image)
+        #else
+            return Image(nsImage: image)
+        #endif
+    }
+}
+
+/// Formats lengths and positions for the audio screens.
+enum AudioTime {
+    /// A clock position: 3:07, or 1:03:07 past an hour.
+    static func clock(_ duration: Duration) -> String {
+        let seconds = max(0, Int(duration.components.seconds))
+        let (h, m, s) = (seconds / 3600, seconds % 3600 / 60, seconds % 60)
+        return h > 0
+            ? String(format: "%d:%02d:%02d", h, m, s)
+            : String(format: "%d:%02d", m, s)
+    }
+
+    /// A length in words: 4 hr 12 min, or 12 min.
+    static func length(_ duration: Duration) -> String {
+        duration.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
+    }
+
+    /// A length from Jellyfin's ticks.
+    static func length(ticks: Int?) -> String? {
+        guard let ticks, ticks > 0 else { return nil }
+        return length(Ticks.duration(ticks))
+    }
+}
+
+/// The message for an audio failure.
+extension AudioFailure {
+    var message: String {
+        switch self {
+        case .unplayable:
+            String(localized: "This can't be played.", bundle: .module, comment: "Audio player failure.")
+        case .streamFailed:
+            String(
+                localized: "The server couldn't stream this. Try again in a moment.", bundle: .module,
+                comment: "Audio player failure.")
+        }
+    }
+}
+
+/// A chapter's title, or its number when the file names none.
+extension AudioChapter {
+    var displayTitle: String {
+        title ?? String(localized: "Chapter \(id + 1)", bundle: .module, comment: "A chapter without a name.")
+    }
+}
+
+/// What a screen shows while it loads or when it couldn't.
+enum Loadable<Value> {
+    case loading
+    case loaded(Value)
+    case failed(String)
+}
+
+/// The view for an empty or failed load.
+struct AudioUnavailable: View {
+    let title: String
+    let symbol: String
+    let message: String?
+    var retry: (() -> Void)?
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
+            if let message { Text(message) }
+        } actions: {
+            if let retry {
+                Button(String(localized: "Try Again", bundle: .module, comment: "Button that loads again."), action: retry)
+                    .buttonStyle(.glass)
+            }
+        }
+    }
+}

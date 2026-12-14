@@ -3,7 +3,7 @@ import JellyfinAPI
 import SerafinCore
 import os
 
-/// Asks the server how to play an item, given Serafin's ``JellyfinAPI/DeviceProfile/serafin(maxBitrate:video:)``,
+/// Asks the server how to play an item, given Fakeflix's ``JellyfinAPI/DeviceProfile/serafin(maxBitrate:video:)``,
 /// and turns the answer into a ``PlaybackPlan``.
 public struct PlaybackNegotiator: Sendable {
     private static let logger = Logger(serafinCategory: "negotiation")

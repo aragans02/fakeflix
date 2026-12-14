@@ -62,7 +62,7 @@ struct UserMessage: Equatable, Identifiable, Sendable {
                     comment: "Title when plain HTTP is refused."),
                 message: String(
                     localized:
-                        "Serafin only uses unencrypted connections on your own network. Use the server's https:// address instead.",
+                        "Fakeflix only uses unencrypted connections on your own network. Use the server's https:// address instead.",
                     bundle: .module,
                     comment: "Explanation when plain HTTP to a public server is refused."
                 ),
@@ -140,12 +140,12 @@ struct UserMessage: Equatable, Identifiable, Sendable {
                     comment: "Title when the server is too old."),
                 message: String(
                     localized: """
-                        Serafin works with Jellyfin 10.10 or newer and is tested through \
+                        Fakeflix works with Jellyfin 10.10 or newer and is tested through \
                         \(PublicServerInfo.newestTestedVersion). This server runs \(version).
                         """,
                     bundle: .module,
                     comment:
-                        "Explanation when the server is too old. The first argument is the newest Jellyfin version Serafin is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
+                        "Explanation when the server is too old. The first argument is the newest Jellyfin version Fakeflix is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
                 ),
                 systemImage: "arrow.down.circle"
             )
@@ -165,11 +165,11 @@ struct UserMessage: Equatable, Identifiable, Sendable {
             self.init(
                 title: String(
                     localized: "This Server Has Four Addresses", bundle: .module,
-                    comment: "Title when a server already has as many addresses as Serafin keeps."),
+                    comment: "Title when a server already has as many addresses as Fakeflix keeps."),
                 message: String(
                     localized: "Remove one in Settings before adding another.",
                     bundle: .module,
-                    comment: "Explanation when a server already has as many addresses as Serafin keeps."
+                    comment: "Explanation when a server already has as many addresses as Fakeflix keeps."
                 ),
                 systemImage: "network"
             )
@@ -248,7 +248,7 @@ struct UserMessage: Equatable, Identifiable, Sendable {
                     localized: "Can't Read Your Servers", bundle: .module,
                     comment: "Title when the server list fails."),
                 message: String(
-                    localized: "Serafin couldn't open its list of servers. Unlock your device and try again.",
+                    localized: "Fakeflix couldn't open its list of servers. Unlock your device and try again.",
                     bundle: .module,
                     comment: "Explanation when the saved server list can't be read."
                 ),
@@ -268,7 +268,7 @@ struct UserMessage: Equatable, Identifiable, Sendable {
                     comment: "Title when the server has no version of an item that can play."),
                 message: String(
                     localized:
-                        "Your server has no version of this that Serafin can play, even by converting it. Check the file on the server.",
+                        "Your server has no version of this that Fakeflix can play, even by converting it. Check the file on the server.",
                     bundle: .module,
                     comment: "Explanation when the server has no version of an item that can play."
                 ),
@@ -471,7 +471,7 @@ struct UserMessage: Equatable, Identifiable, Sendable {
                     localized: "Can't Save Downloads", bundle: .module,
                     comment: "Title when the list of downloads can't be read or saved."),
                 message: String(
-                    localized: "Serafin couldn't update its downloads on this device. Try again in a moment.",
+                    localized: "Fakeflix couldn't update its downloads on this device. Try again in a moment.",
                     bundle: .module,
                     comment: "Explanation when the list of downloads can't be read or saved."
                 )
@@ -482,7 +482,7 @@ struct UserMessage: Equatable, Identifiable, Sendable {
     private static let unexpected = UserMessage(
         title: String(localized: "Something Went Wrong", bundle: .module, comment: "Title for an unexpected failure."),
         message: String(
-            localized: "The server sent an answer Serafin didn't expect. Try again in a moment.",
+            localized: "The server sent an answer Fakeflix didn't expect. Try again in a moment.",
             bundle: .module,
             comment: "Explanation for an unexpected failure."
         )

@@ -2,8 +2,8 @@ import SerafinCore
 import SerafinDesign
 import SwiftUI
 
-/// A server's addresses, from Settings: which one Serafin is connected through, adding and removing one, and a test of
-/// which answer. Serafin moves between them by itself; this is where the user sees and changes the list.
+/// A server's addresses, from Settings: which one Fakeflix is connected through, adding and removing one, and a test of
+/// which answer. Fakeflix moves between them by itself; this is where the user sees and changes the list.
 struct ServerAddressesView: View {
     /// The server whose addresses show.
     let serverID: String
@@ -125,9 +125,9 @@ struct ServerAddressesView: View {
                 Text(
                     String(
                         localized:
-                            "Serafin uses whichever address answers best where you are: one at home on Wi-Fi, a remote one on cellular. Your sign-in works at all of them.",
+                            "Fakeflix uses whichever address answers best where you are: one at home on Wi-Fi, a remote one on cellular. Your sign-in works at all of them.",
                         bundle: .module,
-                        comment: "Footer explaining how Serafin picks among a server's addresses."
+                        comment: "Footer explaining how Fakeflix picks among a server's addresses."
                     )
                 )
             }
@@ -216,7 +216,7 @@ private struct AddressRow: View {
                     .accessibilityLabel(
                         String(
                             localized: "In use", bundle: .module,
-                            comment: "Spoken for the check by the address Serafin is connected through."))
+                            comment: "Spoken for the check by the address Fakeflix is connected through."))
             }
         }
         .accessibilityElement(children: .combine)
@@ -244,22 +244,22 @@ enum AddressKindText {
         }
     }
 
-    /// Which kind of address Serafin is connected through.
+    /// Which kind of address Fakeflix is connected through.
     static func connected(via kind: ServerAddressKind) -> String {
         switch kind {
         case .local:
             String(
                 localized: "Connected via home network.", bundle: .module,
                 comment:
-                    "Under a server's addresses: Serafin is connected through its address on the user's own network.")
+                    "Under a server's addresses: Fakeflix is connected through its address on the user's own network.")
         case .tailscale:
             String(
                 localized: "Connected via Tailscale.", bundle: .module,
-                comment: "Under a server's addresses: Serafin is connected through its Tailscale address.")
+                comment: "Under a server's addresses: Fakeflix is connected through its Tailscale address.")
         case .remote:
             String(
                 localized: "Connected via remote address.", bundle: .module,
-                comment: "Under a server's addresses: Serafin is connected through its address on the internet.")
+                comment: "Under a server's addresses: Fakeflix is connected through its address on the internet.")
         }
     }
 
@@ -315,7 +315,7 @@ enum AddressKindText {
     static func offerMessage(serverName: String) -> String {
         String(
             localized:
-                "\(serverName) reports this as its own address, and answers there. Serafin uses whichever address answers best where you are.",
+                "\(serverName) reports this as its own address, and answers there. Fakeflix uses whichever address answers best where you are.",
             bundle: .module,
             comment:
                 "Message of the question offering to add the address a server gives for itself, once it's added. The argument is the server's name."

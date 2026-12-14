@@ -40,7 +40,7 @@ public struct SkipSegmentButton: View {
             }
         }
 
-        /// What the notice says once Serafin has skipped the stretch by itself, such as "Skipped intro".
+        /// What the notice says once Fakeflix has skipped the stretch by itself, such as "Skipped intro".
         public var skippedTitle: String {
             switch self {
             case .intro:
@@ -100,7 +100,7 @@ public struct SkipSegmentButton: View {
     }
 }
 
-/// The brief glass notice that Serafin skipped a stretch by itself, such as "Skipped intro", which shows where the
+/// The brief glass notice that Fakeflix skipped a stretch by itself, such as "Skipped intro", which shows where the
 /// skip pill would have.
 public struct SkippedNotice: View {
     private let kind: SkipSegmentButton.Kind

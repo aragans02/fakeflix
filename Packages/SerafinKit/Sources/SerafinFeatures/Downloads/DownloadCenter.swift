@@ -23,7 +23,7 @@ import os
         case waiting
         /// On its way, with the share that has arrived when the size is known.
         case downloading(Double?)
-        /// Arrived, while Serafin writes the copy the player opens from it.
+        /// Arrived, while Fakeflix writes the copy the player opens from it.
         case preparing
         /// Saved on the device.
         case finished
@@ -325,7 +325,7 @@ import os
         await saveScrubbing(of: item, for: record)
     }
 
-    /// Asks the server whether the account may download, when it hasn't said yet, as when Serafin started with no
+    /// Asks the server whether the account may download, when it hasn't said yet, as when Fakeflix started with no
     /// connection.
     func checkPermissionIfUnknown() async {
         guard !knowsPermission else { return }
@@ -360,7 +360,7 @@ import os
         return PlayableDownload(record: record, copy: copy)
     }
 
-    /// Writes the copies of the downloads that arrived while Serafin couldn't, as when iOS stopped it in the
+    /// Writes the copies of the downloads that arrived while Fakeflix couldn't, as when iOS stopped it in the
     /// background first.
     func prepareArrived() async {
         await downloads.prepareArrived()
@@ -480,7 +480,7 @@ import os
     /// with no server, unless they're saved already or were tried this launch. The thumbnails are the size the
     /// scrubber's preview loads on this device, or a narrower one when that would come to more than
     /// ``Downloads/maximumTrickplayBytes``; ones that don't all save are tried again when the item's page next opens
-    /// after Serafin starts again.
+    /// after Fakeflix starts again.
     private func saveScrubbing(of item: MediaItem, for record: DownloadRecord) async {
         let needsTrickplay = record.trickplay?.isComplete != true && !triedTrickplay.contains(record.id)
         guard let trickplay, let source = item.source, needsTrickplay || record.chapters == nil else { return }

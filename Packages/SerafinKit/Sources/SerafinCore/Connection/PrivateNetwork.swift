@@ -1,10 +1,10 @@
 import Network
 
-/// Decides whether a host is on the user's own network, where Serafin allows plain HTTP after a warning.
+/// Decides whether a host is on the user's own network, where Fakeflix allows plain HTTP after a warning.
 ///
 /// Tailscale counts as the user's own network: its addresses (100.64.0.0/10, and IPv6 inside fc00::/7) and its
 /// MagicDNS names (`.ts.net`) reach the server through the user's tailnet, where WireGuard encrypts everything. iOS
-/// lets plain HTTP through to them only because Serafin's Info.plist lists 100.64.0.0/10 and `ts.net` as App
+/// lets plain HTTP through to them only because Fakeflix's Info.plist lists 100.64.0.0/10 and `ts.net` as App
 /// Transport Security exceptions.
 public enum PrivateNetwork {
     /// Whether `host` is private: an RFC 1918, loopback, link-local or shared (100.64.0.0/10) IPv4 address, a
@@ -30,7 +30,7 @@ public enum PrivateNetwork {
     }
 
     /// Whether `host` is a Tailscale MagicDNS name, such as `nas.tailnet-1234.ts.net`. Tailscale can give these names
-    /// real certificates, so Serafin tries HTTPS on them before plain HTTP.
+    /// real certificates, so Fakeflix tries HTTPS on them before plain HTTP.
     public static func isTailscaleName(_ host: String) -> Bool {
         normalized(host).map(isMagicDNSName) ?? false
     }

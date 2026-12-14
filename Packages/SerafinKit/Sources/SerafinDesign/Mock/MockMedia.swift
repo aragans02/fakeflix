@@ -4,7 +4,7 @@ import CoreGraphics
 ///
 /// Every title is public domain or an openly licensed film: Blender Studio's open movies and classic features
 /// from the Internet Archive. Series are built from the public-domain books of Lewis Carroll, L. Frank Baum and
-/// Arthur Conan Doyle, plus Blender's Caminandes shorts. Overviews are written for Serafin. Playback state is
+/// Arthur Conan Doyle, plus Blender's Caminandes shorts. Overviews are written for Fakeflix. Playback state is
 /// varied on purpose so that progress bars, played badges and favourites all appear. The series cover the shapes a
 /// show page has to handle: Caminandes has one season, Oz has sixteen, and Sherlock Holmes has Specials.
 public enum MockMedia {

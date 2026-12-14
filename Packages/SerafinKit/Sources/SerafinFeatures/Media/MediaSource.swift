@@ -50,7 +50,7 @@ struct GridOptions: Hashable, Sendable {
 
 /// One page of a grid.
 struct MediaPage: Sendable {
-    /// The page's items, in order. An item Serafin can't show leaves a gap, so every later position stays true.
+    /// The page's items, in order. An item Fakeflix can't show leaves a gap, so every later position stays true.
     let items: [MediaItem?]
     /// How many items the whole grid has.
     let total: Int
@@ -304,7 +304,7 @@ extension EnvironmentValues {
 }
 
 extension MediaLibrary {
-    /// A library from the server's list, or nil for kinds Serafin doesn't show.
+    /// A library from the server's list, or nil for kinds Fakeflix doesn't show.
     init?(view: BaseItemDto) {
         guard let id = view.id else { return nil }
         let kind: Kind

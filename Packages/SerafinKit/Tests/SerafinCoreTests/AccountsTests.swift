@@ -4,7 +4,7 @@ import Testing
 
 @testable import SerafinCore
 
-/// What `/Users/AuthenticateByName` and `/Users/AuthenticateWithQuickConnect` return, trimmed to what Serafin reads.
+/// What `/Users/AuthenticateByName` and `/Users/AuthenticateWithQuickConnect` return, trimmed to what Fakeflix reads.
 private func authenticationJSON(userID: String = "user-1", name: String = "Alice", token: String = "token-1")
     -> String
 {
@@ -19,7 +19,7 @@ private func publicInfoJSON(id: String, localAddress: String? = nil) -> String {
 
 /// What `/QuickConnect/Initiate` and `/QuickConnect/Connect` return.
 private func quickConnectJSON(authenticated: Bool) -> String {
-    #"{"Authenticated":\#(authenticated),"Secret":"quick-secret","Code":"246810","DeviceId":"d","AppName":"Serafin"}"#
+    #"{"Authenticated":\#(authenticated),"Secret":"quick-secret","Code":"246810","DeviceId":"d","AppName":"Fakeflix"}"#
 }
 
 /// Accounts on throwaway stores, talking to stubbed servers. Every test uses its own host.
@@ -110,7 +110,7 @@ private struct Harness {
             try JSONDecoder().decode([String: String].self, from: request.body) == [
                 "Username": "Alice", "Pw": "password",
             ])
-        #expect(request.authorization?.contains("Client=Serafin") == true)
+        #expect(request.authorization?.contains("Client=Fakeflix") == true)
         #expect(request.authorization?.contains("Token=") == false)
     }
 
@@ -555,7 +555,7 @@ private struct Harness {
         let home = try await harness.accounts.connect(to: ServerAddress.parse("http://192.168.71.10:8096"))
         let saved = try #require(try await harness.accounts.addAddress(home, toServer: server.id))
         #expect(saved.addresses.map(\.absoluteString) == ["https://added.example.com", "http://192.168.71.10:8096"])
-        // Serafin carries on at the address in use until it finds the new one answers better.
+        // Fakeflix carries on at the address in use until it finds the new one answers better.
         #expect(saved.url == server.url)
         #expect(try await harness.accounts.current()?.server.addresses == saved.addresses)
 

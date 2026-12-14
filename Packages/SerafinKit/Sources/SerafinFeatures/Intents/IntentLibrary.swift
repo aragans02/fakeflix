@@ -134,7 +134,7 @@ enum PosterThumbnail {
     /// The width it's drawn at, in points. Spotlight's and Siri's thumbnails are about this size.
     static let width = 60.0
 
-    /// A JPEG of the item's poster, decoded and encoded again by Serafin so the server's bytes never reach another
+    /// A JPEG of the item's poster, decoded and encoded again by Fakeflix so the server's bytes never reach another
     /// process, or nil when it has no poster or it won't load.
     ///
     /// The poster isn't kept in the memory cache, which a whole library written to Spotlight would otherwise fill,
@@ -196,20 +196,20 @@ enum IntentError: Error, Equatable, CustomLocalizedStringResourceConvertible {
         switch self {
         case .signedOut:
             String(
-                localized: "Sign in to your Jellyfin server in Serafin first.",
+                localized: "Sign in to your Jellyfin server in Fakeflix first.",
                 bundle: .module,
                 comment: "What Siri says when no one is signed in."
             )
         case .locked:
             String(
                 localized:
-                    "With Serafin's lock on, Siri and Shortcuts can't look in your library. Open Serafin to find it there.",
+                    "With Fakeflix's lock on, Siri and Shortcuts can't look in your library. Open Fakeflix to find it there.",
                 bundle: .module,
                 comment: "What Siri says when the app lock is on and Siri was asked to find a title."
             )
         case .nothingToContinue:
             String(
-                localized: "There's nothing to continue. Start a movie or show in Serafin first.",
+                localized: "There's nothing to continue. Start a movie or show in Fakeflix first.",
                 bundle: .module,
                 comment: "What Siri says when Continue Watching and Next Up are empty."
             )

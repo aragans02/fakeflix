@@ -7,7 +7,7 @@ import SwiftUI
 /// The hero is the top of the screen, under the status bar, with no navigation bar over it; its text and buttons fade
 /// out before they reach the status bar, and the top edge blurs once Home is scrolled at all. When the server can't
 /// be reached, Home shows the downloads, which play without it, under a banner saying so, or with nothing downloaded,
-/// the rows it last had. After a failure it asks again when the device joins a network or Serafin comes back to the
+/// the rows it last had. After a failure it asks again when the device joins a network or Fakeflix comes back to the
 /// foreground. Each time the server answers, the progress made with downloads that it hasn't heard yet is sent.
 struct HomeView: View {
     @State private var model = HomeModel()

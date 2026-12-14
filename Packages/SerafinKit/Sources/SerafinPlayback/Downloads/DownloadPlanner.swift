@@ -3,13 +3,13 @@ import JellyfinAPI
 import SerafinCore
 import os
 
-/// How an item can be downloaded, as the server answers for Serafin's download profile.
+/// How an item can be downloaded, as the server answers for Fakeflix's download profile.
 public enum DownloadPlan: Sendable, Equatable {
     /// The original file plays on this device as it is, so it's saved as it is, with any subtitles kept in files of
     /// their own added once it arrives.
     case original(PlannedDownload)
     /// The server makes an MP4 the player opens as it sends it, copying the video and audio where the player plays
-    /// them and converting them otherwise, and Serafin writes the saved copy from it once it arrives.
+    /// them and converting them otherwise, and Fakeflix writes the saved copy from it once it arrives.
     case converted(PlannedDownload)
     /// The item can't be downloaded, and why.
     case refused(DownloadRefusal)
@@ -45,7 +45,7 @@ public enum DownloadRefusal: Sendable, Equatable {
 
 /// Asks the server how an item downloads, and where from.
 ///
-/// It asks for the item's playback info as the player does, but with Serafin's download profile,
+/// It asks for the item's playback info as the player does, but with Fakeflix's download profile,
 /// ``JellyfinAPI/DeviceProfile/serafinDownload(maxBitrate:video:)``, at the download quality's bitrate. When the server
 /// says the original direct plays, it's downloaded from `GET /Items/{id}/Download`, which applies the server's
 /// download permission and supports ranges, so a stopped transfer can carry on. Otherwise it's downloaded from the MP4
