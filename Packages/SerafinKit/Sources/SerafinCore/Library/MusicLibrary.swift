@@ -139,6 +139,23 @@ extension LibraryRepository {
         return false
     }
 
+    /// Playlists of audiobooks, such as a series in reading order: each with the IDs of the book files it holds, in
+    /// order, for matching to the books the Books tab has put together.
+    public func bookPlaylists() async throws -> [(playlist: BaseItemDto, partIDs: [String])] {
+        var parameters = musicParameters(parent: nil, types: [.playlist])
+        parameters.sortBy = [.sortName]
+        parameters.sortOrder = [.ascending]
+        parameters.fields = Self.audioFields + [.childCount]
+        var found: [(playlist: BaseItemDto, partIDs: [String])] = []
+        for playlist in try await musicQuery(parameters) {
+            guard let id = playlist.id else { continue }
+            let entries = try await playlistSongs(id)
+            guard entries.first?.type == .audioBook else { continue }
+            found.append((playlist, entries.compactMap(\.id)))
+        }
+        return found
+    }
+
     /// A playlist's songs in order. Each carries the playlist entry ID that removing it needs.
     public func playlistSongs(_ playlistID: String) async throws -> [BaseItemDto] {
         var parameters = Paths.GetPlaylistItemsParameters()

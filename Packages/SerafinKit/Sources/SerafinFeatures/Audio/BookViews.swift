@@ -31,6 +31,11 @@ struct BookProgress {
         listenedTicks > 0 && listenedTicks < (book.durationTicks ?? .max)
     }
 
+    /// Whether the listener has got to the end, or near enough.
+    func isFinished(_ book: Audiobook) -> Bool {
+        (fraction(book) ?? 0) >= 0.98
+    }
+
     func fraction(_ book: Audiobook) -> Double? {
         guard let total = book.durationTicks, total > 0 else { return nil }
         return min(1, Double(listenedTicks) / Double(total))
@@ -60,6 +65,7 @@ private struct BooksHome: View {
     @Environment(\.audioLibrary) private var library
     @Environment(AudioEngine.self) private var audio: AudioEngine?
     @State private var books: Loadable<[Audiobook]> = .loading
+    @State private var series: [BookSeries] = []
     @State private var sort = Sort.title
     @State private var show = Show.all
     @State private var filter = ""
@@ -128,6 +134,21 @@ private struct BooksHome: View {
                                 .padding(.horizontal)
                             }
                             .scrollClipDisabled()
+                        }
+                    }
+                    if !series.isEmpty, filter.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(String(localized: "Series", bundle: .module, comment: "Row of book series."))
+                                .font(.title3.bold())
+                                .padding(.horizontal)
+                            ScrollView(.horizontal) {
+                                LazyHStack(alignment: .top, spacing: 16) {
+                                    ForEach(series) { one in SeriesCard(series: one) }
+                                }
+                                .padding(.horizontal)
+                            }
+                            .scrollClipDisabled()
+                            .scrollIndicators(.hidden)
                         }
                     }
                     VStack(alignment: .leading, spacing: 0) {
@@ -217,6 +238,9 @@ private struct BooksHome: View {
                 found += try await library.audiobooks(in: view.id)
             }
             books = .loaded(found)
+            if let playlists = try? await library.bookPlaylists() {
+                series = BookSeries.make(from: playlists, books: found)
+            }
         } catch is CancellationError {
         } catch {
             if case .loaded = books { return }
@@ -304,6 +328,87 @@ private struct BookRow: View {
 }
 
 /// A started book, with a button that carries on listening.
+/// A series in the Books tab: its first book's cover, its name and how many books.
+private struct SeriesCard: View {
+    let series: BookSeries
+
+    var body: some View {
+        NavigationLink(value: AudioRoute.bookSeries(series)) {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    // The next books peek out behind the first, like a stack.
+                    ForEach(Array(series.books.prefix(3).enumerated().reversed()), id: \.offset) { offset, book in
+                        BookCover(book: book)
+                            .offset(x: CGFloat(offset) * 6, y: CGFloat(-offset) * 6)
+                            .opacity(offset == 0 ? 1 : 0.55)
+                    }
+                }
+                .padding(.top, 12)
+                .padding(.trailing, 12)
+                Text(series.name)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                Text(String(localized: "\(series.books.count) books", bundle: .module, comment: "Books in a series."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 140, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A series' books in order, with Play from where you are.
+struct BookSeriesView: View {
+    let series: BookSeries
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+    /// The book to carry on with: the first not finished, in series order.
+    private var next: Audiobook? {
+        series.books.first { !BookProgress($0).isFinished($0) } ?? series.books.first
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(series.name)
+                    .font(.largeTitle.bold())
+                Text(String(localized: "\(series.books.count) books", bundle: .module, comment: "Books in a series."))
+                    .foregroundStyle(.secondary)
+                if let next {
+                    Button {
+                        audio?.play(book: next)
+                    } label: {
+                        Label(
+                            String(localized: "Play \(next.title)", bundle: .module, comment: "Plays the next book of a series."),
+                            systemImage: "play.fill"
+                        )
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(series.books.enumerated()), id: \.element.id) { offset, book in
+                        HStack(alignment: .center, spacing: 10) {
+                            Text("\(offset + 1)")
+                                .font(.title3.bold().monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 26, alignment: .leading)
+                            BookRow(book: book)
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 private struct ContinueCard: View {
     let book: Audiobook
     @Environment(AudioEngine.self) private var audio: AudioEngine?

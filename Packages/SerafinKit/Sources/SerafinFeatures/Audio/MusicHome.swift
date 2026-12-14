@@ -45,6 +45,7 @@ import SwiftUI
             case .mix(let mix): MixView(mix: mix)
             case .musicSearch: MusicSearchView()
             case .imports: ImportsView()
+            case .bookSeries(let series): BookSeriesView(series: series)
             case .importDetail(let saved): ImportDetailView(saved: saved)
             }
         }

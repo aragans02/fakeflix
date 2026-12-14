@@ -27,10 +27,32 @@ enum AudioRoute: Hashable {
     case mix(MusicMix)
     case musicSearch
     case imports
+    case bookSeries(BookSeries)
     case importDetail(PlaylistImport)
 }
 
 /// The lists the Music tab's home links to.
+/// A playlist of audiobooks, such as a series, as the books it holds in its order.
+struct BookSeries: Hashable, Identifiable {
+    let id: String
+    let name: String
+    let books: [Audiobook]
+
+    /// The series in `playlists` that hold at least one of `books`, each with its books in playlist order.
+    static func make(from playlists: [(playlist: BaseItemDto, partIDs: [String])], books: [Audiobook]) -> [BookSeries] {
+        var bookOfPart: [String: Audiobook] = [:]
+        for book in books {
+            for part in book.parts { if let id = part.id { bookOfPart[id] = book } }
+        }
+        return playlists.compactMap { entry in
+            var seen = Set<String>()
+            let ordered = entry.partIDs.compactMap { bookOfPart[$0] }.filter { seen.insert($0.id).inserted }
+            guard let id = entry.playlist.id, !ordered.isEmpty else { return nil }
+            return BookSeries(id: id, name: entry.playlist.name ?? "", books: ordered)
+        }
+    }
+}
+
 enum MusicSection: Hashable, CaseIterable {
     case albums, artists, songs, genres, playlists, favourites
 

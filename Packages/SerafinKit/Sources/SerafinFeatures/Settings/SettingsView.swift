@@ -1,6 +1,7 @@
 import Foundation
 import SerafinCore
 import SerafinDesign
+import SerafinPlayback
 import SwiftUI
 
 /// The Settings tab: servers and accounts, playback, the lock, the cache, and the app's details.
@@ -14,6 +15,7 @@ struct SettingsView: View {
             PlaybackSection(server: session.account?.server, isOneOfSeveral: session.servers.count > 1)
                 // Each server keeps its own caps, so another server's section starts afresh.
                 .id(session.account?.server.id)
+            BooksSection()
             DeliverySection()
             LockSection()
             if let downloads = session.downloads {
@@ -573,3 +575,97 @@ private struct StorageSection: View {
             .dynamicTypeSize(.accessibility5)
     }
 #endif
+
+/// How books play: skip lengths, the scrubber, sleep timers, and keeping the screen on.
+private struct BooksSection: View {
+    @AppStorage(BookPreferences.skipBackKey) private var skipBack = 15
+    @AppStorage(BookPreferences.skipForwardKey) private var skipForward = 30
+    @AppStorage(BookPreferences.wholeBookScrubberKey) private var wholeBook = false
+    @AppStorage(BookPreferences.keepAwakeKey) private var keepAwake = false
+
+    var body: some View {
+        Section {
+            Picker(String(localized: "Skip Back", bundle: .module, comment: "Setting: how far Back goes."), selection: $skipBack) {
+                ForEach(BookPreferences.skipChoices, id: \.self) { Text(seconds($0)).tag($0) }
+            }
+            Picker(
+                String(localized: "Skip Forward", bundle: .module, comment: "Setting: how far Forward goes."),
+                selection: $skipForward
+            ) {
+                ForEach(BookPreferences.skipChoices, id: \.self) { Text(seconds($0)).tag($0) }
+            }
+            NavigationLink {
+                SleepTimersView()
+            } label: {
+                LabeledContent(
+                    String(localized: "Sleep Timers", bundle: .module, comment: "Setting: which sleep timers show."),
+                    value: BookPreferences.sleepTimers.map(String.init).joined(separator: ", ") + " min")
+            }
+            Toggle(isOn: $wholeBook) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "Whole-Book Scrubber", bundle: .module, comment: "Setting toggle."))
+                    Text(
+                        String(
+                            localized: "The scrubber spans the whole book instead of the chapter.", bundle: .module,
+                            comment: "Explanation under the whole-book scrubber toggle."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: $keepAwake) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "Keep Screen On", bundle: .module, comment: "Setting toggle."))
+                    Text(
+                        String(
+                            localized: "The screen doesn't lock while a book plays.", bundle: .module,
+                            comment: "Explanation under the keep screen on toggle."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text(String(localized: "Books", bundle: .module, comment: "Settings section header."))
+        }
+    }
+
+    private func seconds(_ value: Int) -> String {
+        String(localized: "\(value) seconds", bundle: .module, comment: "A skip length.")
+    }
+}
+
+/// Which sleep timers the book player offers.
+private struct SleepTimersView: View {
+    @State private var chosen = Set(BookPreferences.sleepTimers)
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(BookPreferences.sleepTimerChoices, id: \.self) { minutes in
+                    Button {
+                        if chosen.contains(minutes) {
+                            if chosen.count > 1 { chosen.remove(minutes) }
+                        } else {
+                            chosen.insert(minutes)
+                        }
+                        BookPreferences.sleepTimers = Array(chosen)
+                    } label: {
+                        HStack {
+                            Text(String(localized: "\(minutes) minutes", bundle: .module, comment: "A sleep timer."))
+                                .foregroundStyle(.primary)
+                            Spacer()
+                            if chosen.contains(minutes) {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                }
+            } footer: {
+                Text(
+                    String(
+                        localized: "End of Chapter is always offered too.", bundle: .module,
+                        comment: "Footer under the sleep timer choices."))
+            }
+        }
+        .navigationTitle(String(localized: "Sleep Timers", bundle: .module, comment: "Screen title."))
+    }
+}

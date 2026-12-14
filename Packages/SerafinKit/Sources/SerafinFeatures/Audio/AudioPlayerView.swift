@@ -228,8 +228,14 @@ struct AudioPlayerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The span the scrubber covers: the chapter in a book, the song otherwise.
+    /// Whether the scrubber spans the whole book, as chosen in Settings.
+    private var wholeBook: Bool { isBook && BookPreferences.wholeBookScrubber }
+
+    /// The span the scrubber covers: the chapter in a book (or the whole book, if chosen), the song otherwise.
     private var span: (start: Duration, end: Duration) {
+        if wholeBook {
+            return (.zero, max(audio.bookDuration, .seconds(1)))
+        }
         if isBook, let chapter = audio.currentChapter, chapter.part == audio.index {
             return (chapter.start, max(audio.end(of: chapter), chapter.start + .seconds(1)))
         }
@@ -239,7 +245,8 @@ struct AudioPlayerView: View {
     private var scrubber: some View {
         let span = span
         let length = (span.end - span.start) / .seconds(1)
-        let elapsed = scrubbing ?? ((audio.position - span.start) / .seconds(1))
+        let current = wholeBook ? audio.bookPosition : audio.position
+        let elapsed = scrubbing ?? ((current - span.start) / .seconds(1))
         return VStack(spacing: 4) {
             // The system slider, for its glass thumb. Inside a sheet it may never say a drag ended, so playback also
             // moves once the thumb has rested for a moment.
@@ -264,7 +271,7 @@ struct AudioPlayerView: View {
             HStack {
                 Text(AudioTime.clock(.milliseconds(Int64(elapsed * 1000))))
                 Spacer()
-                if isBook {
+                if isBook, !wholeBook {
                     Text(bookLeft)
                     Spacer()
                 }
@@ -278,8 +285,13 @@ struct AudioPlayerView: View {
     /// Moves playback, keeping the scrubber where it was let go until the player gets there.
     private func seek(to target: Duration) {
         scrubbing = (target - span.start) / .seconds(1)
+        let wholeBook = wholeBook
         Task {
-            await audio.seek(to: target)
+            if wholeBook {
+                await audio.seek(inBook: target)
+            } else {
+                await audio.seek(to: target)
+            }
             scrubbing = nil
         }
     }
@@ -297,7 +309,10 @@ struct AudioPlayerView: View {
             if isBook {
                 control("backward.end.fill", String(localized: "Previous Chapter", bundle: .module, comment: "Button.")) { audio.previous() }
                 Spacer()
-                control("gobackward.15", String(localized: "Back 15 Seconds", bundle: .module, comment: "Button.")) { Task { await audio.skip(by: .zero - AudioEngine.skipBack) } }
+                control(
+                    BookPreferences.symbol(back: true, seconds: BookPreferences.skipBackSeconds),
+                    String(localized: "Back \(BookPreferences.skipBackSeconds) Seconds", bundle: .module, comment: "Button.")
+                ) { Task { await audio.skip(by: .zero - AudioEngine.skipBack) } }
             } else {
                 control("backward.fill", String(localized: "Previous", bundle: .module, comment: "Button.")) { audio.previous() }
             }
@@ -321,7 +336,11 @@ struct AudioPlayerView: View {
                     : String(localized: "Play", bundle: .module, comment: "Button that starts playback."))
             Spacer()
             if isBook {
-                control("goforward.30", String(localized: "Forward 30 Seconds", bundle: .module, comment: "Button.")) { Task { await audio.skip(by: AudioEngine.skipForward) } }
+                control(
+                    BookPreferences.symbol(back: false, seconds: BookPreferences.skipForwardSeconds),
+                    String(
+                        localized: "Forward \(BookPreferences.skipForwardSeconds) Seconds", bundle: .module, comment: "Button.")
+                ) { Task { await audio.skip(by: AudioEngine.skipForward) } }
                 Spacer()
                 control("forward.end.fill", String(localized: "Next Chapter", bundle: .module, comment: "Button.")) { audio.next() }
             } else {
@@ -440,7 +459,7 @@ struct AudioPlayerView: View {
             Button(String(localized: "End of Chapter", bundle: .module, comment: "Sleep timer choice.")) {
                 audio.setSleepTimer(minutes: nil, atChapterEnd: true)
             }
-            ForEach([5, 10, 15, 30, 45, 60, 90], id: \.self) { minutes in
+            ForEach(BookPreferences.sleepTimers, id: \.self) { minutes in
                 Button(String(localized: "\(minutes) Minutes", bundle: .module, comment: "Sleep timer choice.")) {
                     audio.setSleepTimer(minutes: minutes)
                 }

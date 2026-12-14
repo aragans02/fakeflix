@@ -79,9 +79,9 @@ public enum AudioFailure: Sendable, Hashable {
 @Observable @MainActor public final class AudioEngine {
     /// The speeds a book can play at.
     public static let rates: [Float] = [0.75, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
-    /// How far the skip buttons go in a book.
-    public static let skipBack: Duration = .seconds(15)
-    public static let skipForward: Duration = .seconds(30)
+    /// How far the skip buttons go in a book, as chosen in Settings.
+    public static var skipBack: Duration { .seconds(BookPreferences.skipBackSeconds) }
+    public static var skipForward: Duration { .seconds(BookPreferences.skipForwardSeconds) }
 
     /// The items queued, in play order.
     public private(set) var queue: [BaseItemDto] = []
@@ -1048,12 +1048,12 @@ public enum AudioFailure: Sendable, Hashable {
                 Task { @MainActor in self?.previous() }
                 return .success
             }
-            commands.skipForwardCommand.preferredIntervals = [30]
+            commands.skipForwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipForwardSeconds)]
             commands.skipForwardCommand.addTarget { @Sendable [weak self] _ in
                 Task { @MainActor in await self?.skip(by: AudioEngine.skipForward) }
                 return .success
             }
-            commands.skipBackwardCommand.preferredIntervals = [15]
+            commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipBackSeconds)]
             commands.skipBackwardCommand.addTarget { @Sendable [weak self] _ in
                 Task { @MainActor in await self?.skip(by: .zero - AudioEngine.skipBack) }
                 return .success
@@ -1082,6 +1082,9 @@ public enum AudioFailure: Sendable, Hashable {
             commands.previousTrackCommand.isEnabled = !isBook
             commands.skipForwardCommand.isEnabled = isBook
             commands.skipBackwardCommand.isEnabled = isBook
+            // Settings may have changed the skip lengths since the last book.
+            commands.skipForwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipForwardSeconds)]
+            commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipBackSeconds)]
             commands.changePlaybackRateCommand.isEnabled = isBook
         }
     #endif

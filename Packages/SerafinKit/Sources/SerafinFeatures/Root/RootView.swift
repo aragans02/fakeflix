@@ -578,6 +578,10 @@ private struct AudioChrome: ViewModifier {
                 .onChange(of: playback.isPlayerPresented) { _, presented in
                     if presented { audio?.pause() }
                 }
+                // A book may keep the screen on while it plays, as chosen in Settings.
+                .onChange(of: audio?.isPlaying == true && audio?.kind == .audiobook, initial: true) { _, bookPlaying in
+                    UIApplication.shared.isIdleTimerDisabled = bookPlaying && BookPreferences.keepAwake
+                }
         #else
             content
         #endif
