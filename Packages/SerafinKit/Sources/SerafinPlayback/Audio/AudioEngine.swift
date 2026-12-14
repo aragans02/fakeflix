@@ -134,6 +134,9 @@ public enum AudioFailure: Sendable, Hashable {
     /// When the position last moved, or playback last started, for noticing a stream that never gets going.
     @ObservationIgnored private var lastMovement = ContinuousClock.now
     @ObservationIgnored private var lastSeconds: Double = -1
+    /// Counts jumps, so a slow one that lands after a newer one started is ignored.
+    @ObservationIgnored private var seekNumber = 0
+    @ObservationIgnored private var landedSeek = 0
     #if canImport(UIKit)
         @ObservationIgnored private var nowPlaying: MPNowPlayingSession?
         @ObservationIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
@@ -313,11 +316,50 @@ public enum AudioFailure: Sendable, Hashable {
     }
 
     /// Moves to `target` in the current item.
+    ///
+    /// A file that streams as it is can only jump where the server lets it read from; somewhere it can't, the jump
+    /// waits for ever. So a target outside what the player can reach, or a jump that hasn't landed after four seconds,
+    /// starts the item again at the target from the server's converted stream, which can begin anywhere.
     public func seek(to target: Duration) async {
         position = target
-        let time = CMTime(seconds: Double(Ticks.from(target)) / Double(Ticks.perSecond), preferredTimescale: 600)
-        _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        let seconds = Double(Ticks.from(target)) / Double(Ticks.perSecond)
+        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        guard let item = player.currentItem else { return }
+        if !isConverting, !Self.canReach(seconds, in: item) {
+            Self.logger.error("Seek to \(seconds, privacy: .public)s is outside the seekable ranges; converting")
+            load(index: index, at: target, autoplay: isPlaying, converting: true)
+            return
+        }
+        seekNumber += 1
+        let number = seekNumber
+        landedSeek = 0
+        Task { [weak self, player] in
+            _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+            if let self, self.seekNumber == number { self.landedSeek = number }
+        }
+        for _ in 0..<40 where landedSeek != number {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard seekNumber == number else { return }
+        if landedSeek != number {
+            Self.logger.error("Seek to \(seconds, privacy: .public)s didn't land; converting")
+            item.cancelPendingSeeks()
+            if !isConverting {
+                load(index: index, at: target, autoplay: isPlaying, converting: true)
+                return
+            }
+        }
+        lastMovement = .now
         report(force: true)
+    }
+
+    /// Whether the player can jump to `seconds` in `item` now. An item that doesn't know yet says yes.
+    static func canReach(_ seconds: Double, in item: AVPlayerItem) -> Bool {
+        let ranges = item.seekableTimeRanges.map(\.timeRangeValue)
+        guard !ranges.isEmpty else { return true }
+        return ranges.contains { range in
+            seconds >= range.start.seconds - 1 && seconds <= CMTimeRangeGetEnd(range).seconds + 1
+        }
     }
 
     /// Moves to `target` in the whole book, from its start.
@@ -629,10 +671,11 @@ public enum AudioFailure: Sendable, Hashable {
             default: "waiting(\(player.reasonForWaitingToPlay?.rawValue ?? "-"))"
             }
         let buffered = item.loadedTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
+        let seekable = item.seekableTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
         let http = item.errorLog()?.events.last.map { "http \($0.errorStatusCode) \($0.errorComment ?? "")" } ?? ""
         let error = (item.error as NSError?).map { "err \($0.domain) \($0.code)" } ?? ""
         diagnostics = [
-            isConverting ? "converted" : "direct", status, control, "buf \(buffered)s", http, error,
+            isConverting ? "converted" : "direct", status, control, "buf \(buffered)s", "seek ≤\(seekable)s", http, error,
         ].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
