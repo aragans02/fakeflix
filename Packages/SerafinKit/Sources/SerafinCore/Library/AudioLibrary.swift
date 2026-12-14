@@ -145,7 +145,7 @@ extension LibraryRepository {
 
     /// A music library's album artists, by name.
     public func artists(in viewID: String?) async throws -> [BaseItemDto] {
-        var parameters = Paths.GetAlbumArtistsParameters()
+        var parameters = Paths.GetArtistsParameters()
         parameters.parentID = viewID
         parameters.userID = userID
         parameters.fields = Self.audioFields
@@ -154,7 +154,7 @@ extension LibraryRepository {
         parameters.enableUserData = true
         parameters.imageTypeLimit = 1
         parameters.enableImageTypes = [.primary]
-        let request = Paths.getAlbumArtists(parameters: parameters)
+        let request = Paths.getArtists(parameters: parameters)
         let result = try await cached(request.url, request.query) { try await self.client.send(request).value }
         return result.items ?? []
     }
