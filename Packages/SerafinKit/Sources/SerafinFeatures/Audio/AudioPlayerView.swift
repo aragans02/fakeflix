@@ -119,6 +119,13 @@ struct AudioPlayerView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            if !audio.diagnostics.isEmpty {
+                // Temporary, while audiobook streaming is being checked.
+                Text(audio.diagnostics)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
             if let failure = audio.failure {
                 Label(failure.message, systemImage: "exclamationmark.triangle")
                     .font(.footnote)

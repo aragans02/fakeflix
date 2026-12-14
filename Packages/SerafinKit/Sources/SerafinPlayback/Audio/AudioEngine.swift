@@ -76,6 +76,10 @@ public enum AudioFailure: Sendable, Hashable {
     public private(set) var sleepsAtChapterEnd = false
     /// Why the last item couldn't play, until something else plays.
     public private(set) var failure: AudioFailure?
+    /// What the player reports about the stream, for finding out why something doesn't play.
+    public private(set) var diagnostics = ""
+    /// Whether the current item is being converted by the server because playing the file as it is stalled.
+    public private(set) var isConverting = false
     /// Goes up whenever the listener's place changes on the server, so screens showing progress can reload.
     public private(set) var progressGeneration = 0
 
@@ -125,6 +129,9 @@ public enum AudioFailure: Sendable, Hashable {
     @ObservationIgnored private var reporter: AudioReporter?
     @ObservationIgnored private var lastReport = ContinuousClock.now
     @ObservationIgnored private var lastChapterID: Int?
+    /// When the position last moved, or playback last started, for noticing a stream that never gets going.
+    @ObservationIgnored private var lastMovement = ContinuousClock.now
+    @ObservationIgnored private var lastSeconds: Double = -1
     #if canImport(UIKit)
         @ObservationIgnored private var nowPlaying: MPNowPlayingSession?
         @ObservationIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
@@ -230,6 +237,7 @@ public enum AudioFailure: Sendable, Hashable {
         Task { await activateSession() }
         player.playImmediately(atRate: kind == .audiobook ? rate : 1)
         isPlaying = true
+        lastMovement = .now
         report(force: true)
     }
 
@@ -363,7 +371,7 @@ public enum AudioFailure: Sendable, Hashable {
 
     private static let rateKey = "uk.aragan.fakeflix.audio.rate"
 
-    private func load(index newIndex: Int, at start: Duration, autoplay: Bool) {
+    private func load(index newIndex: Int, at start: Duration, autoplay: Bool, converting: Bool = false) {
         guard queue.indices.contains(newIndex), let id = queue[newIndex].id else { return }
         // The last item's place goes to the server before the next one starts.
         if let ending = reporter {
@@ -377,14 +385,17 @@ public enum AudioFailure: Sendable, Hashable {
         duration = Self.runTime(of: queue[newIndex])
         lastChapterID = nil
         let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-        guard let url = streamURL(itemID: id, playSession: session) else {
+        isConverting = converting
+        lastMovement = .now
+        lastSeconds = -1
+        guard let url = streamURL(itemID: id, playSession: session, converting: converting) else {
             failure = .unplayable
             return
         }
         // Jellyfin labels some files with types iOS doesn't know, such as audio/m4b, and the player then waits for
         // ever. The file's own format, from its extension, is the type the player is told instead.
         var options: [String: Any] = [:]
-        if let type = Self.mimeType(of: queue[newIndex]) {
+        if !converting, let type = Self.mimeType(of: queue[newIndex]) {
             options[AVURLAssetOverrideMIMETypeKey] = type
         }
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
@@ -400,7 +411,7 @@ public enum AudioFailure: Sendable, Hashable {
             isBuffering = true
             if autoplay { isPlaying = true }
             pendingStart = Task { [weak self, player] in
-                for _ in 0..<300 where item.status == .unknown {
+                for _ in 0..<120 where item.status == .unknown {
                     try? await Task.sleep(for: .milliseconds(100))
                     if Task.isCancelled { return }
                 }
@@ -421,7 +432,7 @@ public enum AudioFailure: Sendable, Hashable {
             if autoplay { play() }
             pendingStart = nil
             readinessWatch = Task { [weak self, player] in
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(12))
                 guard !Task.isCancelled, player.currentItem === item, item.status == .unknown else { return }
                 self?.streamTimedOut()
             }
@@ -451,14 +462,17 @@ public enum AudioFailure: Sendable, Hashable {
     }
 
     /// The universal audio address: the file itself when iOS plays its format, otherwise AAC over HLS.
-    private func streamURL(itemID: String, playSession: String) -> URL? {
+    private func streamURL(itemID: String, playSession: String, converting: Bool) -> URL? {
         guard ItemID.isPlain(itemID), let token = client.accessToken else { return nil }
         let base = client.configuration.url.appending(path: "Audio/\(itemID)/universal")
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
         components?.queryItems = [
             URLQueryItem(name: "UserId", value: userID),
             URLQueryItem(name: "DeviceId", value: client.configuration.deviceID),
-            URLQueryItem(name: "Container", value: "mp3,aac,m4a|aac,m4b|aac,m4a|alac,m4b|alac,flac,wav"),
+            // Converting, no file container is accepted as it is, so the server sends AAC over HLS.
+            URLQueryItem(
+                name: "Container",
+                value: converting ? "ts|aac" : "mp3,aac,m4a|aac,m4b|aac,m4a|alac,m4b|alac,flac,wav"),
             URLQueryItem(name: "TranscodingContainer", value: "ts"),
             URLQueryItem(name: "TranscodingProtocol", value: "hls"),
             URLQueryItem(name: "AudioCodec", value: "aac"),
@@ -480,8 +494,14 @@ public enum AudioFailure: Sendable, Hashable {
         }
     }
 
+    /// The stream didn't get going: the file goes again, converted by the server, or the failure shows once even
+    /// that didn't play.
     private func streamTimedOut() {
-        Self.logger.error("Audio stream never became ready")
+        Self.logger.error("Audio stream stalled; converting: \(self.isConverting, privacy: .public)")
+        if !isConverting, current != nil {
+            load(index: index, at: position, autoplay: true, converting: true)
+            return
+        }
         player.pause()
         isPlaying = false
         isBuffering = false
@@ -510,6 +530,17 @@ public enum AudioFailure: Sendable, Hashable {
         if seconds.isFinite, seconds >= 0 {
             position = .milliseconds(Int64(seconds * 1000))
         }
+        if !isPlaying || abs(seconds - lastSeconds) > 0.1 {
+            lastMovement = .now
+            lastSeconds = seconds
+        }
+        updateDiagnostics()
+        // Playing, yet not moving for twelve seconds: the stream has stalled.
+        if isPlaying, ContinuousClock.now - lastMovement > .seconds(12) {
+            lastMovement = .now
+            streamTimedOut()
+            return
+        }
         if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0,
             duration == .zero
         {
@@ -518,6 +549,10 @@ public enum AudioFailure: Sendable, Hashable {
         isBuffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
         if let error = player.currentItem?.error {
             Self.logger.error("Audio failed: \(error.localizedDescription, privacy: .public)")
+            if !isConverting {
+                streamTimedOut()
+                return
+            }
             failure = .streamFailed
             isPlaying = false
         }
@@ -530,6 +565,28 @@ public enum AudioFailure: Sendable, Hashable {
             updateNowPlaying()
         }
         report(force: false)
+    }
+
+    private func updateDiagnostics() {
+        guard let item = player.currentItem else { return diagnostics = "" }
+        let status =
+            switch item.status {
+            case .readyToPlay: "ready"
+            case .failed: "failed"
+            default: "loading"
+            }
+        let control =
+            switch player.timeControlStatus {
+            case .playing: "playing"
+            case .paused: "paused"
+            default: "waiting(\(player.reasonForWaitingToPlay?.rawValue ?? "-"))"
+            }
+        let buffered = item.loadedTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
+        let http = item.errorLog()?.events.last.map { "http \($0.errorStatusCode) \($0.errorComment ?? "")" } ?? ""
+        let error = (item.error as NSError?).map { "err \($0.domain) \($0.code)" } ?? ""
+        diagnostics = [
+            isConverting ? "converted" : "direct", status, control, "buf \(buffered)s", http, error,
+        ].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func report(force: Bool) {
