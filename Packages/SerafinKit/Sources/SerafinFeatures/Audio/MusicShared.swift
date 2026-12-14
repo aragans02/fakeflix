@@ -178,7 +178,7 @@ struct AddToPlaylistSheet: View {
     private func create() async {
         let name = name.trimmingCharacters(in: .whitespaces)
         guard let library, !name.isEmpty else { return }
-        try? await library.createPlaylist(named: name, songIDs: songIDs)
+        _ = try? await library.createPlaylist(named: name, songIDs: songIDs)
         added += 1
         dismiss()
     }

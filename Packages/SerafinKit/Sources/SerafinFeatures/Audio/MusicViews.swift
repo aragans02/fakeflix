@@ -692,7 +692,7 @@ import SwiftUI
             let name = name.trimmingCharacters(in: .whitespaces)
             self.name = ""
             guard let library, !name.isEmpty else { return }
-            try? await library.createPlaylist(named: name, songIDs: [])
+            _ = try? await library.createPlaylist(named: name, songIDs: [])
             await load()
         }
 
