@@ -1,4 +1,6 @@
-# Serafin — agent guide
+# Fakeflix (Serafin fork) — agent guide
+
+Fakeflix is Aragan's fork of Serafin (MIT, by Timothy Sullivan) that adds music and audiobooks, built as `Fakeflix` with bundle ID `uk.aragan.fakeflix`. The audio code lives in `SerafinCore/Library/AudioLibrary.swift`, `SerafinPlayback/Audio/` and `SerafinFeatures/Audio/`. Internal module names keep the Serafin prefix; nothing user-facing does. Where this guide says Serafin's product name, bundle ID or scope, the Fakeflix values above win.
 
 Serafin is a native SwiftUI client for Jellyfin on iPhone and iPad. It exists to be the prettiest, most Apple-native way to watch a Jellyfin library. Read this file in full before touching code. The phased work plan is in `docs/PLAN.md`; work through it in order, one task at a time.
 
