@@ -724,6 +724,7 @@ import SwiftUI
                         .foregroundStyle(.secondary)
                     PlayShuffleButtons(songs: mix.songs)
                 }
+                .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 if mix.songs.isEmpty {
                     ContentUnavailableView(

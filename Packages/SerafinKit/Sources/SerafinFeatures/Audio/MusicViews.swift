@@ -347,6 +347,7 @@ import SwiftUI
                         PlayShuffleButtons(songs: songs)
                     }
                     .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                     ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                         SongRow(song: song, showsCover: true) {
                             audio?.play(songs: songs, startingAt: offset)
@@ -708,6 +709,7 @@ import SwiftUI
                         .frame(width: 36, height: 44)
                         .contentShape(.rect)
                 }
+                .tint(.secondary)
                 .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
             }
             .padding(.vertical, 4)
