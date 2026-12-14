@@ -409,18 +409,26 @@ public enum AudioFailure: Sendable, Hashable {
         isConverting = converting
         lastMovement = .now
         lastSeconds = -1
-        guard let url = streamURL(itemID: id, playSession: session, converting: converting) else {
+        let fileType = Self.mimeType(of: queue[newIndex])
+        // A file iOS plays as it is comes whole, with byte ranges, so seeking lands exactly where it's asked to.
+        let url =
+            !converting && fileType != nil
+            ? staticURL(itemID: id, playSession: session)
+            : streamURL(itemID: id, playSession: session, converting: converting)
+        guard let url else {
             failure = .unplayable
             return
         }
         // Jellyfin labels some files with types iOS doesn't know, such as audio/m4b, and the player then waits for
         // ever. The file's own format, from its extension, is the type the player is told instead.
         var options: [String: Any] = [:]
-        if !converting, let type = Self.mimeType(of: queue[newIndex]) {
+        if !converting, let type = fileType {
             options[AVURLAssetOverrideMIMETypeKey] = type
         }
         let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
         item.audioTimePitchAlgorithm = .timeDomain
+        // A book reads well ahead, so a weak connection doesn't interrupt it; songs keep iOS's own choice.
+        item.preferredForwardBufferDuration = kind == .audiobook ? 600 : 0
         player.replaceCurrentItem(with: item)
         watchEnd(of: item)
         reporter = AudioReporter(client: client, itemID: id, playSession: session)
@@ -480,6 +488,20 @@ public enum AudioFailure: Sendable, Hashable {
         case "wav": return "audio/wav"
         default: return nil
         }
+    }
+
+    /// The file itself, as it's stored on the server.
+    private func staticURL(itemID: String, playSession: String) -> URL? {
+        guard ItemID.isPlain(itemID), let token = client.accessToken else { return nil }
+        let base = client.configuration.url.appending(path: "Audio/\(itemID)/stream")
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "static", value: "true"),
+            URLQueryItem(name: "DeviceId", value: client.configuration.deviceID),
+            URLQueryItem(name: "PlaySessionId", value: playSession),
+            URLQueryItem(name: "ApiKey", value: token),
+        ]
+        return components?.url
     }
 
     /// The universal audio address: the file itself when iOS plays its format, otherwise AAC over HLS.

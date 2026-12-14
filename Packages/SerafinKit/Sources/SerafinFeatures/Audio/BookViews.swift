@@ -7,6 +7,36 @@ import SwiftUI
 // The audio screens use iOS-only navigation and controls; the package's macOS build, for tests, leaves them out.
 #if os(iOS)
 
+/// How far through a book the listener is, from the server's place or the one saved on this device, whichever is
+/// newer, so books started for only a few minutes, which Jellyfin doesn't keep a place for, count as started.
+struct BookProgress {
+    let listenedTicks: Int
+    let lastPlayed: Date?
+
+    init(_ book: Audiobook) {
+        var listened = book.listenedTicks
+        var played = book.lastPlayed
+        if let local = BookPositions.position(of: book.id),
+            local.saved > (book.lastPlayed ?? .distantPast).addingTimeInterval(-60),
+            let part = book.parts.firstIndex(where: { $0.id == local.itemID })
+        {
+            listened = book.parts[..<part].compactMap(\.runTimeTicks).reduce(0, +) + local.ticks
+            played = max(local.saved, book.lastPlayed ?? .distantPast)
+        }
+        listenedTicks = listened
+        lastPlayed = played
+    }
+
+    func isInProgress(_ book: Audiobook) -> Bool {
+        listenedTicks > 0 && listenedTicks < (book.durationTicks ?? .max)
+    }
+
+    func fraction(_ book: Audiobook) -> Double? {
+        guard let total = book.durationTicks, total > 0 else { return nil }
+        return min(1, Double(listenedTicks) / Double(total))
+    }
+}
+
 /// The Books tab: audiobooks from the server's books libraries, plappa-style.
 struct BooksTab: View {
     @State private var path: [AudioRoute] = []
@@ -76,8 +106,10 @@ private struct BooksHome: View {
         case .loaded(let all):
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    let listening = all.filter(\.isInProgress)
-                        .sorted { ($0.lastPlayed ?? .distantPast) > ($1.lastPlayed ?? .distantPast) }
+                    let listening = all.filter { BookProgress($0).isInProgress($0) }
+                        .sorted {
+                            (BookProgress($0).lastPlayed ?? .distantPast) > (BookProgress($1).lastPlayed ?? .distantPast)
+                        }
                     if !listening.isEmpty, filter.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(
@@ -152,7 +184,7 @@ private struct BooksHome: View {
         let matching = all.filter { book in
             switch show {
             case .all: true
-            case .unfinished: !book.isFinished
+            case .unfinished: !book.isFinished || BookProgress(book).isInProgress(book)
             case .finished: book.isFinished
             }
         }
@@ -171,7 +203,7 @@ private struct BooksHome: View {
             case .added:
                 return (a.added ?? .distantPast) > (b.added ?? .distantPast)
             case .recent:
-                return (a.lastPlayed ?? .distantPast) > (b.lastPlayed ?? .distantPast)
+                return (BookProgress(a).lastPlayed ?? .distantPast) > (BookProgress(b).lastPlayed ?? .distantPast)
             }
         }
     }
@@ -198,20 +230,21 @@ struct BookCover: View {
     var cornerRadius: CGFloat = 10
     /// A thin bar along the bottom for progress and a small tick, for list rows.
     var compact = false
+    private var progress: BookProgress { BookProgress(book) }
 
     var body: some View {
         AudioCover(item: book.first, cornerRadius: cornerRadius, symbol: "book.closed")
             .overlay(alignment: .bottom) {
-                if compact, book.isInProgress, let progress = book.progress {
+                if compact, progress.isInProgress(book), let fraction = progress.fraction(book) {
                     GeometryReader { proxy in
                         Rectangle()
                             .fill(.tint)
-                            .frame(width: proxy.size.width * progress, height: 4)
+                            .frame(width: proxy.size.width * fraction, height: 4)
                             .frame(maxHeight: .infinity, alignment: .bottom)
                     }
                     .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-                } else if book.isInProgress, let progress = book.progress {
-                    ProgressView(value: progress)
+                } else if progress.isInProgress(book), let fraction = progress.fraction(book) {
+                    ProgressView(value: fraction)
                         .progressViewStyle(.linear)
                         .tint(.white)
                         .padding(8)
@@ -220,7 +253,7 @@ struct BookCover: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if book.isFinished {
+                if book.isFinished, !progress.isInProgress(book) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(compact ? .subheadline : .title3)
                         .symbolRenderingMode(.palette)
@@ -303,7 +336,7 @@ private struct ContinueCard: View {
 
     private var remaining: String {
         guard let total = book.durationTicks else { return "" }
-        let left = AudioTime.length(Ticks.duration(total - book.listenedTicks))
+        let left = AudioTime.length(Ticks.duration(total - BookProgress(book).listenedTicks))
         return String(localized: "\(left) left", bundle: .module, comment: "Time left in a book, such as 3 hr left.")
     }
 }
@@ -357,7 +390,7 @@ struct BookView: View {
                     }
                     .buttonStyle(.glassProminent)
                     Menu {
-                        if book.isFinished || book.isInProgress {
+                        if book.isFinished || BookProgress(book).isInProgress(book) {
                             Button {
                                 Task { await mark(played: false) }
                             } label: {
@@ -417,7 +450,7 @@ struct BookView: View {
         if isThisBookPlaying, audio?.isPlaying == true {
             return String(localized: "Pause", bundle: .module, comment: "Button that pauses playback.")
         }
-        if book.isInProgress || isThisBookPlaying {
+        if BookProgress(book).isInProgress(book) || isThisBookPlaying {
             return String(localized: "Resume", bundle: .module, comment: "Button that carries on a book.")
         }
         return String(localized: "Play", bundle: .module, comment: "Button that starts playback.")
@@ -428,8 +461,8 @@ struct BookView: View {
         if let year = book.year { parts.append(String(year)) }
         if let total = book.durationTicks {
             parts.append(AudioTime.clock(Ticks.duration(total)))
-            if book.isInProgress {
-                let left = AudioTime.length(Ticks.duration(total - book.listenedTicks))
+            if BookProgress(book).isInProgress(book) {
+                let left = AudioTime.length(Ticks.duration(total - BookProgress(book).listenedTicks))
                 parts.append(String(localized: "\(left) left", bundle: .module, comment: "Time left in a book."))
             }
         }
