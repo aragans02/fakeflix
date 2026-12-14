@@ -52,7 +52,11 @@ struct AudioMiniPlayer: View {
 struct AudioPlayerView: View {
     @Bindable var audio: AudioEngine
     @Environment(\.dismiss) private var dismiss
+    /// Where the scrubber is while it's dragged, in seconds into the span.
     @State private var scrubbing: Double?
+    /// Whether a drag is under way. The slider can send a last value after it says the drag ended, which mustn't
+    /// start another.
+    @State private var isDragging = false
     @State private var showsList = false
     @State private var playTaps = 0
 
@@ -149,17 +153,23 @@ struct AudioPlayerView: View {
         let elapsed = scrubbing ?? ((audio.position - span.start) / .seconds(1))
         return VStack(spacing: 4) {
             Slider(
-                value: Binding(get: { min(max(elapsed, 0), length) }, set: { scrubbing = $0 }),
+                value: Binding(
+                    get: { min(max(elapsed, 0), length) },
+                    set: { value in
+                        if isDragging {
+                            scrubbing = value
+                        } else {
+                            // A tap on the bar, with no drag: go straight there.
+                            seek(to: span.start + .milliseconds(Int64(value * 1000)))
+                        }
+                    }),
                 in: 0...max(length, 1),
                 onEditingChanged: { editing in
-                if !editing, let scrubbing {
-                    let target = span.start + .milliseconds(Int64(scrubbing * 1000))
-                    Task {
-                        await audio.seek(to: target)
-                        self.scrubbing = nil
+                    isDragging = editing
+                    if !editing, let scrubbing {
+                        seek(to: span.start + .milliseconds(Int64(scrubbing * 1000)))
                     }
-                }
-            })
+                })
             HStack {
                 Text(AudioTime.clock(.milliseconds(Int64(elapsed * 1000))))
                 Spacer()
@@ -171,6 +181,15 @@ struct AudioPlayerView: View {
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Moves playback, keeping the scrubber where it was let go until the player gets there.
+    private func seek(to target: Duration) {
+        scrubbing = (target - span.start) / .seconds(1)
+        Task {
+            await audio.seek(to: target)
+            if !isDragging { scrubbing = nil }
         }
     }
 
