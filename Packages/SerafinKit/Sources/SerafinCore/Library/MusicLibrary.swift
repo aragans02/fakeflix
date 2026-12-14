@@ -102,13 +102,41 @@ extension LibraryRepository {
 
     // MARK: - Playlists
 
-    /// The user's music playlists, by name.
+    /// The user's music playlists, by name. Jellyfin keeps every playlist in one place, audiobook series ones
+    /// included, so each is judged by what's in it: a playlist whose first entry is a song from a music library is
+    /// music, and an empty one is too, since only Fakeflix's Music tab makes those.
     public func musicPlaylists() async throws -> [BaseItemDto] {
         var parameters = musicParameters(parent: nil, types: [.playlist])
         parameters.sortBy = [.sortName]
         parameters.sortOrder = [.ascending]
         parameters.fields = Self.audioFields + [.childCount]
-        return try await musicQuery(parameters).filter { $0.mediaType == nil || $0.mediaType == .audio }
+        let all = try await musicQuery(parameters).filter { $0.mediaType == nil || $0.mediaType == .audio }
+        let musicFolders = Set(try await audioViews(.music).compactMap(\.id))
+        var kept: [BaseItemDto] = []
+        for playlist in all {
+            if try await isMusic(playlist, folders: musicFolders) { kept.append(playlist) }
+        }
+        return kept
+    }
+
+    /// Whether a playlist holds music: empty, or starting with a song (not an audiobook) inside a music library.
+    private func isMusic(_ playlist: BaseItemDto, folders: Set<String>) async throws -> Bool {
+        guard let id = playlist.id else { return false }
+        var parameters = Paths.GetPlaylistItemsParameters()
+        parameters.userID = userID
+        parameters.limit = 1
+        parameters.fields = [.path]
+        let request = Paths.getPlaylistItems(playlistID: id, parameters: parameters)
+        let result = try await cached(request.url, request.query) { try await self.client.send(request).value }
+        guard let first = result.items?.first else { return true }
+        guard first.type == .audio, let songID = first.id else { return false }
+        // Inside one of the music libraries' folders, as Jellyfin answers when asked within each library.
+        for library in folders {
+            var inLibrary = musicParameters(parent: library, types: [.audio])
+            inLibrary.ids = [songID]
+            if !(try await musicQuery(inLibrary)).isEmpty { return true }
+        }
+        return false
     }
 
     /// A playlist's songs in order. Each carries the playlist entry ID that removing it needs.
@@ -186,13 +214,23 @@ extension LibraryRepository {
 
     // MARK: - Search and lyrics
 
-    /// Artists, albums, songs and playlists whose names match `term`. Audiobooks are a type of their own, so they
-    /// don't turn up.
+    /// Artists, albums, songs and playlists whose names match `term`, from the music libraries only, so authors and
+    /// audiobooks don't turn up.
     public func searchMusic(_ term: String, scope: MusicSearchScope) async throws -> [BaseItemDto] {
-        var parameters = musicParameters(parent: nil, types: scope.kinds)
-        parameters.searchTerm = term
-        parameters.limit = 80
-        return try await musicQuery(parameters)
+        var found: [BaseItemDto] = []
+        let kinds = scope.kinds.filter { $0 != .playlist }
+        if !kinds.isEmpty {
+            for view in try await audioViews(.music) {
+                var parameters = musicParameters(parent: view.id, types: kinds)
+                parameters.searchTerm = term
+                parameters.limit = 80
+                found += try await musicQuery(parameters)
+            }
+        }
+        if scope.kinds.contains(.playlist) {
+            found += try await musicPlaylists().filter { ($0.name ?? "").localizedCaseInsensitiveContains(term) }
+        }
+        return found
     }
 
     /// A song's lyrics, timed when the server has them so. Empty when it has none.

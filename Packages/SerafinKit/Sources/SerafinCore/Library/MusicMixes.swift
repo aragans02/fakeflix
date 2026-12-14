@@ -227,8 +227,10 @@ extension LibraryRepository {
     /// A mix starting from a song, album or artist. Jellyfin's instant mix when it finds enough, otherwise one made
     /// here from split genres.
     public func smartMix(from item: BaseItemDto, in viewID: String?) async throws -> [BaseItemDto] {
-        if let id = item.id, let server = try? await instantMix(from: id, limit: 60), server.count >= 15 {
-            return server
+        if let id = item.id, let server = try? await instantMix(from: id, limit: 60) {
+            // Songs only: an instant mix can reach into other libraries.
+            let songs = server.filter { $0.type == .audio }
+            if songs.count >= 15 { return songs }
         }
         let library = try await mixSongs(in: viewID)
         let artistID: String?
