@@ -1,5 +1,6 @@
 import Foundation
 import JellyfinAPI
+import Synchronization
 
 /// Listens and the On Repeat playlist.
 ///
@@ -33,6 +34,7 @@ extension LibraryRepository {
         }
         preferences.customPrefs = custom
         try await saveFakeflixPreferences(Self.listensPreferences, preferences)
+        ListenLogCache.shared.store(preferences, for: userID)
     }
 
     /// The songs On Repeat holds: the most listened to in the last 28 days, then the most recent among equals, up to
@@ -90,8 +92,14 @@ extension LibraryRepository {
         return try await musicPlaylists().first { $0.id == playlistID } ?? existing
     }
 
+    /// The listen log, read from the server at most every ten minutes. Every song played adds to it, so reading it
+    /// afresh each time cost a round trip per song. Another device's listens in those minutes can be missed; the log
+    /// is for On Repeat, where one listen more or less doesn't matter.
     private func listenPreferences() async throws -> ListenPreferences {
-        try await fakeflixPreferences(Self.listensPreferences)
+        if let kept = ListenLogCache.shared.value(for: userID) { return kept }
+        let preferences = try await fakeflixPreferences(Self.listensPreferences)
+        ListenLogCache.shared.store(preferences, for: userID)
+        return preferences
     }
 
     /// One of Fakeflix's own preference sets on the server, kept per user under the client name "Fakeflix". Jellyfin
@@ -155,5 +163,24 @@ struct ListenPreferences: Codable, Sendable {
         case scrollDirection = "ScrollDirection"
         case customPrefs = "CustomPrefs"
         case client = "Client"
+    }
+}
+
+/// The listen log as last read or written, for each user, kept for ten minutes.
+final class ListenLogCache: Sendable {
+    static let shared = ListenLogCache()
+    static let lifetime: TimeInterval = 600
+
+    private let entries = Mutex<[String: (preferences: ListenPreferences, saved: Date)]>([:])
+
+    func value(for userID: String) -> ListenPreferences? {
+        entries.withLock { entries in
+            guard let entry = entries[userID], Date().timeIntervalSince(entry.saved) < Self.lifetime else { return nil }
+            return entry.preferences
+        }
+    }
+
+    func store(_ preferences: ListenPreferences, for userID: String) {
+        entries.withLock { $0[userID] = (preferences, Date()) }
     }
 }

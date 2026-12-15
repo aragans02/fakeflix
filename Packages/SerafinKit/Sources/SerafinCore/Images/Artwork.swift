@@ -51,6 +51,10 @@ public struct Artwork: Sendable {
     ///
     /// - Parameter allowsConstrainedNetwork: Whether the image may download over a connection in Low Data Mode. A
     ///   download made before anyone asks to see the image passes false.
+    /// The one width, in pixels, every view of what's playing loads its cover at: the player, its blurred backdrop, the
+    /// mini player and the Lock Screen. One download serves them all.
+    public static let nowPlayingPixels: CGFloat = 1024
+
     public func request(
         _ role: ImageRole, of item: BaseItemDto, width: CGFloat, scale: CGFloat, allowsConstrainedNetwork: Bool = true
     ) -> ImageRequest? {
