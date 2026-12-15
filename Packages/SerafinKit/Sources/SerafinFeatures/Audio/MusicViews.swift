@@ -73,12 +73,13 @@ import SwiftUI
             guard let library else { return }
             if musicIsOffline, let downloads {
                 let found = downloads.offlineAlbums
-                albums = .loaded(
+                let sorted: [BaseItemDto] =
                     switch sort {
                     case .name, .year: found.sorted { ($0.name ?? "") < ($1.name ?? "") }
                     case .artist: found.sorted { ($0.albumArtist ?? "") < ($1.albumArtist ?? "") }
                     case .added: found
-                    })
+                    }
+                albums = .loaded(sorted)
                 return
             }
             let (fields, ascending): ([ItemSortBy], Bool) =
