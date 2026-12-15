@@ -228,6 +228,17 @@ enum Loadable<Value> {
     case loading
     case loaded(Value)
     case failed(String)
+
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+
+    /// What went wrong, if the load failed.
+    var failureMessage: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
 }
 
 /// The view for an empty or failed load.

@@ -25,8 +25,20 @@ import os
         public var isComplete: Bool
     }
 
+    /// A playlist or album downloaded as a whole, kept so it can be shown, in its order, with no connection.
+    public struct SavedCollection: Codable, Hashable, Sendable {
+        /// The playlist or album, as it was when saved.
+        public var item: BaseItemDto
+        /// Its songs' IDs, in order.
+        public var songIDs: [String]
+        /// When it was saved.
+        public var added: Date
+    }
+
     /// Everything saved or on its way, by item ID.
     public private(set) var saved: [String: Saved] = [:]
+    /// The playlists and albums downloaded as a whole, by their ID.
+    public private(set) var collections: [String: SavedCollection] = [:]
     /// How far each download on its way has got, from 0 to 1, by item ID.
     public private(set) var progress: [String: Double] = [:]
     /// The items whose download failed, to offer again.
@@ -47,6 +59,7 @@ import os
         self.directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         load()
+        loadCollections()
         AudioDownloadSession.shared.register(self, for: directory)
     }
 
@@ -101,6 +114,32 @@ import os
         Audiobook.grouping(saved.values.filter { $0.isComplete && $0.item.type == .audioBook }.map(\.item))
     }
 
+    /// The playlists downloaded as a whole that still have songs on the device, newest first, each with the songs that
+    /// are here, in order.
+    public var savedPlaylists: [(playlist: BaseItemDto, songs: [BaseItemDto])] {
+        collections.values
+            .filter { $0.item.type == .playlist }
+            .sorted { $0.added > $1.added }
+            .compactMap { entry in
+                let songs = entry.songIDs.compactMap { id in saved[id].flatMap { $0.isComplete ? $0.item : nil } }
+                return songs.isEmpty ? nil : (entry.item, songs)
+            }
+    }
+
+    /// The songs of a playlist or album downloaded as a whole that are on the device, in order, or nil if it wasn't
+    /// downloaded as a whole.
+    public func savedSongs(of collectionID: String?) -> [BaseItemDto]? {
+        guard let collectionID, let entry = collections[collectionID] else { return nil }
+        return entry.songIDs.compactMap { id in saved[id].flatMap { $0.isComplete ? $0.item : nil } }
+    }
+
+    /// Remembers `collection` as downloaded as a whole, with `songs` in order.
+    public func remember(_ collection: BaseItemDto, songs: [BaseItemDto]) {
+        guard let id = collection.id else { return }
+        collections[id] = SavedCollection(item: collection, songIDs: songs.compactMap(\.id), added: .now)
+        saveCollections()
+    }
+
     /// How much room the saved audio takes.
     public var usedBytes: Int64 {
         saved.values.compactMap(\.bytes).reduce(0, +)
@@ -152,6 +191,10 @@ import os
             AudioDownloadSession.shared.cancel(itemID: id, directory: directory)
         }
         save()
+        // A playlist or album with none of its songs left is forgotten.
+        let before = collections.count
+        collections = collections.filter { $0.value.songIDs.contains { saved[$0] != nil } }
+        if collections.count != before { saveCollections() }
     }
 
     /// Deletes everything saved for this account.
@@ -229,6 +272,24 @@ import os
             }
         }
         save()
+    }
+
+    private var collectionsFile: URL { directory.appending(path: "collections.json") }
+
+    private func loadCollections() {
+        guard let data = try? Data(contentsOf: collectionsFile),
+            let entries = try? JSONDecoder().decode([String: SavedCollection].self, from: data)
+        else { return }
+        collections = entries
+    }
+
+    private func saveCollections() {
+        do {
+            let data = try JSONEncoder().encode(collections)
+            try data.write(to: collectionsFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch {
+            Self.logger.error("Could not save the downloaded playlists: \(error.localizedDescription, privacy: .private)")
+        }
     }
 
     private func save() {

@@ -117,15 +117,8 @@ private struct BooksHome: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if isOffline {
-                        Label(
-                            String(
-                                localized: "Can't reach your server. Showing your downloaded books.", bundle: .module,
-                                comment: "Offline banner."),
-                            systemImage: "wifi.slash"
-                        )
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal)
+                        OfflineChip(title: OfflineChip.offline) { Task { await load() } }
+                            .padding(.horizontal)
                     }
                     let listening = all.filter { BookProgress($0).isInProgress($0) }
                         .sorted {
@@ -247,6 +240,15 @@ private struct BooksHome: View {
         }
     }
 
+    /// The series as they look with only what's downloaded: each with its downloaded books, and none left empty.
+    private static func downloaded(_ series: [BookSeries], _ downloads: AudioDownloads?) -> [BookSeries] {
+        guard let downloads else { return [] }
+        return series.compactMap { entry in
+            let books = entry.books.filter { downloads.areDownloaded($0.parts) }
+            return books.isEmpty ? nil : BookSeries(id: entry.id, name: entry.name, books: books)
+        }
+    }
+
     private func load() async {
         guard let library else { return books = .loaded([]) }
         // No connection at all: straight to what's downloaded, without waiting for the server to time out.
@@ -254,6 +256,7 @@ private struct BooksHome: View {
             let saved = downloads?.books ?? []
             isOffline = true
             books = saved.isEmpty ? .failed(OfflineText.nothingSaved) : .loaded(saved)
+            series = Self.downloaded(series, downloads)
             return
         }
         do {
@@ -273,6 +276,7 @@ private struct BooksHome: View {
             if let saved = downloads?.books, !saved.isEmpty {
                 isOffline = true
                 books = .loaded(saved)
+                series = Self.downloaded(series, downloads)
                 return
             }
             books = .failed(UserMessage(error).message)

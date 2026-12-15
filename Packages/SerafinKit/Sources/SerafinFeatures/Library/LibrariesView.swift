@@ -10,6 +10,7 @@ struct LibrariesView: View {
     @Environment(MediaActions.self) private var actions
 
     private let network = NetworkWatcher.shared
+    @Environment(DownloadCenter.self) private var downloads: DownloadCenter?
 
     var body: some View {
         content
@@ -32,20 +33,18 @@ struct LibrariesView: View {
 
     @ViewBuilder private var content: some View {
         if !network.connection.isOnline {
-            // No connection: what's downloaded, which plays without one.
-            VStack(spacing: 0) {
-                Label(
-                    String(
-                        localized: "You're offline. Showing your downloads.", bundle: .module,
-                        comment: "Banner over the downloads when there's no connection."),
-                    systemImage: "wifi.slash"
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal)
-                .padding(.top, 4)
-                DownloadsView()
+            // No connection: the library's usual rows, made from what's downloaded, which plays without one.
+            if let downloads, !downloads.offlineItems.isEmpty {
+                HomeDownloads(reason: UserMessage(SerafinError.offline), items: downloads.offlineItems, isRetrying: false) {
+                    Task { await model.load(from: media) }
+                }
+            } else {
+                EmptyState(
+                    String(localized: "You're Offline", bundle: .module, comment: "Title with no connection."),
+                    message: String(
+                        localized: "Movies and episodes you download show here and play with no connection.",
+                        bundle: .module, comment: "Library tab offline with nothing downloaded."),
+                    systemImage: "wifi.slash")
             }
         } else {
             online

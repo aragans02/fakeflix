@@ -66,12 +66,50 @@ import SwiftUI
         /// A mix for each of the library's genres, for browsing.
         private(set) var genres: [MusicMix] = []
         private var lastLoad: (viewID: String?, at: Date)?
+        /// Whether the home was last made from the downloads, with no connection.
+        private(set) var isOffline = false
+
+        /// Makes the home from what's downloaded: the same rows, holding only what plays with no connection.
+        func loadOffline(_ downloads: AudioDownloads?, library: LibraryRepository?) async {
+            guard let downloads else { return }
+            isOffline = true
+            lastLoad = nil
+            let all = downloads.songs
+            let albums = downloads.offlineAlbums
+            // Most recently played first, from what was saved with each song.
+            func lastPlayed(_ album: BaseItemDto) -> Date {
+                all.filter { $0.albumID == album.id }.compactMap { $0.userData?.lastPlayedDate }.max() ?? .distantPast
+            }
+            recentlyPlayed = albums.filter { lastPlayed($0) > .distantPast }.sorted { lastPlayed($0) > lastPlayed($1) }
+            recentlyAdded = albums
+            let lists = downloads.offlinePlaylists
+            onRepeat = lists.first { $0.name == LibraryRepository.onRepeatName }
+            playlists = lists.filter { $0.id != onRepeat?.id }
+            let log = (try? await library?.listens()) ?? [:]
+            let made = await Task.detached(priority: .userInitiated) {
+                let artists = MixMaker.topArtists(in: all, listens: log)
+                let artistMixes = artists.map {
+                    MixMaker.artistMix(artistID: $0.id, name: $0.name, cover: nil, from: all)
+                }
+                let genres = MixMaker.topGenres(in: all).prefix(30).map {
+                    MixMaker.genreMix(key: $0.key, name: $0.name, from: all)
+                }
+                return (artistMixes, MixMaker.dailyMixes(from: all), Array(genres))
+            }.value
+            artistMixes = made.0
+            dailyMixes = made.1
+            genres = made.2
+            isLoaded = true
+        }
 
         /// Loads the home, unless it loaded for the same library in the last five minutes and `force` is false.
         func load(_ viewID: String?, library: LibraryRepository?, force: Bool = false) async {
             guard let library else { return }
-            if !force, let lastLoad, lastLoad.viewID == viewID, Date().timeIntervalSince(lastLoad.at) < 300 { return }
+            if !force, !isOffline, let lastLoad, lastLoad.viewID == viewID, Date().timeIntervalSince(lastLoad.at) < 300 {
+                return
+            }
             lastLoad = (viewID, Date())
+            isOffline = false
             async let played = try? library.recentlyPlayedAlbums(in: viewID)
             async let added = try? library.recentlyAddedAlbums(in: viewID)
             async let songs = try? library.mixSongs(in: viewID)
@@ -129,6 +167,7 @@ import SwiftUI
         @Binding var viewID: String?
         @Environment(\.audioLibrary) private var library
         @Environment(MusicHomeModel.self) private var model
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var views: Loadable<[BaseItemDto]> = .loading
 
         var body: some View {
@@ -140,15 +179,27 @@ import SwiftUI
                 }
                 .task { await loadViews() }
                 .onChange(of: NetworkWatcher.shared.connection.isOnline) { _, online in
-                    if online { Task { await loadViews() } }
+                    Task {
+                        if online {
+                            await loadViews()
+                            await model.load(viewID, library: library, force: true)
+                        } else {
+                            await model.loadOffline(downloads, library: library)
+                        }
+                    }
                 }
                 .task(id: viewID) {
+                    if musicIsOffline { return await model.loadOffline(downloads, library: library) }
                     guard viewID != nil else { return }
                     await model.load(viewID, library: library)
                 }
                 .onAppear {
-                    guard viewID != nil else { return }
+                    guard viewID != nil, !musicIsOffline else { return }
                     Task { await model.load(viewID, library: library) }
+                }
+                // A new download shows on the home while offline.
+                .onChange(of: downloads?.songs.count) {
+                    if model.isOffline { Task { await model.loadOffline(downloads, library: library) } }
                 }
         }
 
@@ -158,10 +209,31 @@ import SwiftUI
         }
 
         @ViewBuilder private var content: some View {
-            if !NetworkWatcher.shared.connection.isOnline {
-                OfflineMusicView(message: OfflineText.nothingSaved) { Task { await loadViews() } }
+            if musicIsOffline || views.isFailed {
+                offline
             } else {
                 feed
+            }
+        }
+
+        /// The usual home, made from the downloads, under a small marker; or, with nothing downloaded, saying so.
+        @ViewBuilder private var offline: some View {
+            if (downloads?.songs ?? []).isEmpty {
+                AudioUnavailable(
+                    title: String(localized: "You're Offline", bundle: .module, comment: "Title with no connection."),
+                    symbol: "wifi.slash", message: OfflineText.nothingSaved
+                ) { Task { await loadViews() } }
+            } else if model.isLoaded, model.isOffline {
+                MusicHomeFeed(viewID: viewID, offlineNotice: views.failureMessage ?? OfflineChip.offline) {
+                    Task {
+                        await loadViews()
+                        if !views.isFailed, !musicIsOffline { await model.load(viewID, library: library, force: true) }
+                    }
+                }
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task { await model.loadOffline(downloads, library: library) }
             }
         }
 
@@ -169,9 +241,8 @@ import SwiftUI
             switch views {
             case .loading:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .failed(let message):
-                // With no server, what's downloaded still plays.
-                OfflineMusicView(message: message) { Task { await loadViews() } }
+            case .failed:
+                offline
             case .loaded(let views) where views.isEmpty:
                 AudioUnavailable(
                     title: String(localized: "No Music Library", bundle: .module, comment: "Music tab empty title."),
@@ -298,12 +369,20 @@ import SwiftUI
     /// The home's rows, top to bottom.
     private struct MusicHomeFeed: View {
         let viewID: String?
+        /// With no connection or no server, why, shown in a small marker over the rows made from the downloads.
+        var offlineNotice: String? = nil
+        var retry: (() -> Void)? = nil
         @Environment(MusicHomeModel.self) private var model
         @Environment(AppSession.self) private var session: AppSession?
 
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 32) {
+                    if let offlineNotice {
+                        OfflineChip(title: offlineNotice, retry: retry)
+                            .padding(.horizontal)
+                            .padding(.bottom, -16)
+                    }
                     QuickGrid()
                     madeFor
                     if !model.artistMixes.isEmpty {
@@ -494,6 +573,8 @@ import SwiftUI
         let viewID: String?
         @Environment(\.audioLibrary) private var library
         @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+        @Environment(MusicHomeModel.self) private var model
         @State private var isStarting = false
 
         var body: some View {
@@ -518,6 +599,11 @@ import SwiftUI
             guard let library, let audio else { return }
             isStarting = true
             defer { isStarting = false }
+            if musicIsOffline || model.isOffline {
+                let songs = Array((downloads?.songs ?? []).shuffled().prefix(100))
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
             if let songs = try? await library.shuffledSongs(in: viewID, limit: 100), !songs.isEmpty {
                 audio.play(songs: songs)
             }
@@ -717,10 +803,18 @@ import SwiftUI
         let mix: MusicMix
         @Environment(\.audioLibrary) private var library
         @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var saved = false
 
+        /// The mix's songs, or with no connection those of them that are downloaded.
+        private var songs: [BaseItemDto] {
+            if musicIsOffline, let downloads { return downloads.onlyDownloaded(mix.songs) }
+            return mix.songs
+        }
+
         var body: some View {
-            List {
+            let songs = songs
+            return List {
                 VStack(alignment: .leading, spacing: 12) {
                     MixCover(mix: mix)
                         .frame(maxWidth: 240)
@@ -732,18 +826,18 @@ import SwiftUI
                     Text(mix.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    PlayShuffleButtons(songs: mix.songs)
+                    PlayShuffleButtons(songs: songs)
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                if mix.songs.isEmpty {
+                if songs.isEmpty {
                     ContentUnavailableView(
                         String(localized: "Nothing in This Mix Yet", bundle: .module, comment: "Empty mix."),
                         systemImage: "music.note")
                 }
-                ForEach(Array(mix.songs.enumerated()), id: \.offset) { offset, song in
+                ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                     SongRow(song: song, showsCover: true) {
-                        audio?.play(songs: mix.songs, startingAt: offset)
+                        audio?.play(songs: songs, startingAt: offset)
                     }
                 }
             }

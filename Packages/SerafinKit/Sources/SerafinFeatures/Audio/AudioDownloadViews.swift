@@ -47,6 +47,8 @@ import SwiftUI
     /// A toolbar button that downloads a set of songs or book parts, showing how far it's got, then that it's done.
     struct DownloadToolbarButton: View {
         let items: [BaseItemDto]
+        /// The playlist or album the items are, remembered with them so it shows with no connection.
+        var collection: BaseItemDto? = nil
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var confirmingRemoval = false
 
@@ -65,6 +67,7 @@ import SwiftUI
                     if downloads.areDownloaded(items) {
                         confirmingRemoval = true
                     } else if fraction == nil {
+                        if let collection { downloads.remember(collection, songs: items) }
                         downloads.download(items)
                     }
                 } label: {

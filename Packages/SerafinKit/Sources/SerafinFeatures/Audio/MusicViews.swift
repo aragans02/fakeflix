@@ -35,6 +35,7 @@ import SwiftUI
         @Environment(\.musicViewID) private var viewID
         @State private var albums: Loadable<[BaseItemDto]> = .loading
         @State private var sort = Sort.name
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var filter = ""
 
         var body: some View {
@@ -65,10 +66,21 @@ import SwiftUI
                 }
             }
             .task(id: sort) { await load() }
+            .onConnectionChange { await load() }
         }
 
         private func load() async {
             guard let library else { return }
+            if musicIsOffline, let downloads {
+                let found = downloads.offlineAlbums
+                albums = .loaded(
+                    switch sort {
+                    case .name, .year: found.sorted { ($0.name ?? "") < ($1.name ?? "") }
+                    case .artist: found.sorted { ($0.albumArtist ?? "") < ($1.albumArtist ?? "") }
+                    case .added: found
+                    })
+                return
+            }
             let (fields, ascending): ([ItemSortBy], Bool) =
                 switch sort {
                 case .name: ([.sortName], true)
@@ -90,6 +102,7 @@ import SwiftUI
         @Environment(\.musicViewID) private var viewID
         @State private var artists: Loadable<[BaseItemDto]> = .loading
         @State private var filter = ""
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
             LoadedList(state: artists, retry: load) { artists in
@@ -102,10 +115,12 @@ import SwiftUI
             }
             .searchable(text: $filter)
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private func load() async {
             guard let library else { return }
+            if musicIsOffline, let downloads { return artists = .loaded(downloads.offlineArtists) }
             do {
                 artists = .loaded(try await library.artists(in: viewID))
             } catch is CancellationError {
@@ -135,6 +150,7 @@ import SwiftUI
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var songs: Loadable<[BaseItemDto]> = .loading
         @State private var filter = ""
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
             LoadedList(state: songs, retry: load) { songs in
@@ -142,10 +158,14 @@ import SwiftUI
             }
             .searchable(text: $filter)
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private func load() async {
             guard let library else { return }
+            if musicIsOffline, let downloads {
+                return songs = .loaded(downloads.songs.sorted { ($0.name ?? "") < ($1.name ?? "") })
+            }
             do {
                 songs = .loaded(try await library.songs(in: viewID))
             } catch is CancellationError {
@@ -181,6 +201,7 @@ import SwiftUI
         @Environment(\.musicViewID) private var viewID
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var albums: Loadable<[BaseItemDto]> = .loading
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
             LoadedList(state: albums, retry: load) { albums in
@@ -204,10 +225,15 @@ import SwiftUI
             }
             .navigationTitle(genre.name ?? "")
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private func load() async {
             guard let library, let id = genre.id else { return }
+            if musicIsOffline, let downloads {
+                let ids = Set(downloads.songs.filter { song in MixMaker.genres(of: song).values.contains { $0.caseInsensitiveCompare(genre.name ?? "") == .orderedSame } }.compactMap(\.albumID))
+                return albums = .loaded(downloads.offlineAlbums.filter { $0.id.map(ids.contains) ?? false })
+            }
             do {
                 albums = .loaded(try await library.albums(inGenre: id, viewID: viewID))
             } catch is CancellationError {
@@ -218,6 +244,11 @@ import SwiftUI
 
         private func playMix() async {
             guard let library, let audio, let id = genre.id else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.songs.filter { song in MixMaker.genres(of: song).values.contains { $0.caseInsensitiveCompare(genre.name ?? "") == .orderedSame } }.shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
             if let songs = try? await library.genreMix(id), !songs.isEmpty { audio.play(songs: songs) }
         }
     }
@@ -226,6 +257,7 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @State private var playlists: Loadable<[BaseItemDto]> = .loading
         @State private var naming = false
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var name = ""
 
         var body: some View {
@@ -275,10 +307,12 @@ import SwiftUI
                 Button(String(localized: "Cancel", bundle: .module, comment: "Button."), role: .cancel) {}
             }
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private func load() async {
             guard let library else { return }
+            if musicIsOffline, let downloads { return playlists = .loaded(downloads.offlinePlaylists) }
             do {
                 playlists = .loaded(try await library.musicPlaylists())
             } catch is CancellationError {
@@ -327,6 +361,7 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var songs: Loadable<[BaseItemDto]> = .loading
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
             LoadedList(state: songs, retry: load) { songs in
@@ -363,15 +398,21 @@ import SwiftUI
             }
             .toolbar {
                 if case .loaded(let songs) = songs {
-                    ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: songs) }
+                    ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: songs, collection: playlist) }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private func load() async {
             guard let library, let id = playlist.id else { return }
+            if musicIsOffline, let downloads {
+                // The playlist as saved with its download, or as last seen, with only the songs that are here.
+                let seen = (try? await library.playlistSongs(id)).map(downloads.onlyDownloaded) ?? []
+                return songs = .loaded(seen.isEmpty ? downloads.savedSongs(of: id) ?? [] : seen)
+            }
             do {
                 songs = .loaded(try await library.playlistSongs(id))
             } catch is CancellationError {
@@ -427,10 +468,15 @@ import SwiftUI
                 }
             }
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private func load() async {
             guard let library else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.songs.filter { $0.userData?.isFavorite == true }
+                return favourites = .loaded(Found(songs: songs, albums: [], artists: []))
+            }
             do {
                 let found = try await library.musicFavourites(in: viewID)
                 favourites = .loaded(Found(songs: found.songs, albums: found.albums, artists: found.artists))
@@ -823,6 +869,7 @@ import SwiftUI
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var tracks: Loadable<[BaseItemDto]> = .loading
         @State private var addingToPlaylist = false
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
             // A list, not a scroll view, so songs can be swiped to the queue.
@@ -842,7 +889,7 @@ import SwiftUI
             .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: loadedTracks) }
+                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: loadedTracks, collection: album) }
                 ToolbarItem(placement: .primaryAction) { FavouriteButton(item: album) }
                 ToolbarItem(placement: .primaryAction) { albumMenu }
             }
@@ -850,6 +897,7 @@ import SwiftUI
                 AddToPlaylistSheet(songIDs: loadedTracks.compactMap(\.id))
             }
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private var header: some View {
@@ -951,6 +999,7 @@ import SwiftUI
 
         private func load() async {
             guard let library, let id = album.id else { return }
+            if musicIsOffline, let downloads { return tracks = .loaded(downloads.offlineSongs(ofAlbum: id)) }
             do {
                 tracks = .loaded(try await library.tracks(ofAlbum: id))
             } catch is CancellationError {
@@ -961,6 +1010,11 @@ import SwiftUI
 
         private func playMix() async {
             guard let library, let audio else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.songs.shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
             if let songs = try? await library.smartMix(from: album, in: viewID), !songs.isEmpty { audio.play(songs: songs) }
         }
     }
@@ -973,6 +1027,7 @@ import SwiftUI
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var details: BaseItemDto?
         @State private var albums: Loadable<[BaseItemDto]> = .loading
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
             ScrollView {
@@ -995,6 +1050,7 @@ import SwiftUI
                 ToolbarItem(placement: .primaryAction) { FavouriteButton(item: details ?? artist) }
             }
             .task { await load() }
+            .onConnectionChange { await load() }
         }
 
         private var header: some View {
@@ -1050,6 +1106,7 @@ import SwiftUI
 
         private func load() async {
             guard let library, let id = artist.id else { return }
+            if musicIsOffline, let downloads { return albums = .loaded(downloads.offlineAlbums(ofArtist: id)) }
             details = try? await library.audioItem(id: id)
             do {
                 albums = .loaded(try await library.albums(byArtist: id))
@@ -1061,11 +1118,21 @@ import SwiftUI
 
         private func playMix() async {
             guard let library, let audio else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.offlineSongs(ofArtist: artist.id).shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
             if let songs = try? await library.smartMix(from: details ?? artist, in: viewID), !songs.isEmpty { audio.play(songs: songs) }
         }
 
         private func shuffle() async {
             guard let library, let audio, let id = artist.id else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.offlineSongs(ofArtist: id).shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
             if let songs = try? await library.shuffledSongs(in: nil, artistID: id), !songs.isEmpty {
                 audio.play(songs: songs)
             }
