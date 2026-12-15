@@ -1,8 +1,8 @@
 import Foundation
 import JellyfinAPI
 
-/// An album, EP or single found on MusicBrainz, which may not be in the library yet.
-public struct MusicRelease: Hashable, Sendable, Identifiable {
+/// An album, EP or single that Lidarr knows of, from MusicBrainz, which may not be in the library yet.
+public struct MusicRelease: Hashable, Sendable, Identifiable, Codable {
     /// The MusicBrainz release-group ID, which Lidarr looks releases up by.
     public let id: String
     public let title: String
@@ -18,7 +18,7 @@ public struct MusicRelease: Hashable, Sendable, Identifiable {
 }
 
 /// A song found in Apple's music catalogue, which may not be in the library yet.
-public struct MusicTrack: Hashable, Sendable, Identifiable {
+public struct MusicTrack: Hashable, Sendable, Identifiable, Codable {
     /// Apple's ID for the song.
     public let id: String
     public let title: String

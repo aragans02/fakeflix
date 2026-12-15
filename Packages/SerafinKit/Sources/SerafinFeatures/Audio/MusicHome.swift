@@ -885,7 +885,7 @@ import SwiftUI
         }
     }
 
-    private struct GenreGrid: View {
+    struct GenreGrid: View {
         let genres: [MusicMix]
 
         var body: some View {
@@ -901,36 +901,4 @@ import SwiftUI
         }
     }
 
-    /// Search: the genres to browse until something is typed, then what the server finds.
-    struct MusicSearchView: View {
-        @Environment(MusicHomeModel.self) private var model
-        @State private var search = ""
-        @State private var scope = MusicSearchScope.all
-        @State private var isPresented = true
-
-        var body: some View {
-            Group {
-                if search.trimmingCharacters(in: .whitespaces).isEmpty {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text(String(localized: "Browse All", bundle: .module, comment: "Heading over genres."))
-                                .font(.title2.bold())
-                            GenreGrid(genres: model.genres)
-                        }
-                        .padding()
-                    }
-                } else {
-                    MusicSearchResults(term: search, scope: scope)
-                }
-            }
-            .navigationTitle(String(localized: "Search", bundle: .module, comment: "Music search title."))
-            .searchable(
-                text: $search, isPresented: $isPresented, placement: .navigationBarDrawer(displayMode: .always),
-                prompt: String(
-                    localized: "What do you want to listen to?", bundle: .module, comment: "Prompt of music search."))
-            .searchScopes($scope) {
-                ForEach(MusicSearchScope.allCases, id: \.self) { Text($0.title).tag($0) }
-            }
-        }
-    }
 #endif

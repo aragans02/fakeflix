@@ -277,7 +277,7 @@ import SwiftUI
     }
 
     /// Request a release or a song, with what it is first.
-    private struct MusicRequestSheet: View {
+    struct MusicRequestSheet: View {
         let item: MusicRequestItem
         let isRequested: Bool
         let didRequest: () -> Void
