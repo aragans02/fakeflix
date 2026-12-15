@@ -26,6 +26,7 @@ struct SettingsView: View {
             if let audioDownloads = session.audioDownloads {
                 AudioDownloadsSection(downloads: audioDownloads)
             }
+            DataLoadingSection()
             StorageSection()
             AboutSection()
             #if DEBUG

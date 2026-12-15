@@ -183,6 +183,10 @@ extension LibraryRepository {
     /// The fields audio lists ask for.
     static let audioFields: [ItemFields] = [.primaryImageAspectRatio, .overview, .dateCreated, .sortName, .path]
 
+    /// The fields music lists ask for: only what a row or card shows. Descriptions and file paths are left for the
+    /// screens that show one item, which keeps long lists small over a slow connection.
+    static let musicListFields: [ItemFields] = [.primaryImageAspectRatio, .dateCreated, .sortName]
+
     /// The user's libraries of `kind`, in the server's order.
     public func audioViews(_ kind: AudioLibraryKind) async throws -> [BaseItemDto] {
         let request = Paths.getUserViews(parameters: Paths.GetUserViewsParameters(userID: userID))
@@ -212,12 +216,13 @@ extension LibraryRepository {
         return try await items(parameters)
     }
 
-    /// A music library's album artists, by name.
-    public func artists(in viewID: String?) async throws -> [BaseItemDto] {
+    /// A music library's album artists, by name: all of them, or the first `limit`.
+    public func artists(in viewID: String?, limit: Int? = nil) async throws -> [BaseItemDto] {
         var parameters = Paths.GetArtistsParameters()
+        parameters.limit = limit
         parameters.parentID = viewID
         parameters.userID = userID
-        parameters.fields = Self.audioFields
+        parameters.fields = Self.musicListFields
         parameters.sortBy = [.sortName]
         parameters.sortOrder = [.ascending]
         parameters.enableUserData = true
@@ -294,7 +299,8 @@ extension LibraryRepository {
         parameters.parentID = parent
         parameters.includeItemTypes = types
         parameters.isRecursive = true
-        parameters.fields = Self.audioFields
+        // Books need their paths, which put their files together, and their descriptions.
+        parameters.fields = types.contains(.audioBook) ? Self.audioFields : Self.musicListFields
         parameters.enableUserData = true
         parameters.imageTypeLimit = 1
         parameters.enableImageTypes = [.primary, .backdrop]

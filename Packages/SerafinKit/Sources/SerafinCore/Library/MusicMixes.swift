@@ -218,7 +218,7 @@ extension LibraryRepository {
     /// Every song in a music library with its genres and play counts, for making mixes.
     public func mixSongs(in viewID: String?) async throws -> [BaseItemDto] {
         var parameters = musicParameters(parent: viewID, types: [.audio])
-        parameters.fields = Self.audioFields + [.genres]
+        parameters.fields = Self.musicListFields + [.genres]
         parameters.enableImageTypes = [.primary]
         parameters.limit = 3000
         return try await musicQuery(parameters)

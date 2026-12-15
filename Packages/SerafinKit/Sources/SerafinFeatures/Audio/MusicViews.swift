@@ -39,7 +39,7 @@ import SwiftUI
         @State private var filter = ""
 
         var body: some View {
-            LoadedList(state: albums, retry: load) { albums in
+            LoadedList(state: albums, retry: load, skeleton: .squareGrid(columnMinimum: 150)) { albums in
                 ScrollView {
                     AlbumGrid(albums: albums.filtered(by: filter))
                         .padding()
@@ -67,6 +67,7 @@ import SwiftUI
             }
             .task(id: sort) { await load() }
             .onConnectionChange { await load() }
+            .onLibraryRefresh { await load() }
         }
 
         private func load() async {
@@ -90,7 +91,11 @@ import SwiftUI
                 case .year: ([.productionYear, .sortName], false)
                 }
             do {
-                albums = .loaded(try await library.albums(in: viewID, sortBy: fields, ascending: ascending))
+                let viewID = viewID
+                try await loadInPages(
+                    first: { try await library.albums(in: viewID, sortBy: fields, ascending: ascending, limit: 60) },
+                    all: { try await library.albums(in: viewID, sortBy: fields, ascending: ascending) }
+                ) { albums = .loaded($0) }
             } catch is CancellationError {
             } catch {
                 albums = .failed(UserMessage(error).message)
@@ -106,7 +111,7 @@ import SwiftUI
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         var body: some View {
-            LoadedList(state: artists, retry: load) { artists in
+            LoadedList(state: artists, retry: load, skeleton: .list(round: true)) { artists in
                 List(artists.filtered(by: filter), id: \.id) { artist in
                     AudioLink(AudioRoute.artist(artist)) {
                         ArtistRowLabel(artist: artist)
@@ -117,13 +122,18 @@ import SwiftUI
             .searchable(text: $filter)
             .task { await load() }
             .onConnectionChange { await load() }
+            .onLibraryRefresh { await load() }
         }
 
         private func load() async {
             guard let library else { return }
             if musicIsOffline, let downloads { return artists = .loaded(downloads.offlineArtists) }
             do {
-                artists = .loaded(try await library.artists(in: viewID))
+                let viewID = viewID
+                try await loadInPages(
+                    first: { try await library.artists(in: viewID, limit: 60) },
+                    all: { try await library.artists(in: viewID) }
+                ) { artists = .loaded($0) }
             } catch is CancellationError {
             } catch {
                 artists = .failed(UserMessage(error).message)
@@ -160,6 +170,7 @@ import SwiftUI
             .searchable(text: $filter)
             .task { await load() }
             .onConnectionChange { await load() }
+            .onLibraryRefresh { await load() }
         }
 
         private func load() async {
@@ -168,7 +179,11 @@ import SwiftUI
                 return songs = .loaded(downloads.songs.sorted { ($0.name ?? "") < ($1.name ?? "") })
             }
             do {
-                songs = .loaded(try await library.songs(in: viewID))
+                let viewID = viewID
+                try await loadInPages(
+                    first: { try await library.songs(in: viewID, limit: 60) },
+                    all: { try await library.songs(in: viewID) }
+                ) { songs = .loaded($0) }
             } catch is CancellationError {
             } catch {
                 songs = .failed(UserMessage(error).message)
@@ -588,12 +603,13 @@ import SwiftUI
         let state: Loadable<Value>
         let retry: () async -> Void
         var emptyTitle: String? = nil
+        var skeleton: Skeleton.Layout = .list()
         @ViewBuilder let content: (Value) -> Content
 
         var body: some View {
             switch state {
             case .loading:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Skeleton(skeleton)
             case .failed(let message):
                 AudioUnavailable(
                     title: String(localized: "Couldn't Load Music", bundle: .module, comment: "Music failure title."),
@@ -966,9 +982,8 @@ import SwiftUI
         @ViewBuilder private var trackList: some View {
             switch tracks {
             case .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 40)
+                SkeletonListRows(count: 10)
+                    .padding(.top, 12)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             case .failed(let message):
@@ -1093,7 +1108,8 @@ import SwiftUI
         @ViewBuilder private var discography: some View {
             switch albums {
             case .loading:
-                ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+                SkeletonListRows(count: 6, thumbnail: 56)
+                    .padding(.top, 12)
             case .failed(let message):
                 AudioUnavailable(
                     title: String(localized: "Couldn't Load Albums", bundle: .module, comment: "Artist failure title."),
@@ -1154,3 +1170,33 @@ import SwiftUI
         }
     }
 #endif
+
+/// Shows a long list as soon as its first page arrives, then the whole of it. When the whole list is already on the
+/// device it shows at once, without the first page being asked for at all.
+@MainActor
+func loadInPages(
+    first: @escaping @Sendable () async throws -> [BaseItemDto],
+    all: @escaping @Sendable () async throws -> [BaseItemDto],
+    show: ([BaseItemDto]) -> Void
+) async throws {
+    let whole = Task { try await all() }
+    try await withTaskCancellationHandler {
+        // A moment for the whole list to come from the cache.
+        let early: [BaseItemDto]? = await withTaskGroup(of: [BaseItemDto]?.self) { group in
+            group.addTask { try? await whole.value }
+            group.addTask {
+                try? await Task.sleep(for: .milliseconds(250))
+                return nil
+            }
+            let answer = await group.next() ?? nil
+            group.cancelAll()
+            return answer
+        }
+        if let early { return show(early) }
+        if let page = try? await first() { show(page) }
+        show(try await whole.value)
+    } onCancel: {
+        whole.cancel()
+    }
+}
+

@@ -104,7 +104,10 @@ import SwiftUI
         }
 
         /// Loads the home, unless it loaded for the same library in the last five minutes and `force` is false.
-        func load(_ viewID: String?, library: LibraryRepository?, force: Bool = false) async {
+        ///
+        /// - Parameter quick: Only reads the rows again, as when fresh answers have just arrived in the cache, leaving
+        ///   On Repeat and imported playlists alone.
+        func load(_ viewID: String?, library: LibraryRepository?, force: Bool = false, quick: Bool = false) async {
             guard let library else { return }
             if !force, !isOffline, let lastLoad, lastLoad.viewID == viewID, Date().timeIntervalSince(lastLoad.at) < 300 {
                 return
@@ -146,6 +149,7 @@ import SwiftUI
             dailyMixes = made.1.map { $0.with(cover: cover($0.cover?.id)) }
             genres = made.2
             isLoaded = true
+            if quick { return }
 
             // The page shows now; On Repeat and imported playlists catch up behind it.
             let key = "uk.aragan.fakeflix.onRepeat.updated.\(library.userID)"
@@ -169,6 +173,7 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @Environment(MusicHomeModel.self) private var model
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+        @Environment(\.artwork) private var artwork
         @State private var views: Loadable<[BaseItemDto]> = .loading
 
         var body: some View {
@@ -188,6 +193,19 @@ import SwiftUI
                             await model.loadOffline(downloads, library: library)
                         }
                     }
+                }
+                .task(id: model.isLoaded) {
+                    // Covers further along the rows load while the screen is quiet, so scrolling finds them there.
+                    guard model.isLoaded, !model.isOffline, let artwork else { return }
+                    let items = model.recentlyPlayed + model.recentlyAdded + model.playlists
+                        + model.artistMixes.compactMap(\.cover) + model.dailyMixes.compactMap(\.cover)
+                    LoadScheduler.shared.schedule(.next, key: "music-home-covers", cooldown: .seconds(120)) {
+                        await artwork.prefetch(.poster, of: items, limit: 80)
+                    }
+                }
+                .onLibraryRefresh {
+                    guard viewID != nil, !musicIsOffline, !model.isOffline else { return }
+                    await model.load(viewID, library: library, force: true, quick: true)
                 }
                 .task(id: viewID) {
                     if musicIsOffline { return await model.loadOffline(downloads, library: library) }
@@ -233,8 +251,7 @@ import SwiftUI
                 }
             } else {
                 // Again if a load from the server, which can't be reached, has since replaced the offline home.
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Skeleton(.squareRows)
                     .task(id: model.isOffline) {
                         if !model.isOffline { await model.loadOffline(downloads, library: library) }
                     }
@@ -244,7 +261,7 @@ import SwiftUI
         @ViewBuilder private var feed: some View {
             switch views {
             case .loading:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                Skeleton(.squareRows)
             case .failed:
                 offline
             case .loaded(let views) where views.isEmpty:
@@ -258,11 +275,12 @@ import SwiftUI
                 if model.isLoaded {
                     MusicHomeFeed(viewID: viewID)
                         .refreshable {
-                            await library?.refreshAudio()
-                            await model.load(viewID, library: library, force: true)
+                            await LibraryRepository.readingFresh {
+                                await model.load(viewID, library: library, force: true)
+                            }
                         }
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Skeleton(.squareRows)
                 }
             }
         }

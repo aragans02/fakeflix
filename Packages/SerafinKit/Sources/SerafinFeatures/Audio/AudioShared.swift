@@ -141,6 +141,9 @@ struct AudioCover: View {
                     LazyImage(request: request) { state in
                         if let image = state.image {
                             image.resizable().scaledToFill()
+                        } else if let blurred = BlurHash.image(.poster, of: item) {
+                            // The server's blurred preview stands in until the cover arrives.
+                            Image(decorative: blurred, scale: 1).resizable().scaledToFill()
                         } else {
                             placeholder
                         }

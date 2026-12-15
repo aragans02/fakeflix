@@ -71,7 +71,10 @@ extension LibraryRepository {
     @discardableResult
     public func refreshOnRepeat(listens: [String: [Int]]) async throws -> BaseItemDto? {
         // Another device may have changed the playlist, so read it fresh.
-        refreshAudio()
+        try await Self.readingFresh { try await updateOnRepeat(listens: listens) }
+    }
+
+    private func updateOnRepeat(listens: [String: [Int]]) async throws -> BaseItemDto? {
         let ids = try await onRepeatSongIDs(listens: listens)
         let existing = try await musicPlaylists().first { $0.name == Self.onRepeatName }
         guard let playlistID = existing?.id else {

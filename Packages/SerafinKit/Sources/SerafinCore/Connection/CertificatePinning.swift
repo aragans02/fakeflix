@@ -114,6 +114,22 @@ public final class PinningDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         handle(challenge, completionHandler: completionHandler)
     }
 
+    // The app's requests are recorded for the connection diagnostics and for knowing when the connection is quiet.
+
+    public func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        RequestLog.shared.started(task)
+    }
+
+    public func urlSession(
+        _ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics
+    ) {
+        RequestLog.shared.finished(task, metrics: metrics)
+    }
+
+    public func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        RequestLog.shared.completed(task, error: error)
+    }
+
     private func handle(
         _ challenge: URLAuthenticationChallenge,
         completionHandler: (URLSession.AuthChallengeDisposition, URLCredential?) -> Void

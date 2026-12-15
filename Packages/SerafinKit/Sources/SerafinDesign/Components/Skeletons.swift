@@ -19,6 +19,12 @@ public struct Skeleton: View {
         case detail
         /// The Library tab: rows of posters, then a row of genre tiles.
         case libraries
+        /// Music's first screen: a block of shortcut tiles, then rows of square covers.
+        case squareRows
+        /// A grid of square covers at least `columnMinimum` points wide, as for albums.
+        case squareGrid(columnMinimum: CGFloat)
+        /// A list of rows, each a cover `thumbnail` points wide and two lines of text, round for artists.
+        case list(thumbnail: CGFloat = 56, round: Bool = false)
     }
 
     private let layout: Layout
@@ -52,6 +58,15 @@ public struct Skeleton: View {
             SkeletonDetail()
         case .libraries:
             SkeletonLibraries()
+        case .squareRows:
+            SkeletonSquareRows()
+        case .squareGrid(let columnMinimum):
+            SkeletonGrid(columnMinimum: columnMinimum, aspectRatio: 1, spacing: Spacing.medium)
+        case .list(let thumbnail, let round):
+            ScrollView {
+                SkeletonListRows(count: 14, thumbnail: thumbnail, round: round)
+                    .padding(.vertical, Spacing.small)
+            }
         }
     }
 }
@@ -276,6 +291,86 @@ struct SkeletonDetail: View {
     }
 }
 
+/// Rows of a list still loading, a cover and two lines each, for placing inside a screen that's already scrolling,
+/// such as an album's songs under its header.
+public struct SkeletonListRows: View {
+    private let count: Int
+    private let thumbnail: CGFloat
+    private let round: Bool
+
+    /// Creates the rows.
+    ///
+    /// - Parameters:
+    ///   - count: How many rows.
+    ///   - thumbnail: The cover's width in points, or 0 for none, as for an album's songs.
+    ///   - round: Whether the cover is round, as an artist's picture is.
+    public init(count: Int = 8, thumbnail: CGFloat = 0, round: Bool = false) {
+        self.count = count
+        self.thumbnail = thumbnail
+        self.round = round
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.medium) {
+            ForEach(0..<count, id: \.self) { _ in
+                HStack(spacing: Spacing.small) {
+                    if thumbnail > 0 {
+                        RoundedRectangle(cornerRadius: round ? thumbnail / 2 : 6)
+                            .fill(.surface)
+                            .frame(width: thumbnail, height: thumbnail)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        SkeletonText("A placeholder name", style: .body)
+                        SkeletonText("Placeholder detail", style: .caption)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(.horizontal, Spacing.medium)
+        .modifier(SkeletonShade())
+        .modifier(SkeletonPulse())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Loading", bundle: .module, comment: "Spoken while content loads."))
+    }
+}
+
+/// Music's first screen while it loads: shortcut tiles two by three, then rows of square covers.
+struct SkeletonSquareRows: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.large) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: Spacing.small) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 6).fill(.surface).frame(height: 56)
+                    }
+                }
+                .padding(.horizontal, Spacing.medium)
+                ForEach(0..<3, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        SkeletonText("Placeholder row title", style: .title)
+                            .padding(.horizontal, Spacing.medium)
+                        ScrollView(.horizontal) {
+                            HStack(spacing: Spacing.medium) {
+                                ForEach(SkeletonSlot.row) { _ in
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        RoundedRectangle(cornerRadius: 6).fill(.surface).frame(width: 150, height: 150)
+                                        SkeletonText("Placeholder", style: .caption)
+                                    }
+                                }
+                            }
+                        }
+                        .contentMargins(.horizontal, Spacing.medium, for: .scrollContent)
+                        .scrollIndicators(.hidden)
+                    }
+                }
+            }
+            .padding(.vertical, Spacing.small)
+            .modifier(SkeletonShade())
+        }
+    }
+}
+
 /// One placeholder card's place in a row or grid.
 struct SkeletonSlot: Identifiable {
     let id: Int
@@ -290,7 +385,7 @@ struct SkeletonSlot: Identifiable {
 ///
 /// One animator drives every shape through the environment, so the shapes pulse together and nothing else on the
 /// screen, such as a large navigation title drawn with the content, dims with them.
-private struct SkeletonPulse: ViewModifier {
+struct SkeletonPulse: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -307,7 +402,7 @@ private struct SkeletonPulse: ViewModifier {
 }
 
 /// Fades a skeleton shape with the pulse.
-private struct SkeletonShade: ViewModifier {
+struct SkeletonShade: ViewModifier {
     @Environment(\.skeletonOpacity) private var opacity
 
     func body(content: Content) -> some View {
@@ -317,7 +412,7 @@ private struct SkeletonShade: ViewModifier {
 
 extension EnvironmentValues {
     /// How opaque skeleton shapes are at this point in the pulse.
-    @Entry fileprivate var skeletonOpacity: Double = 1
+    @Entry var skeletonOpacity: Double = 1
 }
 
 #if DEBUG

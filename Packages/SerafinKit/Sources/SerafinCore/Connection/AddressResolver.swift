@@ -15,7 +15,7 @@ public struct AddressResolver: Sendable {
     public typealias Probe = @Sendable (URL) async throws -> String
 
     /// How long a better-ranked address that hasn't answered holds off a lower-ranked one that has.
-    public static let headStart = Duration.seconds(2)
+    public static let headStart = Duration.seconds(1)
     /// How long an address may sit silent before it counts as not answering.
     public static let timeout: TimeInterval = 10
 

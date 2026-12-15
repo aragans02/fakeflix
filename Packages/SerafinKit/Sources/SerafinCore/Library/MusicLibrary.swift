@@ -59,7 +59,7 @@ extension LibraryRepository {
         var parameters = Paths.GetInstantMixFromItemParameters()
         parameters.userID = userID
         parameters.limit = limit
-        parameters.fields = Self.audioFields
+        parameters.fields = Self.musicListFields
         parameters.enableUserData = true
         let request = Paths.getInstantMixFromItem(itemID: itemID, parameters: parameters)
         // A mix is different every time, so it isn't cached.
@@ -95,7 +95,7 @@ extension LibraryRepository {
         var parameters = Paths.GetInstantMixFromMusicGenreByIDParameters(id: genreID)
         parameters.userID = userID
         parameters.limit = limit
-        parameters.fields = Self.audioFields
+        parameters.fields = Self.musicListFields
         parameters.enableUserData = true
         return try await client.send(Paths.getInstantMixFromMusicGenreByID(parameters: parameters)).value.items ?? []
     }
@@ -109,14 +109,19 @@ extension LibraryRepository {
         var parameters = musicParameters(parent: nil, types: [.playlist])
         parameters.sortBy = [.sortName]
         parameters.sortOrder = [.ascending]
-        parameters.fields = Self.audioFields + [.childCount]
+        parameters.fields = Self.musicListFields + [.childCount]
         let all = try await musicQuery(parameters).filter { $0.mediaType == nil || $0.mediaType == .audio }
         let musicFolders = Set(try await audioViews(.music).compactMap(\.id))
-        var kept: [BaseItemDto] = []
-        for playlist in all {
-            if try await isMusic(playlist, folders: musicFolders) { kept.append(playlist) }
+        // Every playlist is checked at once: one after another, each costs a round trip to the server.
+        let isMusic = try await withThrowingTaskGroup(of: (Int, Bool).self) { group in
+            for (index, playlist) in all.enumerated() {
+                group.addTask { (index, try await self.isMusic(playlist, folders: musicFolders)) }
+            }
+            var found = [Bool](repeating: false, count: all.count)
+            for try await (index, music) in group { found[index] = music }
+            return found
         }
-        return kept
+        return all.indices.filter { isMusic[$0] }.map { all[$0] }
     }
 
     /// Whether a playlist holds music: empty, or starting with a song (not an audiobook) inside a music library.
@@ -145,22 +150,29 @@ extension LibraryRepository {
         var parameters = musicParameters(parent: nil, types: [.playlist])
         parameters.sortBy = [.sortName]
         parameters.sortOrder = [.ascending]
-        parameters.fields = Self.audioFields + [.childCount]
-        var found: [(playlist: BaseItemDto, partIDs: [String])] = []
-        for playlist in try await musicQuery(parameters) {
-            guard let id = playlist.id else { continue }
-            let entries = try await playlistSongs(id)
-            guard entries.first?.type == .audioBook else { continue }
-            found.append((playlist, entries.compactMap(\.id)))
+        parameters.fields = Self.musicListFields + [.childCount]
+        let playlists = try await musicQuery(parameters)
+        // Every playlist is read at once, rather than one round trip after another.
+        let entries = try await withThrowingTaskGroup(of: (Int, [BaseItemDto]).self) { group in
+            for (index, playlist) in playlists.enumerated() {
+                guard let id = playlist.id else { continue }
+                group.addTask { (index, try await self.playlistSongs(id)) }
+            }
+            var read: [Int: [BaseItemDto]] = [:]
+            for try await (index, songs) in group { read[index] = songs }
+            return read
         }
-        return found
+        return playlists.indices.compactMap { index in
+            guard let songs = entries[index], songs.first?.type == .audioBook else { return nil }
+            return (playlists[index], songs.compactMap(\.id))
+        }
     }
 
     /// A playlist's songs in order. Each carries the playlist entry ID that removing it needs.
     public func playlistSongs(_ playlistID: String) async throws -> [BaseItemDto] {
         var parameters = Paths.GetPlaylistItemsParameters()
         parameters.userID = userID
-        parameters.fields = Self.audioFields
+        parameters.fields = Self.musicListFields
         parameters.enableUserData = true
         parameters.imageTypeLimit = 1
         let request = Paths.getPlaylistItems(playlistID: playlistID, parameters: parameters)
@@ -219,7 +231,7 @@ extension LibraryRepository {
         artists.parentID = viewID
         artists.userID = userID
         artists.isFavorite = true
-        artists.fields = Self.audioFields
+        artists.fields = Self.musicListFields
         artists.sortBy = [.sortName]
         artists.enableUserData = true
         let artistsRequest = Paths.getArtists(parameters: artists)
@@ -274,7 +286,7 @@ extension LibraryRepository {
         guard !ids.isEmpty else { return [] }
         var parameters = Paths.GetItemsParameters(userID: userID)
         parameters.ids = ids
-        parameters.fields = Self.audioFields
+        parameters.fields = Self.musicListFields
         parameters.enableUserData = true
         parameters.imageTypeLimit = 1
         return try await musicQuery(parameters)
@@ -285,7 +297,7 @@ extension LibraryRepository {
         parameters.parentID = parent
         parameters.includeItemTypes = types
         parameters.isRecursive = true
-        parameters.fields = Self.audioFields
+        parameters.fields = Self.musicListFields
         parameters.enableUserData = true
         parameters.imageTypeLimit = 1
         parameters.enableImageTypes = [.primary, .backdrop]

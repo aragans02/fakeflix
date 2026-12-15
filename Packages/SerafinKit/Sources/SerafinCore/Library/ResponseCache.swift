@@ -52,6 +52,12 @@ struct ResponseCache {
             expires: now.advanced(by: lifetime), keepUntil: now.advanced(by: lifetime + Self.staleLifetime), value: value)
     }
 
+    /// Marks every answer as no longer fresh: each is still shown while a fresh one loads behind it.
+    mutating func expireAll() {
+        let now = ContinuousClock.now
+        entries = entries.mapValues { Entry(expires: min($0.expires, now), keepUntil: $0.keepUntil, value: $0.value) }
+    }
+
     /// Forgets every answer.
     mutating func removeAll() {
         entries.removeAll()

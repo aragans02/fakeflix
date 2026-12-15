@@ -59,6 +59,7 @@ public struct RootView: View {
         // No scroll bar anywhere, in any direction. Sheets don't take this from here, so each sets it too.
         .scrollIndicators(.never)
         .modifier(AddressCheck())
+        .modifier(BackgroundWarming())
         .appLock(lock)
         // Here rather than on the tabs, so a result tapped while the app is still starting isn't lost.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -115,13 +116,36 @@ private struct AddressCheck: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     private let network = NetworkWatcher.shared
 
+    @State private var lastUnreachableCheck = Date.distantPast
+
     func body(content: Content) -> some View {
         content.task(id: trigger) {
             guard let trigger, trigger.isActive, trigger.connection.isOnline, trigger.isPlayerIdle else { return }
             // A network the device has just joined can take a moment to carry anything.
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            await session.checkAddress(prefersLocal: trigger.connection.prefersLocalAddresses)
+            await session.checkAddress(
+                prefersLocal: trigger.connection.prefersLocalAddresses,
+                network: trigger.connection.fingerprint.isEmpty ? nil : trigger.connection.fingerprint)
+        }
+        // A request to the home address that can't get through means the device has left home, even before the
+        // network says so: look again at once, but not more than every ten seconds.
+        .onReceive(NotificationCenter.default.publisher(for: RequestLog.homeAddressUnreachable)) { _ in
+            guard let trigger, trigger.isActive, trigger.isPlayerIdle,
+                Date().timeIntervalSince(lastUnreachableCheck) > 10
+            else { return }
+            lastUnreachableCheck = Date()
+            Task {
+                await session.checkAddress(
+                    prefersLocal: trigger.connection.prefersLocalAddresses,
+                    network: trigger.connection.fingerprint.isEmpty ? nil : trigger.connection.fingerprint)
+            }
+        }
+        .onChange(of: session.account?.server.url, initial: true) { _, url in
+            NetworkConditions.shared.serverAddress(url)
+        }
+        .onChange(of: session.isPlayerIdle, initial: true) { _, idle in
+            NetworkConditions.shared.streamingVideo(!idle)
         }
     }
 

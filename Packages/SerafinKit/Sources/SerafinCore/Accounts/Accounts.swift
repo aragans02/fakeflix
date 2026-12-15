@@ -476,7 +476,7 @@ public actor Accounts {
         images.cache.removeAll()
         await homeSnapshots.removeAll()
         for library in libraries.values {
-            await library.clearCache()
+            await library.removeEverything()
         }
     }
 

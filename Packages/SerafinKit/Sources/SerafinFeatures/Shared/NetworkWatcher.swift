@@ -1,5 +1,6 @@
 import Network
 import Observation
+import SerafinCore
 
 /// Watches the device's network: whether it's connected at all, through what, and whether the connection costs money
 /// by the byte.
@@ -11,6 +12,9 @@ import Observation
         var isOnline: Bool
         /// The kinds of network it can send on, such as Wi-Fi and cellular.
         var interfaces: Set<NWInterface.InterfaceType>
+        /// Tells one network from another of the same kind, such as home Wi-Fi from a friend's: the routers it goes
+        /// through. Empty until known.
+        var fingerprint = ""
 
         /// Whether a server's home addresses come before its remote ones: on Wi-Fi or a wired network, and whenever
         /// the network isn't known to be cellular alone. A home network can't be reached over cellular.
@@ -30,8 +34,14 @@ import Observation
 
     private init() {
         monitor.pathUpdateHandler = { [weak self] path in
+            let interfaces = Set(path.availableInterfaces.map(\.type))
+            let fingerprint =
+                interfaces.map { "\($0)" }.sorted().joined(separator: "+") + "|"
+                + path.gateways.map { "\($0)" }.sorted().joined(separator: ",")
             let connection = Connection(
-                isOnline: path.status == .satisfied, interfaces: Set(path.availableInterfaces.map(\.type)))
+                isOnline: path.status == .satisfied, interfaces: interfaces, fingerprint: fingerprint)
+            NetworkConditions.shared.update(
+                isOnline: path.status == .satisfied, isExpensive: path.isExpensive, isConstrained: path.isConstrained)
             MainActor.assumeIsolated {
                 if self?.connection != connection {
                     self?.connection = connection
