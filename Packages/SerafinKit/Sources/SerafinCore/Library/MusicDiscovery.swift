@@ -10,13 +10,15 @@ public struct MusicRelease: Hashable, Sendable, Identifiable {
     /// "Album", "EP" or "Single".
     public let type: String?
     public let year: String?
+    /// Its cover, where the search gave one.
+    public var cover: URL? = nil
 
-    /// Its cover from the Cover Art Archive, which may have none.
-    public var coverURL: URL? { URL(string: "https://coverartarchive.org/release-group/\(id)/front-250") }
+    /// Its cover: the one the search gave, or the Cover Art Archive's, which may have none.
+    public var coverURL: URL? { cover ?? URL(string: "https://coverartarchive.org/release-group/\(id)/front-250") }
 }
 
-/// Searches MusicBrainz, the open music database Lidarr itself uses, so what's found is what Lidarr can fetch. Only the
-/// search term is sent, with no account or anything about the user.
+/// Searches the music Lidarr knows of, from MusicBrainz, so what's found is what Lidarr can fetch. Only the search term
+/// is sent, with no account or anything about the user.
 public enum MusicCatalogue {
     /// The kinds of record Lidarr's metadata profile takes beyond plain studio releases.
     private static let allowedSecondaryTypes: Set<String> = ["Soundtrack", "Mixtape/Street"]
@@ -28,42 +30,34 @@ public enum MusicCatalogue {
         let key = term.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !key.isEmpty else { return [] }
         if let saved = await gate.saved(key) { return saved }
-        var components = URLComponents(string: "https://musicbrainz.org/ws/2/release-group")
+        // Lidarr's own metadata service: MusicBrainz's releases, as Lidarr sees them, so whatever it finds Lidarr can
+        // add. MusicBrainz itself turns the phone's requests away.
+        var components = URLComponents(string: "https://api.lidarr.audio/api/v0.4/search")
         components?.queryItems = [
-            URLQueryItem(name: "query", value: term), URLQueryItem(name: "fmt", value: "json"),
-            URLQueryItem(name: "limit", value: "25"),
+            URLQueryItem(name: "type", value: "album"), URLQueryItem(name: "query", value: term),
         ]
         guard let url = components?.url else { return [] }
-        var request = URLRequest(url: url)
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        // MusicBrainz allows about one request a second and answers 503 beyond that: space them out, and try again
-        // a couple of times when it's busy.
-        var data = Data()
-        var response: URLResponse?
-        for attempt in 0..<3 {
-            try await gate.wait()
-            (data, response) = try await session.data(for: request)
-            if (response as? HTTPURLResponse)?.statusCode != 503 { break }
-            try await Task.sleep(for: .milliseconds(1200 * (attempt + 1)))
-        }
-        print("[Fakeflix] MusicBrainz \((response as? HTTPURLResponse)?.statusCode ?? -1)")
+        try await gate.wait()
+        let (data, response) = try await session.data(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
-            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let groups = root["release-groups"] as? [[String: Any]]
+            let groups = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
         else { return [] }
         let releases: [MusicRelease] = groups.compactMap { group in
             guard let id = group["id"] as? String, let title = group["title"] as? String,
-                Set(group["secondary-types"] as? [String] ?? []).isSubset(of: allowedSecondaryTypes)
+                Set(group["secondarytypes"] as? [String] ?? []).isSubset(of: allowedSecondaryTypes)
             else { return nil }
-            let type = group["primary-type"] as? String
+            let type = group["type"] as? String
             guard ["Album", "EP", "Single"].contains(type ?? "") else { return nil }
-            let credits = group["artist-credit"] as? [[String: Any]] ?? []
-            let artist = credits.map { ($0["name"] as? String ?? "") + ($0["joinphrase"] as? String ?? "") }.joined()
-            let date = group["first-release-date"] as? String
+            let artists = (group["artists"] as? [[String: Any]] ?? []).compactMap { $0["artistname"] as? String }
+            let date = group["releasedate"] as? String
+            let year = date.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil }.flatMap { $0 == "0001" ? nil : $0 }
+            // The Cover Art Archive's own copy, at the small size it keeps of every cover.
+            let cover = ((group["images"] as? [[String: Any]] ?? [])
+                .first { ($0["CoverType"] as? String) == "Cover" }?["remoteUrl"] as? String)?
+                .replacingOccurrences(of: "-1200.jpg", with: "-250.jpg")
             return MusicRelease(
-                id: id, title: title, artist: artist, type: type,
-                year: date.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil })
+                id: id, title: title, artist: artists.prefix(2).joined(separator: ", "), type: type, year: year,
+                cover: cover.flatMap(URL.init(string:)))
         }
         await gate.save(releases, for: key)
         return releases
@@ -75,7 +69,7 @@ public enum MusicCatalogue {
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpAdditionalHeaders = ["User-Agent": userAgent, "Accept": "application/json"]
-        configuration.timeoutIntervalForRequest = 15
+        configuration.timeoutIntervalForRequest = 20
         return URLSession(configuration: configuration)
     }()
 

@@ -4,7 +4,7 @@ import SerafinDesign
 import SerafinPlayback
 import SwiftUI
 
-// Music in the Search tab: the library's artists, albums and songs, then releases found on MusicBrainz that aren't
+// Music in the Search tab: the library's artists, albums and songs, then releases Lidarr can fetch that aren't
 // here, each of which can be requested.
 
 #if os(iOS)
@@ -65,7 +65,7 @@ import SwiftUI
                 }
                 if !missing.isEmpty {
                     VStack(alignment: .leading, spacing: Spacing.small) {
-                        heading(String(localized: "Discover Music", bundle: .module, comment: "Heading over MusicBrainz results."))
+                        heading(String(localized: "Discover Music", bundle: .module, comment: "Heading over releases found beyond the library."))
                         Text(
                             String(
                                 localized: "Not in your library. Request one and it's added when it's downloaded.",
@@ -129,7 +129,7 @@ import SwiftUI
         }
     }
 
-    /// A release from MusicBrainz: its cover, title, artist, kind and year.
+    /// A release found beyond the library: its cover, title, artist, kind and year.
     private struct ReleaseCard: View {
         let release: MusicRelease
         let isRequested: Bool
