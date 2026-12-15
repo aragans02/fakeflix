@@ -17,6 +17,20 @@ public struct MusicRelease: Hashable, Sendable, Identifiable {
     public var coverURL: URL? { cover ?? URL(string: "https://coverartarchive.org/release-group/\(id)/front-250") }
 }
 
+/// A song found in Apple's music catalogue, which may not be in the library yet.
+public struct MusicTrack: Hashable, Sendable, Identifiable {
+    /// Apple's ID for the song.
+    public let id: String
+    public let title: String
+    public let artist: String
+    public let album: String?
+    public let year: String?
+    public let durationMs: Int?
+    public let coverURL: URL?
+    /// Its page on Apple Music, kept with the request.
+    public let link: String
+}
+
 /// Searches the music Lidarr knows of, from MusicBrainz, so what's found is what Lidarr can fetch. Only the search term
 /// is sent, with no account or anything about the user.
 public enum MusicCatalogue {
@@ -63,6 +77,55 @@ public enum MusicCatalogue {
         return releases
     }
 
+    /// Songs matching `term`, from Apple's public catalogue: MusicBrainz, which has songs too, turns the phone away.
+    /// Only the search term is sent.
+    public static func searchSongs(_ term: String) async throws -> [MusicTrack] {
+        let key = "song:" + term.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard key.count > 5 else { return [] }
+        if let saved = await songAnswers.saved(key) { return saved }
+        var components = URLComponents(string: "https://itunes.apple.com/search")
+        components?.queryItems = [
+            URLQueryItem(name: "term", value: term), URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "limit", value: "25"),
+            URLQueryItem(name: "country", value: Locale.current.region?.identifier ?? "GB"),
+        ]
+        guard let url = components?.url else { return [] }
+        let (data, response) = try await session.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let results = root["results"] as? [[String: Any]]
+        else { return [] }
+        var seen = Set<String>()
+        let tracks: [MusicTrack] = results.compactMap { result in
+            guard let id = result["trackId"] as? Int, let title = result["trackName"] as? String,
+                let artist = result["artistName"] as? String
+            else { return nil }
+            // The same song on a single and an album shows once.
+            guard seen.insert((title + "|" + artist).lowercased()).inserted else { return nil }
+            let date = result["releaseDate"] as? String
+            let art = (result["artworkUrl100"] as? String)?.replacingOccurrences(of: "100x100", with: "300x300")
+            return MusicTrack(
+                id: String(id), title: title, artist: artist, album: result["collectionName"] as? String,
+                year: date.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil },
+                durationMs: result["trackTimeMillis"] as? Int, coverURL: art.flatMap(URL.init(string:)),
+                link: result["trackViewUrl"] as? String ?? "https://music.apple.com/song/\(id)")
+        }
+        await songAnswers.save(tracks, for: key)
+        return tracks
+    }
+
+    private static let songAnswers = Answers<MusicTrack>()
+
+    /// Recent answers, so going back to a search doesn't ask again.
+    private actor Answers<Value: Sendable> {
+        private var answers: [String: [Value]] = [:]
+        func saved(_ key: String) -> [Value]? { answers[key] }
+        func save(_ values: [Value], for key: String) {
+            if answers.count > 50 { answers.removeAll() }
+            answers[key] = values
+        }
+    }
+
     private static let gate = Gate()
 
     /// A session of its own that always names the app: MusicBrainz turns away requests that don't say who's asking.
@@ -104,6 +167,22 @@ extension LibraryRepository {
             source: .search, url: "https://musicbrainz.org/release-group/\(release.id)",
             name: "\(release.title) · \(release.artist)", tracks: PlaylistMatcher.match([track], in: try await allMusicSongs()))
         try await saveImport(request)
+    }
+
+    /// Asks for one song. The server's request helper asks Lidarr for its single first, and for the whole release it's
+    /// on when there's no single, as for an imported playlist's songs.
+    public func requestSong(_ song: MusicTrack) async throws {
+        let track = ImportedTrack(title: song.title, artists: [song.artist], album: song.album, durationMs: song.durationMs)
+        let request = PlaylistImport(
+            source: .search, url: song.link, name: "\(song.title) · \(song.artist)",
+            tracks: PlaylistMatcher.match([track], in: try await allMusicSongs()))
+        try await saveImport(request)
+    }
+
+    /// The songs asked for from search, by their Apple Music link.
+    public func requestedSongLinks() async -> Set<String> {
+        let saved = (try? await imports()) ?? []
+        return Set(saved.filter { $0.source == .search && !$0.tracks.contains(where: \.isRelease) }.map(\.url))
     }
 
     /// The releases asked for from search, by MusicBrainz ID, to show which are on their way.

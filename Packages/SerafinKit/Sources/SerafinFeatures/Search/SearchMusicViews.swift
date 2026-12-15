@@ -16,12 +16,20 @@ import SwiftUI
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var found: [BaseItemDto] = []
         @State private var releases: [MusicRelease] = []
+        @State private var tracks: [MusicTrack] = []
         @State private var requested: Set<String> = []
-        @State private var chosen: MusicRelease?
+        @State private var requestedSongs: Set<String> = []
+        @State private var chosen: MusicRequestItem?
 
         private var artists: [BaseItemDto] { found.filter { $0.type == .musicArtist } }
         private var albums: [BaseItemDto] { found.filter { $0.type == .musicAlbum } }
         private var songs: [BaseItemDto] { found.filter { $0.type == .audio } }
+
+        /// Songs not in the library: none there by the same name and artist.
+        private var missingSongs: [MusicTrack] {
+            let here = Set(songs.map { PlaylistMatcher.normalised(($0.name ?? "") + " " + ($0.albumArtist ?? $0.artists?.first ?? "")) })
+            return tracks.filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
+        }
 
         /// Releases not in the library: no album there by the same name and artist.
         private var missing: [MusicRelease] {
@@ -63,6 +71,25 @@ import SwiftUI
                         }
                     }
                 }
+                if !missingSongs.isEmpty {
+                    VStack(alignment: .leading, spacing: Spacing.small) {
+                        heading(String(localized: "Discover Songs", bundle: .module, comment: "Heading over songs found beyond the library."))
+                        Text(
+                            String(
+                                localized: "Not in your library. Request a song and it's added when it's downloaded.",
+                                bundle: .module, comment: "Explanation under Discover Songs."))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(missingSongs.prefix(8))) { song in
+                            Button {
+                                chosen = .song(song)
+                            } label: {
+                                TrackRow(song: song, isRequested: requestedSongs.contains(song.link))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
                 if !missing.isEmpty {
                     VStack(alignment: .leading, spacing: Spacing.small) {
                         heading(String(localized: "Discover Music", bundle: .module, comment: "Heading over releases found beyond the library."))
@@ -76,7 +103,7 @@ import SwiftUI
                             LazyHStack(alignment: .top, spacing: 14) {
                                 ForEach(missing) { release in
                                     Button {
-                                        chosen = release
+                                        chosen = .release(release)
                                     } label: {
                                         ReleaseCard(release: release, isRequested: requested.contains(release.id))
                                             .frame(width: 130)
@@ -91,9 +118,16 @@ import SwiftUI
                 }
             }
             .task(id: term) { await load() }
-            .sheet(item: $chosen) { release in
-                ReleaseRequestSheet(release: release, isRequested: requested.contains(release.id)) {
-                    requested.insert(release.id)
+            .sheet(item: $chosen) { item in
+                switch item {
+                case .release(let release):
+                    MusicRequestSheet(item: item, isRequested: requested.contains(release.id)) {
+                        requested.insert(release.id)
+                    }
+                case .song(let song):
+                    MusicRequestSheet(item: item, isRequested: requestedSongs.contains(song.link)) {
+                        requestedSongs.insert(song.link)
+                    }
                 }
             }
         }
@@ -122,8 +156,12 @@ import SwiftUI
             guard !Task.isCancelled else { return }
             async let inLibrary = try? library.searchMusic(term, scope: .all)
             async let online = try? MusicCatalogue.search(term)
+            async let songsOnline = try? MusicCatalogue.searchSongs(term)
             async let asked = library.requestedReleaseIDs()
+            async let askedSongs = library.requestedSongLinks()
             found = (await inLibrary ?? []).filter { $0.type != .playlist }
+            tracks = await songsOnline ?? []
+            requestedSongs = await askedSongs
             releases = await online ?? []
             requested = await asked
         }
@@ -161,9 +199,86 @@ import SwiftUI
         }
     }
 
-    /// Request a release, with what it is first.
-    private struct ReleaseRequestSheet: View {
-        let release: MusicRelease
+    /// Something from search to request: a whole release, or one song.
+    enum MusicRequestItem: Identifiable {
+        case release(MusicRelease)
+        case song(MusicTrack)
+
+        var id: String {
+            switch self {
+            case .release(let release): "r" + release.id
+            case .song(let song): "s" + song.id
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .release(let release): release.title
+            case .song(let song): song.title
+            }
+        }
+
+        var artist: String {
+            switch self {
+            case .release(let release): release.artist
+            case .song(let song): song.artist
+            }
+        }
+
+        var coverURL: URL? {
+            switch self {
+            case .release(let release): release.coverURL
+            case .song(let song): song.coverURL
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .release(let release): [release.type, release.year].compactMap { $0 }.joined(separator: " · ")
+            case .song(let song):
+                [
+                    String(localized: "Song", bundle: .module, comment: "Kind of music request."), song.album,
+                    song.year,
+                ].compactMap { $0 }.joined(separator: " · ")
+            }
+        }
+    }
+
+    /// A song found beyond the library, as a row: cover, title, artist and album.
+    private struct TrackRow: View {
+        let song: MusicTrack
+        let isRequested: Bool
+
+        var body: some View {
+            HStack(spacing: 12) {
+                AsyncImage(url: song.coverURL) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle().fill(.quaternary)
+                }
+                .frame(width: 48, height: 48)
+                .clipShape(.rect(cornerRadius: 5, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title).font(.body).lineLimit(1)
+                    Text([song.artist, song.album].compactMap { $0 }.joined(separator: " · "))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: isRequested ? "checkmark.circle.fill" : "plus.circle")
+                    .font(.title3)
+                    .foregroundStyle(isRequested ? AnyShapeStyle(.green) : AnyShapeStyle(.tint))
+            }
+            .padding(.vertical, 4)
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Request a release or a song, with what it is first.
+    private struct MusicRequestSheet: View {
+        let item: MusicRequestItem
         let isRequested: Bool
         let didRequest: () -> Void
         @Environment(\.audioLibrary) private var library
@@ -176,7 +291,7 @@ import SwiftUI
             NavigationStack {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(alignment: .top, spacing: 16) {
-                        AsyncImage(url: release.coverURL) { image in
+                        AsyncImage(url: item.coverURL) { image in
                             image.resizable().aspectRatio(contentMode: .fill)
                         } placeholder: {
                             Rectangle().fill(.quaternary)
@@ -184,10 +299,9 @@ import SwiftUI
                         .frame(width: 120, height: 120)
                         .clipShape(.rect(cornerRadius: 10, style: .continuous))
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(release.title).font(.title2.bold())
-                            Text(release.artist).foregroundStyle(.tint)
-                            Text([release.type, release.year].compactMap { $0 }.joined(separator: " · "))
-                                .foregroundStyle(.secondary)
+                            Text(item.title).font(.title2.bold())
+                            Text(item.artist).foregroundStyle(.tint)
+                            Text(item.detail).foregroundStyle(.secondary)
                         }
                     }
                     if isRequested || done {
@@ -236,7 +350,10 @@ import SwiftUI
             isRequesting = true
             defer { isRequesting = false }
             do {
-                try await library.requestRelease(release)
+                switch item {
+                case .release(let release): try await library.requestRelease(release)
+                case .song(let song): try await library.requestSong(song)
+                }
                 done = true
                 didRequest()
             } catch {

@@ -15,7 +15,7 @@ public enum ImportSource: String, Codable, Hashable, Sendable {
         switch self {
         case .spotify: "Spotify"
         case .appleMusic: "Apple Music"
-        case .search: "MusicBrainz"
+        case .search: "Search"
         }
     }
 }
