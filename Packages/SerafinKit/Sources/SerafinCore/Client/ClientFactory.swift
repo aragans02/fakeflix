@@ -10,6 +10,9 @@ public struct ClientFactory: Sendable {
     /// How long a request may wait for the server to answer before the server counts as unreachable. URLSession's own
     /// default is a minute, which is long to look at a screen that's waiting on a server that's off.
     static let requestTimeout: TimeInterval = 30
+    /// The same for a server at a home address, which answers within moments when it can be reached at all. Leaving
+    /// home with requests on their way to it otherwise leaves a screen waiting the full ``requestTimeout``.
+    static let homeRequestTimeout: TimeInterval = 8
 
     private let identity: DeviceIdentity
     private let sessions: SessionStore
@@ -56,15 +59,16 @@ public struct ClientFactory: Sendable {
         let configuration = try await identity.configuration(serverURL: server.url, accessToken: accessToken)
         return JellyfinClient(
             configuration: configuration,
-            sessionConfiguration: urlSessionConfiguration(),
+            sessionConfiguration: urlSessionConfiguration(for: server.url),
             sessionDelegate: sessionDelegate(server)
         )
     }
 
-    /// The `URLSession` configuration for a client.
-    func urlSessionConfiguration() -> URLSessionConfiguration {
+    /// The `URLSession` configuration for a client of the server at `address`.
+    func urlSessionConfiguration(for address: URL? = nil) -> URLSessionConfiguration {
         let configuration = sessionConfiguration()
-        configuration.timeoutIntervalForRequest = Self.requestTimeout
+        let isHome = address.map { ServerAddressKind($0) == .local } ?? false
+        configuration.timeoutIntervalForRequest = isHome ? Self.homeRequestTimeout : Self.requestTimeout
         // Over HTTP/1.1, as through a tunnel, each connection carries one request at a time. A screen that opens
         // with a dozen small requests would otherwise queue behind iOS's default of a few connections per host.
         configuration.httpMaximumConnectionsPerHost = 10
