@@ -232,8 +232,9 @@ public struct Artwork: Sendable {
 }
 
 extension ImagePipeline {
-    /// The most image data the disk cache keeps.
-    nonisolated static let diskCacheLimit = 200 * 1024 * 1024
+    /// The most image data the disk cache keeps: room for every cover of a large library, which the app loads on home
+    /// Wi-Fi so screens away from home don't wait for pictures.
+    nonisolated static let diskCacheLimit = 1024 * 1024 * 1024
     /// The most memory decoded images keep, about 80 posters. Nuke's own limit is 15% of the device's memory, up to
     /// 768 MB, which ten minutes of browsing a large library fills. Images that drop out decode again from the disk
     /// cache, already sized for their views.

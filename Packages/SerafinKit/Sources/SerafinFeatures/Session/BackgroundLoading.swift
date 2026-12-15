@@ -63,10 +63,62 @@ extension AppSession {
             await artwork.prefetch(.poster, of: covers, limit: 120)
         }
 
+        // Everything, at home: every list in full and every cover, so the whole library opens at once when out.
+        if NetworkConditions.shared.isHome, !NetworkConditions.shared.isConstrained {
+            await scheduler.run(lane, key: "warm-everything", cooldown: all ? .zero : .seconds(12 * 3600)) {
+                await self.warmWholeLibrary(library: library, artwork: artwork)
+            }
+        }
+
         // Sharper pictures, once back home.
         if NetworkConditions.shared.isHome {
             await scheduler.run(lane, key: "upgrade-pictures", cooldown: all ? .zero : .seconds(600)) {
                 await artwork.upgradePictures(limit: 80)
+            }
+        }
+    }
+}
+
+extension AppSession {
+    /// Loads every list the Music, Books and library screens show, in full, and every cover in them. Covers already
+    /// kept aren't loaded again, so after the first time this only fetches what's new. Stops as soon as the device
+    /// leaves home.
+    fileprivate func warmWholeLibrary(library: LibraryRepository, artwork: Artwork) async {
+        let conditions = NetworkConditions.shared
+        func stillHome() -> Bool { conditions.isHome && !conditions.isConstrained && !Task.isCancelled }
+
+        for view in (try? await library.audioViews(.music)) ?? [] {
+            guard stillHome() else { return }
+            let albums = (try? await library.albums(in: view.id)) ?? []
+            let artists = (try? await library.artists(in: view.id)) ?? []
+            _ = try? await library.songs(in: view.id)
+            await artwork.prefetch(.poster, of: albums, limit: albums.count)
+            guard stillHome() else { return }
+            await artwork.prefetch(.poster, of: artists, limit: artists.count)
+        }
+        if stillHome(), let playlists = try? await library.musicPlaylists() {
+            await artwork.prefetch(.poster, of: playlists, limit: playlists.count)
+        }
+        for view in (try? await library.audioViews(.books)) ?? [] {
+            guard stillHome() else { return }
+            let covers = ((try? await library.audiobooks(in: view.id)) ?? []).map(\.first)
+            await artwork.prefetch(.poster, of: covers, limit: covers.count)
+        }
+
+        // Movies and shows: each library's grid, page by page as the grid asks for it, and the posters.
+        let media = LiveMediaSource(library: library)
+        let pageSize = LibraryModel.pageSize
+        for mediaLibrary in (try? await media.libraries()) ?? [] {
+            var start = 0
+            while stillHome() {
+                guard
+                    let page = try? await media.page(
+                        of: .library(mediaLibrary), options: GridOptions(), start: start, limit: pageSize)
+                else { break }
+                let sources = page.items.compactMap { $0?.source }
+                await artwork.prefetch(.poster, of: sources, limit: sources.count)
+                start += pageSize
+                if page.items.isEmpty || start >= page.total { break }
             }
         }
     }
