@@ -5,8 +5,9 @@ import Foundation
 /// loads. One folder per account, in the app's Caches folder, which iOS may empty when space runs low and Clear Cache
 /// in Settings empties too. Nothing here is secret: the same lists the screens show, never a token.
 struct DiskResponseCache: Sendable {
-    /// How long a saved answer is still worth showing.
-    static let maximumAge: TimeInterval = 7 * 24 * 3600
+    /// How long a saved answer is still worth showing. Screens refresh behind what they show, so an old list is only
+    /// ever on screen for a moment, and a month keeps every list instant even after time away.
+    static let maximumAge: TimeInterval = 30 * 24 * 3600
 
     let directory: URL
 
