@@ -17,6 +17,16 @@ public struct MusicRelease: Hashable, Sendable, Identifiable, Codable {
     public var coverURL: URL? { cover ?? URL(string: "https://coverartarchive.org/release-group/\(id)/front-250") }
 }
 
+/// An artist Lidarr knows of, from MusicBrainz, who may not be in the library yet.
+public struct MusicArtist: Hashable, Sendable, Identifiable, Codable {
+    /// The MusicBrainz artist ID.
+    public let id: String
+    public let name: String
+    /// What sets them apart from others of the same name, such as "Indian composer and playback singer".
+    public let disambiguation: String?
+    public let imageURL: URL?
+}
+
 /// A song found in Apple's music catalogue, which may not be in the library yet.
 public struct MusicTrack: Hashable, Sendable, Identifiable, Codable {
     /// Apple's ID for the song.
@@ -115,6 +125,57 @@ public enum MusicCatalogue {
     }
 
     private static let songAnswers = Answers<MusicTrack>()
+    private static let artistAnswers = Answers<MusicArtist>()
+    private static let releaseAnswers = Answers<MusicRelease>()
+
+    /// Artists matching `term`, from the music Lidarr knows of. Only the search term is sent.
+    public static func searchArtists(_ term: String) async throws -> [MusicArtist] {
+        let key = "artist:" + term.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard key.count > 7 else { return [] }
+        if let saved = await artistAnswers.saved(key) { return saved }
+        var components = URLComponents(string: "https://api.lidarr.audio/api/v0.4/search")
+        components?.queryItems = [URLQueryItem(name: "type", value: "artist"), URLQueryItem(name: "query", value: term)]
+        guard let url = components?.url else { return [] }
+        let (data, response) = try await session.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+            let found = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        else { return [] }
+        let artists = found.compactMap(artist(from:))
+        await artistAnswers.save(artists, for: key)
+        return artists
+    }
+
+    /// An artist's albums, EPs and singles that Lidarr can fetch, newest first.
+    public static func releases(of artist: MusicArtist) async throws -> [MusicRelease] {
+        let key = "releases:" + artist.id
+        if let saved = await releaseAnswers.saved(key) { return saved }
+        guard let url = URL(string: "https://api.lidarr.audio/api/v0.4/artist/\(artist.id)") else { return [] }
+        let (data, response) = try await session.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let albums = root["Albums"] as? [[String: Any]]
+        else { return [] }
+        let releases: [MusicRelease] = albums.compactMap { album in
+            guard let id = album["Id"] as? String, let title = album["Title"] as? String,
+                let type = album["Type"] as? String, ["Album", "EP", "Single"].contains(type),
+                Set(album["SecondaryTypes"] as? [String] ?? []).isSubset(of: allowedSecondaryTypes)
+            else { return nil }
+            let date = album["ReleaseDate"] as? String
+            let year = date.flatMap { $0.count >= 4 ? String($0.prefix(4)) : nil }.flatMap { $0 == "0001" ? nil : $0 }
+            return MusicRelease(id: id, title: title, artist: artist.name, type: type, year: year)
+        }
+        .sorted { ($0.year ?? "") > ($1.year ?? "") }
+        await releaseAnswers.save(releases, for: key)
+        return releases
+    }
+
+    private static func artist(from found: [String: Any]) -> MusicArtist? {
+        guard let id = found["id"] as? String, let name = found["artistname"] as? String else { return nil }
+        let images = found["images"] as? [[String: Any]] ?? []
+        let image = (images.first { ($0["CoverType"] as? String) == "Poster" } ?? images.first)?["Url"] as? String
+        let disambiguation = (found["disambiguation"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return MusicArtist(id: id, name: name, disambiguation: disambiguation, imageURL: image.flatMap(URL.init(string:)))
+    }
 
     /// Recent answers, so going back to a search doesn't ask again.
     private actor Answers<Value: Sendable> {

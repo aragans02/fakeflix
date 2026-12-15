@@ -208,7 +208,7 @@ import SwiftUI
     }
 
     /// Speaks the DJ's lines in the best English voice on the device, over the app's own audio session.
-    @MainActor private final class DJVoice: NSObject, AVSpeechSynthesizerDelegate {
+    @MainActor final class DJVoice: NSObject, AVSpeechSynthesizerDelegate {
         private let synthesizer = AVSpeechSynthesizer()
         private var finished: (() -> Void)?
 
@@ -218,21 +218,17 @@ import SwiftUI
             synthesizer.usesApplicationAudioSession = true
         }
 
-        /// The best British voice the device has, premium before enhanced before the default, else any English one.
-        private static var voice: AVSpeechSynthesisVoice? {
-            let voices = AVSpeechSynthesisVoice.speechVoices()
-            func best(_ language: String) -> AVSpeechSynthesisVoice? {
-                voices.filter { $0.language == language }.max { $0.quality.rawValue < $1.quality.rawValue }
-            }
-            return best("en-GB") ?? best("en-US") ?? AVSpeechSynthesisVoice(language: "en-GB")
-        }
+        /// The voice chosen in Settings, else the best British voice on the device, premium before enhanced before
+        /// the default, else any English one.
+        private static var voice: AVSpeechSynthesisVoice? { DJVoices.chosen }
 
-        func say(_ line: String, finished: @escaping () -> Void) {
+        func say(_ line: String, voice: AVSpeechSynthesisVoice? = nil, finished: @escaping () -> Void) {
             synthesizer.stopSpeaking(at: .immediate)
             self.finished = finished
             let utterance = AVSpeechUtterance(string: line)
-            utterance.voice = Self.voice
-            utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 1.02
+            utterance.voice = voice ?? Self.voice
+            utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+            utterance.pitchMultiplier = 1.0
             utterance.preUtteranceDelay = 0.4
             utterance.postUtteranceDelay = 0.2
             synthesizer.speak(utterance)
@@ -313,3 +309,43 @@ import SwiftUI
         }
     }
 #endif
+
+/// The English voices the DJ can speak in, the most natural first.
+enum DJVoices {
+    /// The key in `UserDefaults` for the voice chosen in Settings, by identifier.
+    static let key = "uk.aragan.fakeflix.dj.voiceID"
+
+    /// English voices, British first, then by quality: premium, then enhanced, then the default ones.
+    static var all: [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("en") && !$0.voiceTraits.contains(.isNoveltyVoice) }
+            .sorted {
+                if $0.quality != $1.quality { return $0.quality.rawValue > $1.quality.rawValue }
+                if ($0.language == "en-GB") != ($1.language == "en-GB") { return $0.language == "en-GB" }
+                return $0.name < $1.name
+            }
+    }
+
+    /// The voice chosen in Settings, or the best there is.
+    static var chosen: AVSpeechSynthesisVoice? {
+        if let id = UserDefaults.standard.string(forKey: key), let voice = AVSpeechSynthesisVoice(identifier: id) {
+            return voice
+        }
+        return all.first ?? AVSpeechSynthesisVoice(language: "en-GB")
+    }
+
+    /// Whether the device has a voice better than the default ones.
+    static var hasNaturalVoice: Bool { all.contains { $0.quality != .default } }
+
+    static func quality(_ voice: AVSpeechSynthesisVoice) -> String {
+        switch voice.quality {
+        case .premium: String(localized: "Premium", bundle: .module, comment: "Quality of a speaking voice.")
+        case .enhanced: String(localized: "Enhanced", bundle: .module, comment: "Quality of a speaking voice.")
+        default: String(localized: "Basic", bundle: .module, comment: "Quality of a speaking voice.")
+        }
+    }
+
+    static func region(_ voice: AVSpeechSynthesisVoice) -> String {
+        Locale.current.localizedString(forIdentifier: voice.language) ?? voice.language
+    }
+}

@@ -168,7 +168,7 @@ import SwiftUI
     }
 
     /// A release found beyond the library: its cover, title, artist, kind and year.
-    private struct ReleaseCard: View {
+    struct ReleaseCard: View {
         let release: MusicRelease
         let isRequested: Bool
 

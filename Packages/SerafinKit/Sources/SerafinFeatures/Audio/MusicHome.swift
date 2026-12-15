@@ -47,6 +47,7 @@ import SwiftUI
             case .imports: ImportsView()
             case .bookSeries(let series): BookSeriesView(series: series)
             case .importDetail(let saved): ImportDetailView(saved: saved)
+            case .remoteArtist(let artist): RemoteArtistView(artist: artist)
             }
         }
     }

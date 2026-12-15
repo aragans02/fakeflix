@@ -490,19 +490,9 @@ private struct ChapterList: View {
     var body: some View {
         ScrollViewReader { proxy in
             List(audio.chapters) { chapter in
-                Button {
+                PlayerChapterRow(audio: audio, chapter: chapter) {
                     audio.jump(to: chapter)
                     dismiss()
-                } label: {
-                    HStack {
-                        Text(chapter.displayTitle)
-                            .foregroundStyle(
-                                chapter.id == audio.currentChapter?.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                        Spacer()
-                        Text(AudioTime.clock(audio.end(of: chapter) - chapter.start))
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
                 }
                 .id(chapter.id)
             }
@@ -512,6 +502,26 @@ private struct ChapterList: View {
         }
         .navigationTitle(String(localized: "Chapters", bundle: .module, comment: "Title of the chapter list."))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// A row of the player's chapter list, on its own so only the rows on screen follow playback.
+private struct PlayerChapterRow: View {
+    let audio: AudioEngine
+    let chapter: AudioChapter
+    let jump: () -> Void
+
+    var body: some View {
+        Button(action: jump) {
+            HStack {
+                Text(chapter.displayTitle)
+                    .foregroundStyle(chapter.id == audio.currentChapter?.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                Spacer()
+                Text(AudioTime.clock(audio.end(of: chapter) - chapter.start))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

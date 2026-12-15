@@ -501,7 +501,24 @@ struct BookView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var parts: [BaseItemDto] { detailed ?? book.parts }
-    private var chapters: [AudioChapter] { AudioEngine.chapters(of: parts) }
+    /// The chapters with how long each runs, worked out once for the parts: a long book has thousands, and doing it
+    /// for every row as it's drawn froze the page.
+    @State private var listed: [(chapter: AudioChapter, length: Duration)] = []
+    @State private var listedFor: [String?] = []
+
+    private func listChapters() {
+        let ids = parts.map(\.id)
+        guard ids != listedFor || listed.isEmpty else { return }
+        listedFor = ids
+        let chapters = AudioEngine.chapters(of: parts)
+        listed = chapters.indices.map { i in
+            let chapter = chapters[i]
+            let end =
+                i + 1 < chapters.count && chapters[i + 1].part == chapter.part
+                ? chapters[i + 1].start : Ticks.duration(parts[chapter.part].runTimeTicks ?? 0)
+            return (chapter, end - chapter.start)
+        }
+    }
     private var isThisBookPlaying: Bool {
         audio?.kind == .audiobook && audio?.queue.map(\.id) == book.parts.map(\.id)
     }
@@ -598,6 +615,8 @@ struct BookView: View {
             ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: parts) }
         }
         .task { await loadDetails() }
+        .onAppear(perform: listChapters)
+        .onChange(of: detailed?.count) { listChapters() }
     }
 
     private var playTitle: String {
@@ -627,57 +646,21 @@ struct BookView: View {
     }
 
     @ViewBuilder private var chapterList: some View {
-        if chapters.count > 1 {
-            VStack(alignment: .leading, spacing: 0) {
+        if listed.count > 1 {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 Text(String(localized: "Chapters", bundle: .module, comment: "Heading over a book's chapters."))
                     .font(.title3.bold())
                     .padding(.bottom, 8)
-                ForEach(chapters) { chapter in
-                    Button {
-                        audio?.play(book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: chapter)
-                    } label: {
-                        HStack(spacing: 14) {
-                            Group {
-                                if isCurrent(chapter) {
-                                    Image(systemName: "speaker.wave.2.fill")
-                                        .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
-                                } else {
-                                    Text(String(chapter.id + 1))
-                                }
-                            }
-                            .font(.body.monospacedDigit())
-                            .foregroundStyle(isCurrent(chapter) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                            .frame(minWidth: 28, alignment: .leading)
-                            Text(chapter.displayTitle)
-                                .foregroundStyle(isCurrent(chapter) ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                            Spacer(minLength: 8)
-                            Text(AudioTime.clock(length(of: chapter)))
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 12)
-                        .contentShape(.rect)
+                ForEach(listed, id: \.chapter.id) { entry in
+                    BookChapterRow(
+                        chapter: entry.chapter, length: entry.length, bookPartIDs: book.parts.map(\.id)
+                    ) {
+                        audio?.play(
+                            book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: entry.chapter)
                     }
-                    .buttonStyle(.plain)
-                    Divider()
                 }
             }
         }
-    }
-
-    private func isCurrent(_ chapter: AudioChapter) -> Bool {
-        isThisBookPlaying && audio?.currentChapter?.id == chapter.id
-    }
-
-    /// How long a chapter runs: to the next chapter in its part, or to the part's end.
-    private func length(of chapter: AudioChapter) -> Duration {
-        let chapters = chapters
-        if chapter.id + 1 < chapters.count, chapters[chapter.id + 1].part == chapter.part {
-            return chapters[chapter.id + 1].start - chapter.start
-        }
-        return Ticks.duration(parts[chapter.part].runTimeTicks ?? 0) - chapter.start
     }
 
     private func loadDetails() async {
@@ -703,3 +686,49 @@ struct BookView: View {
     }
 }
 #endif
+
+/// A chapter in a book's list: number, title and length, and while this book plays, a speaker on the chapter playing.
+/// On its own so that only the rows on screen follow playback, not the whole list.
+private struct BookChapterRow: View {
+    let chapter: AudioChapter
+    let length: Duration
+    let bookPartIDs: [String?]
+    let play: () -> Void
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+    private var isCurrent: Bool {
+        guard let audio, audio.kind == .audiobook, audio.currentChapter?.id == chapter.id else { return false }
+        return audio.queue.map(\.id) == bookPartIDs
+    }
+
+    var body: some View {
+        let current = isCurrent
+        Button(action: play) {
+            HStack(spacing: 14) {
+                Group {
+                    if current {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
+                    } else {
+                        Text(String(chapter.id + 1))
+                    }
+                }
+                .font(.body.monospacedDigit())
+                .foregroundStyle(current ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .frame(minWidth: 28, alignment: .leading)
+                Text(chapter.displayTitle)
+                    .foregroundStyle(current ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Text(AudioTime.clock(length))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 12)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        Divider()
+    }
+}

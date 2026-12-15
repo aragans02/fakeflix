@@ -15,12 +15,14 @@ import SwiftUI
         case library(BaseItemDto)
         case song(MusicTrack)
         case release(MusicRelease)
+        case artist(MusicArtist)
 
         var id: String {
             switch self {
             case .library(let item): "l" + (item.id ?? "")
             case .song(let song): "s" + song.id
             case .release(let release): "r" + release.id
+            case .artist(let artist): "a" + artist.id
             }
         }
 
@@ -29,6 +31,7 @@ import SwiftUI
             case .library(let item): item.name ?? ""
             case .song(let song): song.title
             case .release(let release): release.title
+            case .artist(let artist): artist.name
             }
         }
 
@@ -50,11 +53,13 @@ import SwiftUI
             case .release(let release):
                 let kind = release.type == "Single" ? Self.word(.single) : release.type == "EP" ? "EP" : Self.word(.album)
                 return "\(kind) • \(release.artist)"
+            case .artist: return Self.word(.artist)
             }
         }
 
         var isArtist: Bool {
             if case .library(let item) = self { return item.type == .musicArtist }
+            if case .artist = self { return true }
             return false
         }
 
@@ -62,7 +67,7 @@ import SwiftUI
             switch self {
             case .library(let item): item.type == .audio
             case .song: true
-            case .release: false
+            case .release, .artist: false
             }
         }
 
@@ -72,6 +77,7 @@ import SwiftUI
             case .library(let item): item.albumArtist ?? item.artists?.first ?? ""
             case .song(let song): song.artist
             case .release(let release): release.artist
+            case .artist(let artist): artist.name
             }
         }
 
@@ -124,10 +130,12 @@ import SwiftUI
             var item: BaseItemDto?
             var song: MusicTrack?
             var release: MusicRelease?
+            var artist: MusicArtist?
 
             var hit: MusicHit? {
                 if let item { return .library(item) }
                 if let song { return .song(song) }
+                if let artist { return .artist(artist) }
                 return release.map(MusicHit.release)
             }
 
@@ -136,6 +144,7 @@ import SwiftUI
                 case .library(let item): self.item = item
                 case .song(let song): self.song = song
                 case .release(let release): self.release = release
+                case .artist(let artist): self.artist = artist
                 }
             }
         }
@@ -377,6 +386,11 @@ import SwiftUI
                         label
                     }
                     .buttonStyle(.plain)
+                case .artist(let artist):
+                    AudioLink(.remoteArtist(artist)) { label }
+                        .buttonStyle(.plain)
+                        .navigationLinkIndicatorVisibility(.hidden)
+                        .simultaneousGesture(TapGesture().onEnded { recents.add(hit) })
                 }
                 HitActions(hit: hit, isRequested: isRequested(hit)) { item in chosen = item }
                 if recent {
@@ -410,6 +424,7 @@ import SwiftUI
             case .library: false
             case .song(let song): requested.contains("s" + song.id) || requested.contains(song.link)
             case .release(let release): requested.contains("r" + release.id) || requested.contains(release.id)
+            case .artist: false
             }
         }
 
@@ -439,6 +454,7 @@ import SwiftUI
             async let inLibrary = try? library?.searchMusic(term, scope: .all)
             async let songs = try? MusicCatalogue.searchSongs(term)
             async let releases = try? MusicCatalogue.search(term)
+            async let artists = try? MusicCatalogue.searchArtists(term)
             async let askedSongs = library?.requestedSongLinks()
             async let askedReleases = library?.requestedReleaseIDs()
             let found = await inLibrary ?? []
@@ -455,10 +471,16 @@ import SwiftUI
                 .filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
                 .prefix(8)
                 .map(MusicHit.release)
+            // Artists not in the library, to open their page and request their music.
+            let libraryArtists = Set(found.filter { $0.type == .musicArtist }.map { PlaylistMatcher.normalised($0.name ?? "") })
+            let remoteArtists = (await artists ?? [])
+                .filter { !libraryArtists.contains(PlaylistMatcher.normalised($0.name)) }
+                .prefix(3)
+                .map(MusicHit.artist)
             requested.formUnion(await askedSongs ?? [])
             requested.formUnion(await askedReleases ?? [])
             guard !Task.isCancelled else { return }
-            hits = Self.ranked(found.map(MusicHit.library) + remoteSongs + remoteReleases, term: term)
+            hits = Self.ranked(found.map(MusicHit.library) + remoteArtists + remoteSongs + remoteReleases, term: term)
         }
 
         /// With no connection, what's downloaded that matches.
@@ -522,6 +544,7 @@ import SwiftUI
                     symbol: item.type == .musicArtist ? "music.mic" : item.type == .playlist ? "music.note.list" : "music.note")
             case .song(let song): RemoteCover(url: song.coverURL)
             case .release(let release): RemoteCover(url: release.coverURL)
+            case .artist(let artist): RemoteCover(url: artist.imageURL)
             }
         }
     }
@@ -622,6 +645,8 @@ import SwiftUI
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Request", bundle: .module, comment: "Button."))
+            case .artist:
+                EmptyView()
             }
         }
 
@@ -631,6 +656,132 @@ import SwiftUI
                 .foregroundStyle(done ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
                 .frame(width: 40, height: 44)
                 .contentShape(.rect)
+        }
+    }
+
+    // MARK: - An artist not in the library
+
+    /// An artist from the music Lidarr knows of: photo, their popular songs and their releases, each to request; and,
+    /// when some of their music is already here, a way to it.
+    struct RemoteArtistView: View {
+        let artist: MusicArtist
+        @Environment(\.audioLibrary) private var library
+        @State private var songs: [MusicTrack] = []
+        @State private var releases: [MusicRelease] = []
+        @State private var inLibrary: BaseItemDto?
+        @State private var requested: Set<String> = []
+        @State private var chosen: MusicRequestItem?
+        @State private var isLoading = true
+
+        var body: some View {
+            List {
+                VStack(spacing: 10) {
+                    RemoteCover(url: artist.imageURL)
+                        .frame(width: 180, height: 180)
+                        .clipShape(.circle)
+                    Text(artist.name).font(.title.bold()).multilineTextAlignment(.center)
+                    if let about = artist.disambiguation {
+                        Text(about).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    if let inLibrary {
+                        AudioLink(.artist(inLibrary)) {
+                            Label(
+                                String(localized: "In Your Library", bundle: .module, comment: "Link to an artist's page in the library."),
+                                systemImage: "music.note.house")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .navigationLinkIndicatorVisibility(.hidden)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
+                if isLoading {
+                    ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
+                if !songs.isEmpty {
+                    Section {
+                        ForEach(songs.prefix(10)) { song in
+                            HStack(spacing: 8) {
+                                Button {
+                                    chosen = .song(song)
+                                } label: {
+                                    HitLabel(hit: .song(song))
+                                }
+                                .buttonStyle(.plain)
+                                HitActions(hit: .song(song), isRequested: requested.contains("s" + song.id) || requested.contains(song.link)) {
+                                    chosen = $0
+                                }
+                            }
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                    } header: {
+                        heading(String(localized: "Popular", bundle: .module, comment: "Heading over an artist's popular songs."))
+                    }
+                }
+                releaseSection(
+                    String(localized: "Albums", bundle: .module, comment: "Heading over an artist's albums."),
+                    releases.filter { $0.type == "Album" })
+                releaseSection(
+                    String(localized: "Singles and EPs", bundle: .module, comment: "Heading over an artist's singles and EPs."),
+                    releases.filter { $0.type != "Album" })
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .themeBackground()
+            .navigationTitle(artist.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .task { await load() }
+            .sheet(item: $chosen) { item in
+                MusicRequestSheet(item: item, isRequested: requested.contains(item.id)) { requested.insert(item.id) }
+            }
+        }
+
+        @ViewBuilder private func releaseSection(_ title: String, _ releases: [MusicRelease]) -> some View {
+            if !releases.isEmpty {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(releases) { release in
+                                Button {
+                                    chosen = .release(release)
+                                } label: {
+                                    ReleaseCard(release: release, isRequested: requested.contains("r" + release.id) || requested.contains(release.id))
+                                        .frame(width: 140)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                } header: {
+                    heading(title)
+                }
+            }
+        }
+
+        private func heading(_ text: String) -> some View {
+            Text(text).font(.title2.bold()).foregroundStyle(.primary).textCase(nil)
+        }
+
+        private func load() async {
+            defer { isLoading = false }
+            async let found = try? MusicCatalogue.releases(of: artist)
+            async let tracks = try? MusicCatalogue.searchSongs(artist.name)
+            async let here = try? library?.searchMusic(artist.name, scope: .artists)
+            async let askedSongs = library?.requestedSongLinks()
+            async let askedReleases = library?.requestedReleaseIDs()
+            let name = PlaylistMatcher.normalised(artist.name)
+            inLibrary = (await here ?? []).first { PlaylistMatcher.normalised($0.name ?? "") == name }
+            songs = (await tracks ?? []).filter { PlaylistMatcher.normalised($0.artist).contains(name) }
+            releases = await found ?? []
+            requested.formUnion(await askedSongs ?? [])
+            requested.formUnion(await askedReleases ?? [])
         }
     }
 #endif

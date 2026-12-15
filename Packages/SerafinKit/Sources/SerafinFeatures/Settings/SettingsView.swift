@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import SerafinCore
 import SerafinDesign
@@ -597,11 +598,85 @@ private struct MusicSettingsSection: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            #if os(iOS)
+                if djVoice {
+                    NavigationLink {
+                        DJVoicePicker()
+                    } label: {
+                        LabeledContent(
+                            String(localized: "DJ's Voice", bundle: .module, comment: "Setting: which voice the DJ uses."),
+                            value: DJVoices.chosen?.name ?? "")
+                    }
+                }
+            #endif
         } header: {
             Text(String(localized: "Music", bundle: .module, comment: "Settings section header."))
         }
     }
 }
+
+#if os(iOS)
+    /// The voices the DJ can use, the most natural first, each with a preview; and where to get better ones.
+    private struct DJVoicePicker: View {
+        @AppStorage(DJVoices.key) private var chosenID = ""
+        @State private var voices = DJVoices.all
+        @State private var speaker = DJVoice()
+
+        var body: some View {
+            List {
+                if !DJVoices.hasNaturalVoice {
+                    Section {
+                        Label(
+                            String(
+                                localized: "Only basic voices are on this iPhone, which sound robotic. For a natural voice, download a Premium or Enhanced English (UK) voice, then choose it here.",
+                                bundle: .module, comment: "Advice when no natural voice is installed."),
+                            systemImage: "waveform.badge.exclamationmark")
+                    }
+                }
+                Section {
+                    ForEach(voices, id: \.identifier) { voice in
+                        HStack {
+                            Button {
+                                chosenID = voice.identifier
+                                preview(voice)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(voice.name).foregroundStyle(.primary)
+                                    Text("\(DJVoices.quality(voice)) · \(DJVoices.region(voice))")
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            Spacer()
+                            if voice.identifier == (DJVoices.chosen?.identifier ?? "") {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                            Button {
+                                preview(voice)
+                            } label: {
+                                Image(systemName: "play.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(String(localized: "Preview", bundle: .module, comment: "Plays a sample of a voice."))
+                        }
+                    }
+                } footer: {
+                    Text(
+                        String(
+                            localized: "More voices: iOS Settings › Accessibility › Spoken Content › Voices › English. Premium voices sound the most natural. New ones show here once downloaded.",
+                            bundle: .module, comment: "Where to download more voices."))
+                }
+            }
+            .navigationTitle(String(localized: "DJ's Voice", bundle: .module, comment: "Screen title."))
+            .onAppear { voices = DJVoices.all }
+        }
+
+        private func preview(_ voice: AVSpeechSynthesisVoice) {
+            speaker.say("Hey, it's your DJ. Up next, some songs you've had on repeat lately.", voice: voice) {}
+        }
+    }
+#endif
 
 /// How books play: skip lengths, the scrubber, sleep timers, and keeping the screen on.
 private struct BooksSection: View {

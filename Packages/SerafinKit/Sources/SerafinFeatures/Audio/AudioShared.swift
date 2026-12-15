@@ -56,6 +56,8 @@ enum AudioRoute: Hashable {
     case imports
     case bookSeries(BookSeries)
     case importDetail(PlaylistImport)
+    /// An artist not in the library, from the music Lidarr knows of.
+    case remoteArtist(MusicArtist)
 }
 
 /// The lists the Music tab's home links to.
