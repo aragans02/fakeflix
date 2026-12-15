@@ -1,0 +1,1156 @@
+import JellyfinAPI
+import SerafinCore
+import SerafinDesign
+import SerafinPlayback
+import SwiftUI
+
+// The audio screens use iOS-only navigation and controls; the package's macOS build, for tests, leaves them out.
+#if os(iOS)
+
+    // MARK: - Sections
+
+    /// One of the music lists.
+    struct MusicSectionView: View {
+        let section: MusicSection
+
+        var body: some View {
+            Group {
+                switch section {
+                case .albums: AlbumsList()
+                case .artists: ArtistsList()
+                case .songs: SongsList()
+                case .genres: GenresList()
+                case .playlists: PlaylistsList()
+                case .favourites: FavouritesView()
+                case .downloaded: DownloadedMusicView()
+                }
+            }
+            .navigationTitle(section.title)
+        }
+    }
+
+    struct AlbumsList: View {
+        enum Sort: Hashable { case name, artist, added, year }
+        @Environment(\.audioLibrary) private var library
+        @Environment(\.musicViewID) private var viewID
+        @State private var albums: Loadable<[BaseItemDto]> = .loading
+        @State private var sort = Sort.name
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+        @State private var filter = ""
+
+        var body: some View {
+            LoadedList(state: albums, retry: load) { albums in
+                ScrollView {
+                    AlbumGrid(albums: albums.filtered(by: filter))
+                        .padding()
+                }
+            }
+            .searchable(text: $filter)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Picker(selection: $sort) {
+                            Text(String(localized: "Name", bundle: .module, comment: "Sort order.")).tag(Sort.name)
+                            Text(String(localized: "Artist", bundle: .module, comment: "Sort order.")).tag(Sort.artist)
+                            Text(String(localized: "Recently Added", bundle: .module, comment: "Sort order.")).tag(
+                                Sort.added)
+                            Text(String(localized: "Year", bundle: .module, comment: "Sort order.")).tag(Sort.year)
+                        } label: {
+                            EmptyView()
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .accessibilityLabel(
+                                String(localized: "Sort By", bundle: .module, comment: "Menu of sort orders."))
+                    }
+                }
+            }
+            .task(id: sort) { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private func load() async {
+            guard let library else { return }
+            if musicIsOffline, let downloads {
+                let found = downloads.offlineAlbums
+                let sorted: [BaseItemDto] =
+                    switch sort {
+                    case .name, .year: found.sorted { ($0.name ?? "") < ($1.name ?? "") }
+                    case .artist: found.sorted { ($0.albumArtist ?? "") < ($1.albumArtist ?? "") }
+                    case .added: found
+                    }
+                albums = .loaded(sorted)
+                return
+            }
+            let (fields, ascending): ([ItemSortBy], Bool) =
+                switch sort {
+                case .name: ([.sortName], true)
+                case .artist: ([.albumArtist, .sortName], true)
+                case .added: ([.dateCreated], false)
+                case .year: ([.productionYear, .sortName], false)
+                }
+            do {
+                albums = .loaded(try await library.albums(in: viewID, sortBy: fields, ascending: ascending))
+            } catch is CancellationError {
+            } catch {
+                albums = .failed(UserMessage(error).message)
+            }
+        }
+    }
+
+    struct ArtistsList: View {
+        @Environment(\.audioLibrary) private var library
+        @Environment(\.musicViewID) private var viewID
+        @State private var artists: Loadable<[BaseItemDto]> = .loading
+        @State private var filter = ""
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        var body: some View {
+            LoadedList(state: artists, retry: load) { artists in
+                List(artists.filtered(by: filter), id: \.id) { artist in
+                    AudioLink(AudioRoute.artist(artist)) {
+                        ArtistRowLabel(artist: artist)
+                    }
+                }
+                .listStyle(.plain)
+            }
+            .searchable(text: $filter)
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private func load() async {
+            guard let library else { return }
+            if musicIsOffline, let downloads { return artists = .loaded(downloads.offlineArtists) }
+            do {
+                artists = .loaded(try await library.artists(in: viewID))
+            } catch is CancellationError {
+            } catch {
+                artists = .failed(UserMessage(error).message)
+            }
+        }
+    }
+
+    struct ArtistRowLabel: View {
+        let artist: BaseItemDto
+
+        var body: some View {
+            HStack(spacing: 12) {
+                AudioCover(item: artist, cornerRadius: 28, symbol: "music.mic")
+                    .frame(width: 56)
+                Text(artist.name ?? "")
+                    .font(.body)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    struct SongsList: View {
+        @Environment(\.audioLibrary) private var library
+        @Environment(\.musicViewID) private var viewID
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @State private var songs: Loadable<[BaseItemDto]> = .loading
+        @State private var filter = ""
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        var body: some View {
+            LoadedList(state: songs, retry: load) { songs in
+                SongList(songs: songs.filtered(by: filter))
+            }
+            .searchable(text: $filter)
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private func load() async {
+            guard let library else { return }
+            if musicIsOffline, let downloads {
+                return songs = .loaded(downloads.songs.sorted { ($0.name ?? "") < ($1.name ?? "") })
+            }
+            do {
+                songs = .loaded(try await library.songs(in: viewID))
+            } catch is CancellationError {
+            } catch {
+                songs = .failed(UserMessage(error).message)
+            }
+        }
+    }
+
+    /// Songs under Play and Shuffle, each playing the list from itself.
+    struct SongList: View {
+        let songs: [BaseItemDto]
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+        var body: some View {
+            List {
+                PlayShuffleButtons(songs: songs)
+                    .listRowSeparator(.hidden)
+                ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
+                    SongRow(song: song, showsCover: true) {
+                        audio?.play(songs: songs, startingAt: offset)
+                    }
+                }
+            }
+            .listStyle(.plain)
+        }
+    }
+
+    /// A genre's albums, with a mix of the genre.
+    struct GenreView: View {
+        let genre: BaseItemDto
+        @Environment(\.audioLibrary) private var library
+        @Environment(\.musicViewID) private var viewID
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @State private var albums: Loadable<[BaseItemDto]> = .loading
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        var body: some View {
+            LoadedList(state: albums, retry: load) { albums in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Button {
+                            Task { await playMix() }
+                        } label: {
+                            Label(
+                                String(localized: "Play Genre Mix", bundle: .module, comment: "Button."),
+                                systemImage: "dot.radiowaves.left.and.right"
+                            )
+                            .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.large)
+                        AlbumGrid(albums: albums)
+                    }
+                    .padding()
+                }
+            }
+            .navigationTitle(genre.name ?? "")
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private func load() async {
+            guard let library, let id = genre.id else { return }
+            if musicIsOffline, let downloads {
+                let ids = Set(downloads.songs.filter { song in MixMaker.genres(of: song).values.contains { $0.caseInsensitiveCompare(genre.name ?? "") == .orderedSame } }.compactMap(\.albumID))
+                return albums = .loaded(downloads.offlineAlbums.filter { $0.id.map(ids.contains) ?? false })
+            }
+            do {
+                albums = .loaded(try await library.albums(inGenre: id, viewID: viewID))
+            } catch is CancellationError {
+            } catch {
+                albums = .failed(UserMessage(error).message)
+            }
+        }
+
+        private func playMix() async {
+            guard let library, let audio, let id = genre.id else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.songs.filter { song in MixMaker.genres(of: song).values.contains { $0.caseInsensitiveCompare(genre.name ?? "") == .orderedSame } }.shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
+            if let songs = try? await library.genreMix(id), !songs.isEmpty { audio.play(songs: songs) }
+        }
+    }
+
+    struct PlaylistsList: View {
+        @Environment(\.audioLibrary) private var library
+        @State private var playlists: Loadable<[BaseItemDto]> = .loading
+        @State private var naming = false
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+        @State private var name = ""
+
+        var body: some View {
+            LoadedList(
+                state: playlists, retry: load,
+                emptyTitle: String(localized: "No Playlists", bundle: .module, comment: "Shown with no playlists.")
+            ) { playlists in
+                List {
+                    ForEach(playlists, id: \.id) { playlist in
+                        AudioLink(AudioRoute.playlist(playlist)) {
+                            PlaylistRowLabel(playlist: playlist)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let doomed = offsets.map { playlists[$0] }
+                        Task { await delete(doomed) }
+                    }
+                }
+                .listStyle(.plain)
+            }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu {
+                        Button {
+                            naming = true
+                        } label: {
+                            Label(
+                                String(localized: "New Playlist", bundle: .module, comment: "Button."),
+                                systemImage: "plus")
+                        }
+                        AudioLink(AudioRoute.imports) {
+                            Label(
+                                String(localized: "Import from Spotify or Apple Music", bundle: .module, comment: "Button."),
+                                systemImage: "square.and.arrow.down")
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .accessibilityLabel(String(localized: "Add Playlist", bundle: .module, comment: "Button."))
+                    }
+                }
+            }
+            .alert(String(localized: "New Playlist", bundle: .module, comment: "Alert title."), isPresented: $naming) {
+                TextField(String(localized: "Name", bundle: .module, comment: "Playlist name field."), text: $name)
+                Button(String(localized: "Create", bundle: .module, comment: "Button that makes a playlist.")) {
+                    Task { await create() }
+                }
+                Button(String(localized: "Cancel", bundle: .module, comment: "Button."), role: .cancel) {}
+            }
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private func load() async {
+            guard let library else { return }
+            if musicIsOffline, let downloads { return playlists = .loaded(downloads.offlinePlaylists) }
+            do {
+                playlists = .loaded(try await library.musicPlaylists())
+            } catch is CancellationError {
+            } catch {
+                playlists = .failed(UserMessage(error).message)
+            }
+        }
+
+        private func create() async {
+            let name = name.trimmingCharacters(in: .whitespaces)
+            self.name = ""
+            guard let library, !name.isEmpty else { return }
+            _ = try? await library.createPlaylist(named: name, songIDs: [])
+            await load()
+        }
+
+        private func delete(_ playlists: [BaseItemDto]) async {
+            guard let library else { return }
+            for id in playlists.compactMap(\.id) { try? await library.deletePlaylist(id) }
+            await load()
+        }
+    }
+
+    struct PlaylistRowLabel: View {
+        let playlist: BaseItemDto
+
+        var body: some View {
+            HStack(spacing: 12) {
+                AudioCover(item: playlist, cornerRadius: 8, symbol: "music.note.list")
+                    .frame(width: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(playlist.name ?? "")
+                    if let count = playlist.childCount {
+                        Text(String(localized: "\(count) songs", bundle: .module, comment: "Songs in a playlist."))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A playlist's songs: play, shuffle, remove with a swipe.
+    struct PlaylistView: View {
+        let playlist: BaseItemDto
+        @Environment(\.audioLibrary) private var library
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @State private var songs: Loadable<[BaseItemDto]> = .loading
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        var body: some View {
+            LoadedList(state: songs, retry: load) { songs in
+                List {
+                    VStack(spacing: 12) {
+                        Group {
+                            if playlist.name == LibraryRepository.onRepeatName {
+                                // The name is written under the cover, so the cover goes without it.
+                                OnRepeatCover(compact: true).clipShape(.rect(cornerRadius: 16, style: .continuous))
+                            } else {
+                                AudioCover(item: playlist, cornerRadius: 16, symbol: "music.note.list")
+                            }
+                        }
+                        .frame(maxWidth: 220)
+                        .frame(maxWidth: .infinity)
+                        Text(playlist.name ?? "")
+                            .font(.title2.bold())
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        PlayShuffleButtons(songs: songs)
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
+                        SongRow(song: song, showsCover: true) {
+                            audio?.play(songs: songs, startingAt: offset)
+                        }
+                    }
+                    .onDelete { offsets in
+                        let removed = offsets.map { songs[$0] }
+                        Task { await remove(removed) }
+                    }
+                }
+                .listStyle(.plain)
+            }
+            .toolbar {
+                if case .loaded(let songs) = songs {
+                    ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: songs, collection: playlist) }
+                }
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private func load() async {
+            guard let library, let id = playlist.id else { return }
+            if musicIsOffline, let downloads {
+                // The playlist as saved with its download, or as last seen, with only the songs that are here.
+                let seen = (try? await library.playlistSongs(id)).map(downloads.onlyDownloaded) ?? []
+                return songs = .loaded(seen.isEmpty ? downloads.savedSongs(of: id) ?? [] : seen)
+            }
+            do {
+                songs = .loaded(try await library.playlistSongs(id))
+            } catch is CancellationError {
+            } catch {
+                songs = .failed(UserMessage(error).message)
+            }
+        }
+
+        private func remove(_ removed: [BaseItemDto]) async {
+            guard let library, let id = playlist.id else { return }
+            try? await library.removeFromPlaylist(id, entryIDs: removed.compactMap(\.playlistItemID))
+            await load()
+        }
+    }
+
+    /// Favourite songs, albums and artists.
+    struct FavouritesView: View {
+        enum Kind: Hashable { case songs, albums, artists }
+        struct Found {
+            let songs: [BaseItemDto]
+            let albums: [BaseItemDto]
+            let artists: [BaseItemDto]
+        }
+
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+        @Environment(\.audioLibrary) private var library
+        @Environment(\.musicViewID) private var viewID
+        @State private var favourites: Loadable<Found> = .loading
+        @State private var kind = Kind.songs
+
+        var body: some View {
+            VStack(spacing: 0) {
+                Picker(selection: $kind) {
+                    Text(MusicSection.songs.title).tag(Kind.songs)
+                    Text(MusicSection.albums.title).tag(Kind.albums)
+                    Text(MusicSection.artists.title).tag(Kind.artists)
+                } label: {
+                    EmptyView()
+                }
+                .pickerStyle(.segmented)
+                .padding()
+                LoadedList(state: favourites, retry: load) { found in
+                    switch kind {
+                    case .songs:
+                        SongList(songs: found.songs)
+                    case .albums:
+                        ScrollView { AlbumGrid(albums: found.albums).padding() }
+                    case .artists:
+                        List(found.artists, id: \.id) { artist in
+                            AudioLink(AudioRoute.artist(artist)) { ArtistRowLabel(artist: artist) }
+                        }
+                        .listStyle(.plain)
+                    }
+                }
+            }
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private func load() async {
+            guard let library else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.songs.filter { $0.userData?.isFavorite == true }
+                return favourites = .loaded(Found(songs: songs, albums: [], artists: []))
+            }
+            do {
+                let found = try await library.musicFavourites(in: viewID)
+                favourites = .loaded(Found(songs: found.songs, albums: found.albums, artists: found.artists))
+            } catch is CancellationError {
+            } catch {
+                favourites = .failed(UserMessage(error).message)
+            }
+        }
+    }
+
+    // MARK: - Search
+
+    /// What a music search finds, by kind.
+    struct MusicSearchResults: View {
+        let term: String
+        let scope: MusicSearchScope
+        @Environment(\.audioLibrary) private var library
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @State private var results: Loadable<[BaseItemDto]> = .loading
+
+        var body: some View {
+            LoadedList(
+                state: results, retry: search,
+                emptyTitle: String(localized: "No Results", bundle: .module, comment: "Search found nothing.")
+            ) { found in
+                SearchSections(found: found)
+            }
+            .task(id: "\(term)|\(scope)") {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                await search()
+            }
+        }
+
+        private func search() async {
+            guard let library else { return }
+            do {
+                results = .loaded(try await library.searchMusic(term, scope: scope))
+            } catch is CancellationError {
+            } catch {
+                results = .failed(UserMessage(error).message)
+            }
+        }
+    }
+
+    struct SearchSections: View {
+        let found: [BaseItemDto]
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+        var body: some View {
+            let artists = found.filter { $0.type == .musicArtist }
+            let albums = found.filter { $0.type == .musicAlbum }
+            let songs = found.filter { $0.type == .audio }
+            let playlists = found.filter { $0.type == .playlist }
+            List {
+                if !artists.isEmpty {
+                    Section(MusicSection.artists.title) {
+                        ForEach(Array(artists.prefix(8)), id: \.id) { artist in
+                            AudioLink(AudioRoute.artist(artist)) { ArtistRowLabel(artist: artist) }
+                        }
+                    }
+                }
+                if !albums.isEmpty {
+                    Section(MusicSection.albums.title) {
+                        ForEach(Array(albums.prefix(12)), id: \.id) { album in
+                            AudioLink(AudioRoute.album(album)) {
+                                HStack(spacing: 12) {
+                                    AudioCover(item: album, cornerRadius: 6).frame(width: 52)
+                                    VStack(alignment: .leading) {
+                                        Text(album.name ?? "")
+                                        Text(album.albumArtist ?? "")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if !songs.isEmpty {
+                    Section(MusicSection.songs.title) {
+                        ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
+                            SongRow(song: song, showsCover: true) {
+                                audio?.play(songs: songs, startingAt: offset)
+                            }
+                        }
+                    }
+                }
+                if !playlists.isEmpty {
+                    Section(MusicSection.playlists.title) {
+                        ForEach(playlists, id: \.id) { playlist in
+                            AudioLink(AudioRoute.playlist(playlist)) {
+                                PlaylistRowLabel(playlist: playlist)
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.plain)
+        }
+    }
+
+    // MARK: - Shared pieces
+
+    /// A list that shows loading, failure and empty states for itself.
+    struct LoadedList<Value, Content: View>: View {
+        let state: Loadable<Value>
+        let retry: () async -> Void
+        var emptyTitle: String? = nil
+        @ViewBuilder let content: (Value) -> Content
+
+        var body: some View {
+            switch state {
+            case .loading:
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let message):
+                AudioUnavailable(
+                    title: String(localized: "Couldn't Load Music", bundle: .module, comment: "Music failure title."),
+                    symbol: "exclamationmark.triangle", message: message
+                ) { Task { await retry() } }
+            case .loaded(let value):
+                if let emptyTitle, (value as? [BaseItemDto])?.isEmpty == true {
+                    ContentUnavailableView(emptyTitle, systemImage: "music.note")
+                } else {
+                    content(value)
+                }
+            }
+        }
+    }
+
+    /// The row over a list of songs, laid out like a streaming service's: how many songs and how long on the left,
+    /// Shuffle and a big round Play on the right.
+    struct PlayShuffleButtons: View {
+        let songs: [BaseItemDto]
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+        private var summary: String {
+            let ticks = songs.compactMap(\.runTimeTicks).reduce(0, +)
+            let count = String(localized: "\(songs.count) songs", bundle: .module, comment: "Number of songs in a list.")
+            guard ticks > 0 else { return count }
+            return "\(count) · \(AudioTime.length(Ticks.duration(ticks)))"
+        }
+
+        var body: some View {
+            HStack(spacing: 20) {
+                Text(summary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Button {
+                    audio?.play(songs: songs, shuffled: true)
+                } label: {
+                    Image(systemName: "shuffle")
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel(String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."))
+                Button {
+                    audio?.play(songs: songs)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 56)
+                        .background(.tint, in: .circle)
+                        .contentShape(.circle)
+                }
+                .accessibilityLabel(String(localized: "Play", bundle: .module, comment: "Button that starts playback."))
+                .sensoryFeedback(.impact, trigger: audio?.current?.id)
+            }
+            .buttonStyle(.plain)
+            .disabled(songs.isEmpty)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    /// An album's cover, title and artist, opening the album.
+    struct AlbumCard: View {
+        let album: BaseItemDto
+
+        var body: some View {
+            AudioLink(AudioRoute.album(album)) {
+                VStack(alignment: .leading, spacing: 4) {
+                    AudioCover(item: album)
+                    Text(album.name ?? "")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(album.albumArtist ?? album.productionYear.map(String.init) ?? "")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .hoverEffect(.lift)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Albums in a grid of covers, each opening its album.
+    struct AlbumGrid: View {
+        let albums: [BaseItemDto]
+
+        var body: some View {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16, alignment: .top)], spacing: 20) {
+                ForEach(albums, id: \.id) { album in
+                    AlbumCard(album: album)
+                }
+            }
+        }
+    }
+
+    /// One song in a list, with its number or cover, its name, its artist and how long it runs. Long-press for
+    /// favourite, playlist, mix and queue actions.
+    struct SongRow: View {
+        let song: BaseItemDto
+        var showsCover = false
+        var showsArtist = true
+        let play: () -> Void
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @Environment(MusicFavourites.self) private var favourites: MusicFavourites?
+        @Environment(\.musicViewID) private var viewID
+        @Environment(\.audioLibrary) private var library
+        @State private var addingToPlaylist = false
+        @State private var queued = 0
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        private var isCurrent: Bool { audio?.current?.id == song.id }
+
+        /// Every artist on the song, as "benny blanco, Juice WRLD".
+        private var artistLine: String {
+            let names = song.artists ?? []
+            return names.isEmpty ? (song.albumArtist ?? "") : names.joined(separator: ", ")
+        }
+
+        var body: some View {
+            HStack(spacing: 8) {
+                Button(action: play) {
+                    HStack(spacing: 14) {
+                        if showsCover {
+                            AudioCover(item: song, cornerRadius: 4).frame(width: 52)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(song.name ?? "")
+                                .font(.body)
+                                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                                .lineLimit(1)
+                            HStack(spacing: 5) {
+                                if isCurrent {
+                                    Image(systemName: "waveform")
+                                        .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
+                                        .foregroundStyle(.tint)
+                                }
+                                if downloads?.isDownloaded(song.id) == true {
+                                    Image(systemName: "arrow.down.circle.fill")
+                                        .foregroundStyle(.tint)
+                                        .accessibilityLabel(
+                                            String(localized: "Downloaded", bundle: .module, comment: "Marker."))
+                                }
+                                if favourites?.isFavourite(song) == true {
+                                    Image(systemName: "heart.fill")
+                                        .foregroundStyle(.tint)
+                                        .accessibilityLabel(
+                                            String(localized: "Favourite", bundle: .module, comment: "Marker."))
+                                }
+                                if showsArtist {
+                                    Text(artistLine)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .font(.subheadline)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Menu {
+                    menu
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 44)
+                        .contentShape(.rect)
+                }
+                .tint(.secondary)
+                .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
+            }
+            .padding(.vertical, 4)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            // Swipe right to play it next, left to add it to the end of the queue.
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button {
+                    audio?.playNext([song])
+                    queued += 1
+                } label: {
+                    Label(
+                        String(localized: "Play Next", bundle: .module, comment: "Swipe action."),
+                        systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+                .tint(.accentColor)
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button {
+                    audio?.addToQueue([song])
+                    queued += 1
+                } label: {
+                    Label(
+                        String(localized: "Add to Queue", bundle: .module, comment: "Swipe action."),
+                        systemImage: "text.line.last.and.arrowtriangle.forward")
+                }
+                .tint(.indigo)
+            }
+            .sensoryFeedback(.success, trigger: queued)
+            .contextMenu { menu }
+            .sheet(isPresented: $addingToPlaylist) {
+                AddToPlaylistSheet(songIDs: song.id.map { [$0] } ?? [])
+            }
+        }
+
+        @ViewBuilder private var menu: some View {
+            DownloadMenuItems(items: [song])
+            Button {
+                favourites?.toggle(song, library: library)
+            } label: {
+                if favourites?.isFavourite(song) == true {
+                    Label(
+                        String(localized: "Remove from Favourites", bundle: .module, comment: "Button."),
+                        systemImage: "heart.slash")
+                } else {
+                    Label(
+                        String(localized: "Add to Favourites", bundle: .module, comment: "Button."),
+                        systemImage: "heart")
+                }
+            }
+            Button {
+                addingToPlaylist = true
+            } label: {
+                Label(
+                    String(localized: "Add to Playlist…", bundle: .module, comment: "Menu item."),
+                    systemImage: "text.badge.plus")
+            }
+            Button {
+                startMix()
+            } label: {
+                Label(
+                    String(localized: "Start Mix", bundle: .module, comment: "Menu item that plays similar songs."),
+                    systemImage: "dot.radiowaves.left.and.right")
+            }
+            Divider()
+            Button {
+                audio?.playNext([song])
+            } label: {
+                Label(
+                    String(localized: "Play Next", bundle: .module, comment: "Menu item that queues a song next."),
+                    systemImage: "text.line.first.and.arrowtriangle.forward")
+            }
+            Button {
+                audio?.addToQueue([song])
+            } label: {
+                Label(
+                    String(localized: "Add to Queue", bundle: .module, comment: "Menu item that queues a song last."),
+                    systemImage: "text.line.last.and.arrowtriangle.forward")
+            }
+        }
+
+        private func startMix() {
+            guard let library, let audio else { return }
+            Task {
+                if let mix = try? await library.smartMix(from: song, in: viewID), !mix.isEmpty { audio.play(songs: mix) }
+            }
+        }
+    }
+
+    // MARK: - Album and artist
+
+    /// An album: its cover, Play and Shuffle, and its songs.
+    struct AlbumView: View {
+        let album: BaseItemDto
+        @Environment(\.musicViewID) private var viewID
+        @Environment(\.audioLibrary) private var library
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @State private var tracks: Loadable<[BaseItemDto]> = .loading
+        @State private var addingToPlaylist = false
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        var body: some View {
+            // A list, not a scroll view, so songs can be swiped to the queue.
+            List {
+                VStack(spacing: 16) {
+                    AudioCover(item: album, cornerRadius: 14)
+                        .frame(maxWidth: 280)
+                        .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
+                        .padding(.top, 8)
+                    header
+                    PlayShuffleButtons(songs: loadedTracks)
+                }
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                trackList
+            }
+            .listStyle(.plain)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: loadedTracks, collection: album) }
+                ToolbarItem(placement: .primaryAction) { FavouriteButton(item: album) }
+                ToolbarItem(placement: .primaryAction) { albumMenu }
+            }
+            .sheet(isPresented: $addingToPlaylist) {
+                AddToPlaylistSheet(songIDs: loadedTracks.compactMap(\.id))
+            }
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private var header: some View {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(album.name ?? "")
+                    .font(.title2.bold())
+                if let artist = album.albumArtist {
+                    if let artistID = album.albumArtists?.first?.id {
+                        AudioLink(AudioRoute.artist(BaseItemDto(id: artistID, name: artist, type: .musicArtist))) {
+                            Text(artist).font(.title3)
+                        }
+                    } else {
+                        Text(artist).font(.title3).foregroundStyle(.tint)
+                    }
+                }
+                Text(details)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+
+        private var albumMenu: some View {
+            Menu {
+                Button {
+                    addingToPlaylist = true
+                } label: {
+                    Label(
+                        String(localized: "Add to Playlist…", bundle: .module, comment: "Menu item."),
+                        systemImage: "text.badge.plus")
+                }
+                Button {
+                    Task { await playMix() }
+                } label: {
+                    Label(
+                        String(localized: "Start Mix", bundle: .module, comment: "Menu item that plays similar songs."),
+                        systemImage: "dot.radiowaves.left.and.right")
+                }
+                Button {
+                    audio?.playNext(loadedTracks)
+                } label: {
+                    Label(
+                        String(localized: "Play Next", bundle: .module, comment: "Menu item that queues a song next."),
+                        systemImage: "text.line.first.and.arrowtriangle.forward")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
+            }
+        }
+
+        private var loadedTracks: [BaseItemDto] {
+            if case .loaded(let songs) = tracks { return songs }
+            return []
+        }
+
+        private var details: String {
+            var parts: [String] = []
+            if let year = album.productionYear { parts.append(String(year)) }
+            if let length = AudioTime.length(ticks: album.runTimeTicks) { parts.append(length) }
+            return parts.joined(separator: " · ")
+        }
+
+        @ViewBuilder private var trackList: some View {
+            switch tracks {
+            case .loading:
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            case .failed(let message):
+                AudioUnavailable(
+                    title: String(localized: "Couldn't Load Songs", bundle: .module, comment: "Album failure title."),
+                    symbol: "exclamationmark.triangle", message: message
+                ) { Task { await load() } }
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            case .loaded(let songs):
+                let discs = Set(songs.compactMap(\.parentIndexNumber)).count > 1
+                ForEach(Array(songs.enumerated()), id: \.element.id) { offset, song in
+                    if discs, song.parentIndexNumber != (offset > 0 ? songs[offset - 1].parentIndexNumber : nil) {
+                        Text(
+                            String(
+                                localized: "Disc \(song.parentIndexNumber ?? 1)", bundle: .module,
+                                comment: "Heading over an album's disc.")
+                        )
+                        .font(.headline)
+                        .padding(.top, 12)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                    }
+                    SongRow(song: song) {
+                        audio?.play(songs: songs, startingAt: offset)
+                    }
+                }
+            }
+        }
+
+        private func load() async {
+            guard let library, let id = album.id else { return }
+            if musicIsOffline, let downloads { return tracks = .loaded(downloads.offlineSongs(ofAlbum: id)) }
+            do {
+                tracks = .loaded(try await library.tracks(ofAlbum: id))
+            } catch is CancellationError {
+            } catch {
+                tracks = .failed(UserMessage(error).message)
+            }
+        }
+
+        private func playMix() async {
+            guard let library, let audio else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.songs.shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
+            if let songs = try? await library.smartMix(from: album, in: viewID), !songs.isEmpty { audio.play(songs: songs) }
+        }
+    }
+
+    /// An artist: photo, biography, a mix and shuffle, and their albums.
+    struct ArtistView: View {
+        let artist: BaseItemDto
+        @Environment(\.musicViewID) private var viewID
+        @Environment(\.audioLibrary) private var library
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @State private var details: BaseItemDto?
+        @State private var albums: Loadable<[BaseItemDto]> = .loading
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+        var body: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    if let overview = (details ?? artist).overview, !overview.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(String(localized: "About", bundle: .module, comment: "Heading over a biography."))
+                                .font(.title3.bold())
+                            ExpandableText(overview, lineLimit: 4)
+                        }
+                    }
+                    discography
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+            }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) { FavouriteButton(item: details ?? artist) }
+            }
+            .task { await load() }
+            .onConnectionChange { await load() }
+        }
+
+        private var header: some View {
+            VStack(alignment: .leading, spacing: 12) {
+                AudioCover(item: details ?? artist, cornerRadius: 90, symbol: "music.mic")
+                    .frame(width: 180)
+                    .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
+                    .frame(maxWidth: .infinity)
+                Text(artist.name ?? "")
+                    .font(.largeTitle.bold())
+                HStack(spacing: 12) {
+                    Button {
+                        Task { await playMix() }
+                    } label: {
+                        Label(
+                            String(localized: "Mix", bundle: .module, comment: "Button that plays a mix."),
+                            systemImage: "dot.radiowaves.left.and.right"
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    Button {
+                        Task { await shuffle() }
+                    } label: {
+                        Label(
+                            String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."),
+                            systemImage: "shuffle"
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                }
+                .controlSize(.large)
+            }
+            .frame(maxWidth: .infinity)
+        }
+
+        @ViewBuilder private var discography: some View {
+            switch albums {
+            case .loading:
+                ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+            case .failed(let message):
+                AudioUnavailable(
+                    title: String(localized: "Couldn't Load Albums", bundle: .module, comment: "Artist failure title."),
+                    symbol: "exclamationmark.triangle", message: message
+                ) { Task { await load() } }
+            case .loaded(let albums):
+                Text(String(localized: "Discography", bundle: .module, comment: "Heading over albums."))
+                    .font(.title3.bold())
+                AlbumGrid(albums: albums)
+            }
+        }
+
+        private func load() async {
+            guard let library, let id = artist.id else { return }
+            if musicIsOffline, let downloads { return albums = .loaded(downloads.offlineAlbums(ofArtist: id)) }
+            details = try? await library.audioItem(id: id)
+            do {
+                albums = .loaded(try await library.albums(byArtist: id))
+            } catch is CancellationError {
+            } catch {
+                albums = .failed(UserMessage(error).message)
+            }
+        }
+
+        private func playMix() async {
+            guard let library, let audio else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.offlineSongs(ofArtist: artist.id).shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
+            if let songs = try? await library.smartMix(from: details ?? artist, in: viewID), !songs.isEmpty { audio.play(songs: songs) }
+        }
+
+        private func shuffle() async {
+            guard let library, let audio, let id = artist.id else { return }
+            if musicIsOffline, let downloads {
+                let songs = downloads.offlineSongs(ofArtist: id).shuffled()
+                if !songs.isEmpty { audio.play(songs: songs) }
+                return
+            }
+            if let songs = try? await library.shuffledSongs(in: nil, artistID: id), !songs.isEmpty {
+                audio.play(songs: songs)
+            }
+        }
+    }
+
+    extension Array where Element == BaseItemDto {
+        /// The items whose name, artist or album contains `term`, or all of them for an empty term.
+        func filtered(by term: String) -> [BaseItemDto] {
+            let term = term.trimmingCharacters(in: .whitespaces)
+            guard !term.isEmpty else { return self }
+            return filter {
+                ($0.name ?? "").localizedCaseInsensitiveContains(term)
+                    || ($0.albumArtist ?? "").localizedCaseInsensitiveContains(term)
+                    || ($0.album ?? "").localizedCaseInsensitiveContains(term)
+            }
+        }
+    }
+#endif

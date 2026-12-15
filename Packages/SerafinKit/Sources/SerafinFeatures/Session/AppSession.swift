@@ -30,6 +30,10 @@ import os
     public private(set) var artwork: Artwork?
     /// Plays the current account's movies and episodes, or nil when no one is signed in.
     public private(set) var player: PlayerEngine?
+    /// Plays the current account's music and audiobooks, or nil when no one is signed in.
+    public private(set) var audio: AudioEngine?
+    /// The songs and audiobooks saved on this device for the signed-in account.
+    public private(set) var audioDownloads: AudioDownloads?
     /// The current account's downloads, or nil when no one is signed in or the session has no downloads, as in
     /// previews.
     private(set) var downloads: DownloadCenter?
@@ -317,6 +321,27 @@ import os
                 )
             }
         }
+        // The same account at another address keeps playing; another account starts afresh.
+        if keepingDownloads, let audio {
+            audio.reconnect(client: client, artwork: artwork)
+            audioDownloads?.reconnect(client: client)
+        } else {
+            audio?.stop()
+            let engine = AudioEngine(client: client, userID: current.user.id, artwork: artwork)
+            audio = engine
+            let saved = AudioDownloads.directory(serverID: current.server.id, userID: current.user.id)
+                .map { AudioDownloads(client: client, userID: current.user.id, directory: $0) }
+            audioDownloads = saved
+            engine.localFile = { [weak saved] id in saved?.fileURL(for: id) }
+            engine.savedDetails = { [weak saved] id in saved?.savedItem(id) }
+            // Listens go to the server's log for On Repeat; a failed write just loses that one listen.
+            engine.onListen = { [weak self] songID in
+                guard let library = self?.library else { return }
+                Task { try? await library.recordListen(songID) }
+            }
+            // The music queue from last time comes back, paused where it was.
+            Task { await engine.restoreMusicSession() }
+        }
         player = PlayerEngine(
             client: client,
             userID: current.user.id,
@@ -331,6 +356,8 @@ import os
         library = nil
         artwork = nil
         player = nil
+        audio?.stop()
+        audio = nil
         downloads = nil
         state = .signedOut
         await previous?.stop()

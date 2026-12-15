@@ -114,7 +114,7 @@ struct LicencesView: View {
                 Text(
                     String(
                         localized:
-                            "Serafin is open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0.",
+                            "Serafin is based on Serafin by Timothy Sullivan, open source under the MIT license. The Jellyfin SDK's files stay under the Mozilla Public License 2.0.",
                         bundle: .module,
                         comment: "Footer under the list of open-source licenses."
                     )

@@ -113,7 +113,10 @@ public struct ImageURLs: Hashable, Sendable {
         switch role {
         case .poster:
             let show = source(item.seriesID, .primary, item.seriesPrimaryImageTag)
-            candidates = item.type == .episode ? [show, own(.primary, of: item)] : [own(.primary, of: item), show]
+            // A song or an audiobook part without its own picture takes its album's cover.
+            let album = source(item.albumID, .primary, item.albumPrimaryImageTag)
+            candidates =
+                item.type == .episode ? [show, own(.primary, of: item)] : [own(.primary, of: item), show, album]
         case .landscape:
             candidates = [
                 item.type == .episode ? own(.primary, of: item) : nil,

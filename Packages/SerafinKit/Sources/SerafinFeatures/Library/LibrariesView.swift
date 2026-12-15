@@ -1,3 +1,4 @@
+import SerafinCore
 import SerafinDesign
 import SwiftUI
 
@@ -9,16 +10,49 @@ struct LibrariesView: View {
     @Environment(\.media) private var media
     @Environment(MediaActions.self) private var actions
 
+    private let network = NetworkWatcher.shared
+    @Environment(DownloadCenter.self) private var downloads: DownloadCenter?
+
     var body: some View {
         content
             .background(Color.background)
             .navigationTitle(String(localized: "Library", bundle: .module, comment: "Title of the library tab."))
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink(value: Route.downloads) {
+                        Label(DownloadsView.title, systemImage: "arrow.down.circle")
+                    }
+                }
+            }
             .profileToolbar()
             // Again when a favourite or a watched mark changes, which the Favorites and Unwatched rows follow.
             .task(id: actions.revision) { await model.load(from: media) }
+            .onChange(of: network.connection.isOnline) { _, online in
+                if online { Task { await model.load(from: media) } }
+            }
     }
 
     @ViewBuilder private var content: some View {
+        if !network.connection.isOnline {
+            // No connection: the library's usual rows, made from what's downloaded, which plays without one.
+            if let downloads, !downloads.offlineItems.isEmpty {
+                HomeDownloads(reason: UserMessage(SerafinError.offline), items: downloads.offlineItems, isRetrying: false) {
+                    Task { await model.load(from: media) }
+                }
+            } else {
+                EmptyState(
+                    String(localized: "You're Offline", bundle: .module, comment: "Title with no connection."),
+                    message: String(
+                        localized: "Movies and episodes you download show here and play with no connection.",
+                        bundle: .module, comment: "Library tab offline with nothing downloaded."),
+                    systemImage: "wifi.slash")
+            }
+        } else {
+            online
+        }
+    }
+
+    @ViewBuilder private var online: some View {
         switch model.phase {
         case .loading:
             Skeleton(.libraries)

@@ -22,7 +22,7 @@ struct SearchView: View {
             .searchable(
                 text: $model.query, isPresented: $isSearchPresented, placement: fieldPlacement,
                 prompt: String(
-                    localized: "Movies, shows and people", bundle: .module, comment: "Placeholder in the search field.")
+                    localized: "Films, shows, music and people", bundle: .module, comment: "Placeholder in the search field.")
             )
             .onSubmit(of: .search) { model.remember() }
             // A task rather than onChange, so the request that first opens this tab isn't missed.
@@ -56,6 +56,29 @@ struct SearchView: View {
     }
 
     @ViewBuilder private var content: some View {
+        if !NetworkWatcher.shared.connection.isOnline {
+            ContentUnavailableView {
+                Label(
+                    String(localized: "You're Offline", bundle: .module, comment: "Title with no connection."),
+                    systemImage: "wifi.slash")
+            } description: {
+                Text(
+                    String(
+                        localized: "Search needs a connection. Your downloads still play.", bundle: .module,
+                        comment: "Search with no connection."))
+            } actions: {
+                NavigationLink(value: Route.downloads) {
+                    Text(
+                        String(localized: "Go to Downloads", bundle: .module, comment: "Button to the downloads screen."))
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        } else {
+            searchContent
+        }
+    }
+
+    @ViewBuilder private var searchContent: some View {
         switch model.phase {
         case .idle where !model.recents.isEmpty || !model.suggestions.isEmpty:
             SearchStart(model: model)
@@ -78,9 +101,25 @@ struct SearchView: View {
         case .failed(let message):
             FailureState(message: message) { Task { await model.search(in: media) } }
         case .results(let results) where results.isEmpty:
-            ContentUnavailableView.search(text: model.term)
+            // No films or shows here: music that matches, and what Seerr could fetch.
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                    Text(
+                        String(
+                            localized: "No films or shows in your library match “\(model.term)”.", bundle: .module,
+                            comment: "Shown when the library search finds no films or shows."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    SeerrSection(term: model.term)
+                    #if os(iOS)
+                        SearchMusicSection(term: model.term)
+                    #endif
+                }
+                .padding(Spacing.medium)
+            }
+            .scrollDismissesKeyboard(.immediately)
         case .results(let results):
-            SearchResultsView(results: results)
+            SearchResultsView(results: results, term: model.term)
                 // Opening a result covers the results, which is when a search has found what it was for.
                 .onDisappear {
                     if model.isShowingResults { model.remember() }
@@ -109,6 +148,32 @@ private struct SearchStart: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                NavigationLink {
+                    RequestsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "tray.and.arrow.down.fill")
+                            .font(.title3)
+                            .foregroundStyle(.tint)
+                            .frame(width: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(String(localized: "Your Requests", bundle: .module, comment: "Link to the requests screen."))
+                                .font(.headline)
+                            Text(
+                                String(
+                                    localized: "Films, shows and music you've asked for, and how far each has got.",
+                                    bundle: .module, comment: "Under the Your Requests link."))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                    .padding(14)
+                    .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 16, style: .continuous))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
                 if !model.recents.isEmpty {
                     RecentSearchesList(model: model)
                 }
@@ -183,6 +248,7 @@ private struct RecentSearchesList: View {
 /// Results grouped into shows, movies, episodes, people and collections, in that order.
 private struct SearchResultsView: View {
     let results: MediaSearchResults
+    let term: String
     @ScaledMetric(relativeTo: .subheadline) private var posterWidth = 104.0
     @ScaledMetric(relativeTo: .subheadline) private var thumbnailWidth = 220.0
     @ScaledMetric(relativeTo: .subheadline) private var personWidth = 96.0
@@ -216,6 +282,10 @@ private struct SearchResultsView: View {
                     results.collections,
                     width: posterWidth
                 ) { PosterLink(item: $0) }
+                SeerrSection(term: term)
+                #if os(iOS)
+                    SearchMusicSection(term: term)
+                #endif
             }
             .padding(Spacing.medium)
         }

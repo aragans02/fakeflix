@@ -31,6 +31,12 @@ public enum Accent: String, CaseIterable, Identifiable, Sendable {
     /// Where the choice is kept in `UserDefaults`.
     public static let storageKey = "accentColour"
 
+    /// Where the choice to use the theme colour on every screen, artwork screens included, is kept.
+    public static let everywhereKey = "themeColourEverywhere"
+
+    /// Where the choice to wash page backgrounds with the theme colour is kept.
+    public static let backgroundsKey = "themeColourBackgrounds"
+
     public var id: String { rawValue }
 
     /// The colour, for the current appearance and contrast.
@@ -67,6 +73,10 @@ extension EnvironmentValues {
     /// The accent colour chosen in Settings, for controls that set their tint themselves rather than taking the
     /// screen's.
     @Entry public var accent: Color = .accentFallback
+    /// Whether screens that would take their colour from artwork take the theme colour instead.
+    @Entry public var themeEverywhere = true
+    /// Whether page backgrounds carry a faint wash of the theme colour.
+    @Entry public var themeBackgrounds = true
 }
 
 extension View {

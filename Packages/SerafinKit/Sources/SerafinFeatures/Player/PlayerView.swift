@@ -46,6 +46,8 @@ struct PlayerView: View {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
         @Environment(\.artwork) private var artwork
+        @Environment(\.themeEverywhere) private var themeEverywhere
+        @Environment(\.accent) private var accent
         @Environment(\.displayScale) private var displayScale
         @Environment(\.horizontalSizeClass) private var sizeClass
         @State private var screen = PlayerScreenModel()
@@ -103,7 +105,7 @@ struct PlayerView: View {
             return NextEpisodePrompt(
                 card: next.card,
                 artwork: artwork?.image,
-                tint: artwork?.tint ?? ArtworkTint.neutral,
+                tint: themeEverywhere ? accent : artwork?.tint ?? ArtworkTint.neutral,
                 countdown: screen.countdown,
                 secondsLeft: screen.secondsLeft
             )

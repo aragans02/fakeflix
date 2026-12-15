@@ -1,0 +1,734 @@
+import JellyfinAPI
+import SerafinCore
+import SerafinDesign
+import SerafinPlayback
+import SwiftUI
+
+// The audio screens use iOS-only navigation and controls; the package's macOS build, for tests, leaves them out.
+#if os(iOS)
+
+/// How far through a book the listener is, from the server's place or the one saved on this device, whichever is
+/// newer, so books started for only a few minutes, which Jellyfin doesn't keep a place for, count as started.
+struct BookProgress {
+    let listenedTicks: Int
+    let lastPlayed: Date?
+
+    init(_ book: Audiobook) {
+        var listened = book.listenedTicks
+        var played = book.lastPlayed
+        if let local = BookPositions.position(of: book.id),
+            local.saved > (book.lastPlayed ?? .distantPast).addingTimeInterval(-60),
+            let part = book.parts.firstIndex(where: { $0.id == local.itemID })
+        {
+            listened = book.parts[..<part].compactMap(\.runTimeTicks).reduce(0, +) + local.ticks
+            played = max(local.saved, book.lastPlayed ?? .distantPast)
+        }
+        listenedTicks = listened
+        lastPlayed = played
+    }
+
+    func isInProgress(_ book: Audiobook) -> Bool {
+        listenedTicks > 0 && listenedTicks < (book.durationTicks ?? .max)
+    }
+
+    /// Whether the listener has got to the end, or near enough.
+    func isFinished(_ book: Audiobook) -> Bool {
+        (fraction(book) ?? 0) >= 0.98
+    }
+
+    func fraction(_ book: Audiobook) -> Double? {
+        guard let total = book.durationTicks, total > 0 else { return nil }
+        return min(1, Double(listenedTicks) / Double(total))
+    }
+}
+
+/// The Books tab: audiobooks from the server's books libraries, plappa-style.
+struct BooksTab: View {
+    @State private var path: [AudioRoute] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            BooksHome()
+                .themeBackground()
+                .navigationDestination(for: AudioRoute.self) { route in
+                    AudioDestination(route: route)
+                }
+        }
+    }
+}
+
+/// The Books tab's first screen: Continue Listening, then every book.
+private struct BooksHome: View {
+    enum Sort: Hashable { case title, author, added, recent }
+    enum Show: Hashable { case all, unfinished, finished, downloaded }
+
+    @Environment(\.audioLibrary) private var library
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+    @State private var books: Loadable<[Audiobook]> = .loading
+    @State private var series: [BookSeries] = []
+    @State private var isOffline = false
+    @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+    @State private var sort = Sort.title
+    @State private var show = Show.all
+    @State private var filter = ""
+
+    var body: some View {
+        content
+            .navigationTitle(String(localized: "Books", bundle: .module, comment: "Title of the books tab."))
+            .searchable(
+                text: $filter,
+                prompt: String(
+                    localized: "Search title or author", bundle: .module, comment: "Prompt of the books filter."))
+            .toolbar { toolbar }
+            .profileToolbar()
+            .task { await load() }
+            .onChange(of: NetworkWatcher.shared.connection.isOnline) { Task { await load() } }
+            .refreshable {
+                await library?.refreshAudio()
+                await load()
+            }
+            // Listening moves the books along: their progress reloads once the server has it.
+            .onChange(of: audio?.progressGeneration) {
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    await library?.refreshAudio()
+                    await load()
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch books {
+        case .loading:
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed(let message):
+            AudioUnavailable(
+                title: String(localized: "Couldn't Load Books", bundle: .module, comment: "Books tab failure title."),
+                symbol: "exclamationmark.triangle", message: message
+            ) { Task { await load() } }
+        case .loaded(let all) where all.isEmpty:
+            AudioUnavailable(
+                title: String(localized: "No Audiobooks", bundle: .module, comment: "Books tab empty title."),
+                symbol: "headphones",
+                message: String(
+                    localized: "Add a Books library with your audiobooks to your Jellyfin server and they show here.",
+                    bundle: .module, comment: "Books tab empty message."))
+        case .loaded(let all):
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if isOffline {
+                        OfflineChip(title: OfflineChip.offline) { Task { await load() } }
+                            .padding(.horizontal)
+                    }
+                    let listening = all.filter { BookProgress($0).isInProgress($0) }
+                        .sorted {
+                            (BookProgress($0).lastPlayed ?? .distantPast) > (BookProgress($1).lastPlayed ?? .distantPast)
+                        }
+                    if !listening.isEmpty, filter.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(
+                                String(
+                                    localized: "Continue Listening", bundle: .module,
+                                    comment: "Row of books the user has started."))
+                                .font(.title3.bold())
+                                .padding(.horizontal)
+                            ScrollView(.horizontal) {
+                                LazyHStack(alignment: .top, spacing: 16) {
+                                    ForEach(listening) { book in
+                                        ContinueCard(book: book)
+                                    }
+                                }
+                                .padding(.horizontal)
+                            }
+                            .scrollClipDisabled()
+                        }
+                    }
+                    if !series.isEmpty, filter.isEmpty {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(String(localized: "Series", bundle: .module, comment: "Row of book series."))
+                                .font(.title3.bold())
+                                .padding(.horizontal)
+                            ScrollView(.horizontal) {
+                                LazyHStack(alignment: .top, spacing: 16) {
+                                    ForEach(series) { one in SeriesCard(series: one) }
+                                }
+                                .padding(.horizontal)
+                            }
+                            .scrollClipDisabled()
+                            .scrollIndicators(.hidden)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !listening.isEmpty, filter.isEmpty {
+                            Text(String(localized: "All Books", bundle: .module, comment: "Heading over every book."))
+                                .font(.title3.bold())
+                                .padding(.bottom, 8)
+                        }
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(shown(all)) { book in
+                                BookRow(book: book)
+                            }
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+                .padding(.bottom, 24)
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Menu {
+                Picker(selection: $sort) {
+                    Text(String(localized: "Title", bundle: .module, comment: "Sort order.")).tag(Sort.title)
+                    Text(String(localized: "Author", bundle: .module, comment: "Sort order.")).tag(Sort.author)
+                    Text(String(localized: "Recently Added", bundle: .module, comment: "Sort order.")).tag(Sort.added)
+                    Text(String(localized: "Recently Played", bundle: .module, comment: "Sort order.")).tag(
+                        Sort.recent)
+                } label: {
+                    Label(
+                        String(localized: "Sort By", bundle: .module, comment: "Menu of sort orders."),
+                        systemImage: "arrow.up.arrow.down")
+                }
+                Picker(selection: $show) {
+                    Text(String(localized: "All", bundle: .module, comment: "Filter of books.")).tag(Show.all)
+                    Text(String(localized: "Not Finished", bundle: .module, comment: "Filter of books.")).tag(
+                        Show.unfinished)
+                    Text(String(localized: "Finished", bundle: .module, comment: "Filter of books.")).tag(Show.finished)
+                    Text(String(localized: "Downloaded", bundle: .module, comment: "Filter of books.")).tag(
+                        Show.downloaded)
+                } label: {
+                    Label(
+                        String(localized: "Show", bundle: .module, comment: "Menu of book filters."),
+                        systemImage: "line.3.horizontal.decrease")
+                }
+            } label: {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .accessibilityLabel(String(localized: "Sort and Filter", bundle: .module, comment: "Menu button."))
+            }
+        }
+    }
+
+    private func shown(_ all: [Audiobook]) -> [Audiobook] {
+        let term = filter.trimmingCharacters(in: .whitespaces)
+        let matching = all.filter { book in
+            switch show {
+            case .all: true
+            case .unfinished: !book.isFinished || BookProgress(book).isInProgress(book)
+            case .finished: book.isFinished
+            case .downloaded: downloads?.areDownloaded(book.parts) == true
+            }
+        }
+        .filter {
+            term.isEmpty || $0.title.localizedCaseInsensitiveContains(term)
+                || ($0.author ?? "").localizedCaseInsensitiveContains(term)
+        }
+        return matching.sorted { a, b in
+            switch sort {
+            case .title:
+                return a.title.localizedStandardCompare(b.title) == .orderedAscending
+            case .author:
+                let order = (a.author ?? "").localizedStandardCompare(b.author ?? "")
+                return order == .orderedSame
+                    ? a.title.localizedStandardCompare(b.title) == .orderedAscending : order == .orderedAscending
+            case .added:
+                return (a.added ?? .distantPast) > (b.added ?? .distantPast)
+            case .recent:
+                return (BookProgress(a).lastPlayed ?? .distantPast) > (BookProgress(b).lastPlayed ?? .distantPast)
+            }
+        }
+    }
+
+    /// The series as they look with only what's downloaded: each with its downloaded books, and none left empty.
+    private static func downloaded(_ series: [BookSeries], _ downloads: AudioDownloads?) -> [BookSeries] {
+        guard let downloads else { return [] }
+        return series.compactMap { entry in
+            let books = entry.books.filter { downloads.areDownloaded($0.parts) }
+            return books.isEmpty ? nil : BookSeries(id: entry.id, name: entry.name, books: books)
+        }
+    }
+
+    private func load() async {
+        guard let library else { return books = .loaded([]) }
+        // No connection at all: straight to what's downloaded, without waiting for the server to time out.
+        if !NetworkWatcher.shared.connection.isOnline {
+            let saved = downloads?.books ?? []
+            isOffline = true
+            books = saved.isEmpty ? .failed(OfflineText.nothingSaved) : .loaded(saved)
+            series = Self.downloaded(series, downloads)
+            return
+        }
+        do {
+            var found: [Audiobook] = []
+            for view in try await library.audioViews(.books) {
+                found += try await library.audiobooks(in: view.id)
+            }
+            books = .loaded(found)
+            isOffline = false
+            if let playlists = try? await library.bookPlaylists() {
+                series = BookSeries.make(from: playlists, books: found)
+            }
+        } catch is CancellationError {
+        } catch {
+            if case .loaded = books, !isOffline { return }
+            // With no server, the downloaded books still play.
+            if let saved = downloads?.books, !saved.isEmpty {
+                isOffline = true
+                books = .loaded(saved)
+                series = Self.downloaded(series, downloads)
+                return
+            }
+            books = .failed(UserMessage(error).message)
+        }
+    }
+}
+
+/// A book's cover with how far through it the listener is.
+struct BookCover: View {
+    let book: Audiobook
+    var cornerRadius: CGFloat = 10
+    /// A thin bar along the bottom for progress and a small tick, for list rows.
+    var compact = false
+    private var progress: BookProgress { BookProgress(book) }
+
+    var body: some View {
+        AudioCover(item: book.first, cornerRadius: cornerRadius, symbol: "book.closed")
+            .overlay(alignment: .bottom) {
+                if compact, progress.isInProgress(book), let fraction = progress.fraction(book) {
+                    GeometryReader { proxy in
+                        Rectangle()
+                            .fill(.tint)
+                            .frame(width: proxy.size.width * fraction, height: 4)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+                } else if progress.isInProgress(book), let fraction = progress.fraction(book) {
+                    ProgressView(value: fraction)
+                        .progressViewStyle(.linear)
+                        .tint(.white)
+                        .padding(8)
+                        .background(.black.opacity(0.35), in: .capsule)
+                        .padding(8)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if book.isFinished, !progress.isInProgress(book) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(compact ? .subheadline : .title3)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .tint)
+                        .padding(6)
+                }
+            }
+    }
+}
+
+/// A book in the list: cover, title, author and year, as plappa lists them.
+struct BookRow: View {
+    let book: Audiobook
+    @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+
+    var body: some View {
+        AudioLink(AudioRoute.book(book)) {
+            HStack(spacing: 14) {
+                BookCover(book: book, cornerRadius: 6, compact: true)
+                    .frame(width: 76)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(book.title)
+                        .font(.headline)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let author = book.author {
+                        Label(author, systemImage: "pencil")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    if downloads?.areDownloaded(book.parts) == true {
+                        Label(
+                            String(localized: "Downloaded", bundle: .module, comment: "Marker on a book."),
+                            systemImage: "arrow.down.circle.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.tint)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let year = book.year {
+                    Text(String(year))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.tint)
+                }
+            }
+            .padding(.vertical, 8)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A started book, with a button that carries on listening.
+/// A series in the Books tab: its first book's cover, its name and how many books.
+private struct SeriesCard: View {
+    let series: BookSeries
+
+    var body: some View {
+        AudioLink(AudioRoute.bookSeries(series)) {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    // The next books peek out behind the first, like a stack.
+                    ForEach(Array(series.books.prefix(3).enumerated().reversed()), id: \.offset) { offset, book in
+                        BookCover(book: book)
+                            .offset(x: CGFloat(offset) * 6, y: CGFloat(-offset) * 6)
+                            .opacity(offset == 0 ? 1 : 0.55)
+                    }
+                }
+                .padding(.top, 12)
+                .padding(.trailing, 12)
+                Text(series.name)
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                Text(String(localized: "\(series.books.count) books", bundle: .module, comment: "Books in a series."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(width: 140, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A series' books in order, with Play from where you are.
+struct BookSeriesView: View {
+    let series: BookSeries
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+    /// The book to carry on with: the first not finished, in series order.
+    private var next: Audiobook? {
+        series.books.first { !BookProgress($0).isFinished($0) } ?? series.books.first
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(series.name)
+                    .font(.largeTitle.bold())
+                Text(String(localized: "\(series.books.count) books", bundle: .module, comment: "Books in a series."))
+                    .foregroundStyle(.secondary)
+                if let next {
+                    Button {
+                        audio?.play(book: next)
+                    } label: {
+                        Label(
+                            String(localized: "Play \(next.title)", bundle: .module, comment: "Plays the next book of a series."),
+                            systemImage: "play.fill"
+                        )
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(series.books.enumerated()), id: \.element.id) { offset, book in
+                        HStack(alignment: .center, spacing: 10) {
+                            Text("\(offset + 1)")
+                                .font(.title3.bold().monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 26, alignment: .leading)
+                            BookRow(book: book)
+                        }
+                    }
+                }
+            }
+            .padding()
+        }
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct ContinueCard: View {
+    let book: Audiobook
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            AudioLink(AudioRoute.book(book)) {
+                BookCover(book: book)
+            }
+            .buttonStyle(.plain)
+            Text(book.title)
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+            HStack {
+                Text(remaining)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    audio?.play(book: book)
+                } label: {
+                    Image(systemName: "play.fill")
+                        .accessibilityLabel(String(localized: "Resume", bundle: .module, comment: "Button."))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+            }
+        }
+        .frame(width: 160)
+    }
+
+    private var remaining: String {
+        guard let total = book.durationTicks else { return "" }
+        let left = AudioTime.length(Ticks.duration(total - BookProgress(book).listenedTicks))
+        return String(localized: "\(left) left", bundle: .module, comment: "Time left in a book, such as 3 hr left.")
+    }
+}
+
+/// A book: cover, Play or Resume, what it's about, and its chapters.
+struct BookView: View {
+    let book: Audiobook
+    @Environment(\.audioLibrary) private var library
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+    @State private var detailed: [BaseItemDto]?
+    @State private var showsWholeOverview = false
+    @Environment(\.dismiss) private var dismiss
+
+    private var parts: [BaseItemDto] { detailed ?? book.parts }
+    /// The chapters with how long each runs, worked out once for the parts: a long book has thousands, and doing it
+    /// for every row as it's drawn froze the page.
+    @State private var listed: [(chapter: AudioChapter, length: Duration)] = []
+    @State private var listedFor: [String?] = []
+
+    private func listChapters() {
+        let ids = parts.map(\.id)
+        guard ids != listedFor || listed.isEmpty else { return }
+        listedFor = ids
+        let chapters = AudioEngine.chapters(of: parts)
+        listed = chapters.indices.map { i in
+            let chapter = chapters[i]
+            let end =
+                i + 1 < chapters.count && chapters[i + 1].part == chapter.part
+                ? chapters[i + 1].start : Ticks.duration(parts[chapter.part].runTimeTicks ?? 0)
+            return (chapter, end - chapter.start)
+        }
+    }
+    private var isThisBookPlaying: Bool {
+        audio?.kind == .audiobook && audio?.queue.map(\.id) == book.parts.map(\.id)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                BookCover(book: book, cornerRadius: 14)
+                    .frame(maxWidth: 260)
+                    .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
+                    .padding(.top, 8)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(book.title)
+                        .font(.title2.bold())
+                    if let author = book.author {
+                        Text(author)
+                            .font(.title3)
+                            .foregroundStyle(.tint)
+                    }
+                    Text(summary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 12) {
+                    Button {
+                        if isThisBookPlaying {
+                            audio?.togglePlayPause()
+                        } else {
+                            audio?.play(book: book)
+                        }
+                    } label: {
+                        Label(playTitle, systemImage: isThisBookPlaying && audio?.isPlaying == true
+                            ? "pause.fill" : "play.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    Menu {
+                        DownloadMenuItems(items: parts)
+                        if book.isFinished || BookProgress(book).isInProgress(book) {
+                            Button {
+                                Task { await mark(played: false) }
+                            } label: {
+                                Label(
+                                    String(
+                                        localized: "Start Over", bundle: .module,
+                                        comment: "Menu item that clears a book's progress."),
+                                    systemImage: "arrow.counterclockwise")
+                            }
+                        }
+                        if !book.isFinished {
+                            Button {
+                                Task { await mark(played: true) }
+                            } label: {
+                                Label(
+                                    String(
+                                        localized: "Mark as Finished", bundle: .module,
+                                        comment: "Menu item that marks a book heard."),
+                                    systemImage: "checkmark.circle")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .frame(width: 24, height: 24)
+                            .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
+                    }
+                    .buttonStyle(.glass)
+                }
+                .controlSize(.large)
+                if let overview = book.first.overview, !overview.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(overview)
+                            .font(.callout)
+                            .lineLimit(showsWholeOverview ? nil : 4)
+                        Button(
+                            showsWholeOverview
+                                ? String(localized: "Less", bundle: .module, comment: "Button that shortens text.")
+                                : String(localized: "More", bundle: .module, comment: "Button that shows all text.")
+                        ) {
+                            withAnimation(.snappy) { showsWholeOverview.toggle() }
+                        }
+                        .font(.callout.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                chapterList
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+            .readableWidth()
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: parts) }
+        }
+        .task { await loadDetails() }
+        .onAppear(perform: listChapters)
+        .onChange(of: detailed?.count) { listChapters() }
+    }
+
+    private var playTitle: String {
+        if isThisBookPlaying, audio?.isPlaying == true {
+            return String(localized: "Pause", bundle: .module, comment: "Button that pauses playback.")
+        }
+        if BookProgress(book).isInProgress(book) || isThisBookPlaying {
+            return String(localized: "Resume", bundle: .module, comment: "Button that carries on a book.")
+        }
+        return String(localized: "Play", bundle: .module, comment: "Button that starts playback.")
+    }
+
+    private var summary: String {
+        var parts: [String] = []
+        if let year = book.year { parts.append(String(year)) }
+        if let total = book.durationTicks {
+            parts.append(AudioTime.clock(Ticks.duration(total)))
+            if BookProgress(book).isInProgress(book) {
+                let left = AudioTime.length(Ticks.duration(total - BookProgress(book).listenedTicks))
+                parts.append(String(localized: "\(left) left", bundle: .module, comment: "Time left in a book."))
+            }
+        }
+        if book.isFinished {
+            parts.append(String(localized: "Finished", bundle: .module, comment: "A book heard to the end."))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private var chapterList: some View {
+        if listed.count > 1 {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Text(String(localized: "Chapters", bundle: .module, comment: "Heading over a book's chapters."))
+                    .font(.title3.bold())
+                    .padding(.bottom, 8)
+                ForEach(listed, id: \.chapter.id) { entry in
+                    BookChapterRow(
+                        chapter: entry.chapter, length: entry.length, bookPartIDs: book.parts.map(\.id)
+                    ) {
+                        audio?.play(
+                            book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: entry.chapter)
+                    }
+                }
+            }
+        }
+    }
+
+    private func loadDetails() async {
+        guard let library, detailed == nil, book.parts.count <= 40 else { return }
+        var loaded: [BaseItemDto] = []
+        for part in book.parts {
+            guard let id = part.id, let item = try? await library.audioItem(id: id) else { return }
+            loaded.append(item)
+        }
+        detailed = loaded
+    }
+
+    private func mark(played: Bool) async {
+        guard let library else { return }
+        BookPositions.remove(book.id)
+        for part in book.parts {
+            guard let id = part.id else { continue }
+            _ = try? await (played ? library.markPlayed(id: id) : library.markUnplayed(id: id))
+        }
+        await library.refreshAudio()
+        // Back to the list, which loads the book's new progress.
+        dismiss()
+    }
+}
+#endif
+
+/// A chapter in a book's list: number, title and length, and while this book plays, a speaker on the chapter playing.
+/// On its own so that only the rows on screen follow playback, not the whole list.
+private struct BookChapterRow: View {
+    let chapter: AudioChapter
+    let length: Duration
+    let bookPartIDs: [String?]
+    let play: () -> Void
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+    private var isCurrent: Bool {
+        guard let audio, audio.kind == .audiobook, audio.currentChapter?.id == chapter.id else { return false }
+        return audio.queue.map(\.id) == bookPartIDs
+    }
+
+    var body: some View {
+        let current = isCurrent
+        Button(action: play) {
+            HStack(spacing: 14) {
+                Group {
+                    if current {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .symbolEffect(.variableColor.iterative, isActive: audio?.isPlaying == true)
+                    } else {
+                        Text(String(chapter.id + 1))
+                    }
+                }
+                .font(.body.monospacedDigit())
+                .foregroundStyle(current ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .frame(minWidth: 28, alignment: .leading)
+                Text(chapter.displayTitle)
+                    .foregroundStyle(current ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Text(AudioTime.clock(length))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 12)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        Divider()
+    }
+}

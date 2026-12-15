@@ -48,8 +48,10 @@ enum Route: Hashable {
     case skipSegments
     /// The accent colour, from Settings.
     case accentColour
-    /// The account's downloads, from Settings.
+    /// The account's downloads, from Settings or the Library tab.
     case downloads
+    /// A music or book screen opened from outside the Music and Books tabs, such as from search or the downloads.
+    case audio(AudioRoute)
 }
 
 /// Pushes a route onto the current tab's navigation stack, or shows one in place of the screen on top, for buttons
@@ -122,6 +124,7 @@ struct TabStack<Root: View>: View {
                 }
         }
         .environment(\.zoomNamespace, zoom)
+        .environment(\.audioRoutesAsRoutes, true)
         .environment(
             \.navigate,
             NavigateAction(
@@ -184,6 +187,12 @@ private struct RouteDestination: View {
             AccentColourView()
         case .downloads:
             DownloadsView()
+        case .audio(let route):
+            #if os(iOS)
+                AudioDestination(route: route)
+            #else
+                EmptyView()
+            #endif
         }
     }
 }

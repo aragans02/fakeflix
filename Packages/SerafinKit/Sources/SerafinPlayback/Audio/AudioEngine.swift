@@ -1,0 +1,1183 @@
+import AVFoundation
+import Foundation
+import JellyfinAPI
+import Observation
+import SerafinCore
+import os
+
+#if canImport(UIKit)
+    import MediaPlayer
+    import UIKit
+#endif
+
+/// What the audio player is playing, which decides its controls: songs skip between tracks, books skip by seconds and
+/// keep their speed and chapters.
+public enum AudioKind: Sendable, Hashable {
+    case music
+    case audiobook
+}
+
+/// A chapter of a book: a chapter marked inside a file, or a whole part when the part has none.
+public struct AudioChapter: Identifiable, Hashable, Sendable {
+    public let id: Int
+    /// Which part of the queue the chapter is in.
+    public let part: Int
+    /// Where it starts in its part.
+    public let start: Duration
+    /// Its name, or nil when the file gives it none.
+    public let title: String?
+}
+
+/// What happens at the end of the queue.
+public enum AudioRepeat: String, Sendable, Hashable, Codable {
+    /// Stop.
+    case off
+    /// Start the queue again.
+    case all
+    /// Play the same song again.
+    case one
+}
+
+/// What the file playing is, for the quality badge: codec, bit rate, sample rate and bit depth.
+public struct AudioQuality: Hashable, Sendable {
+    public let codec: String
+    public let bitrate: Int?
+    public let sampleRate: Int?
+    public let bitDepth: Int?
+    /// Whether the file itself is playing, rather than a copy the server converted.
+    public let isOriginal: Bool
+
+    /// Whether the codec keeps every bit of the original recording.
+    public var isLossless: Bool { ["FLAC", "ALAC", "WAV", "AIFF", "APE", "WV"].contains(codec) }
+
+    /// The badge's text, such as FLAC 24/96 or MP3 320.
+    public var summary: String {
+        if isLossless, let bitDepth, let sampleRate {
+            let khz = Double(sampleRate) / 1000
+            let rate = khz.rounded() == khz ? String(Int(khz)) : String(format: "%.1f", khz)
+            return "\(codec) \(bitDepth)/\(rate)"
+        }
+        if let bitrate { return "\(codec) \(bitrate / 1000)" }
+        return codec
+    }
+}
+
+/// Why something couldn't play.
+public enum AudioFailure: Sendable, Hashable {
+    /// The item has no address Serafin can stream.
+    case unplayable
+    /// The server's stream failed.
+    case streamFailed
+}
+
+/// Plays songs and audiobooks from the server, one queue at a time, in the background and from the Lock Screen,
+/// Control Center, AirPods and CarPlay's Now Playing.
+///
+/// Each item streams from Jellyfin's universal audio endpoint, which sends the file as it is when the device can
+/// play it and otherwise converts it to AAC over HLS. Where the listener is goes back to the server, so books resume
+/// on any device and songs count as played.
+@Observable @MainActor public final class AudioEngine {
+    /// The speeds a book can play at.
+    public static let rates: [Float] = [0.75, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    /// How far the skip buttons go in a book, as chosen in Settings.
+    public static var skipBack: Duration { .seconds(BookPreferences.skipBackSeconds) }
+    public static var skipForward: Duration { .seconds(BookPreferences.skipForwardSeconds) }
+
+    /// The items queued, in play order.
+    public private(set) var queue: [BaseItemDto] = []
+    /// The position in ``queue`` of the item playing.
+    public private(set) var index = 0
+    /// Whether it plays songs or a book.
+    public private(set) var kind = AudioKind.music
+    /// The book's title and author while a book plays.
+    public private(set) var bookTitle: String?
+    public private(set) var bookAuthor: String?
+    /// The book playing, whose place is saved on the device as it plays.
+    public private(set) var bookID: String?
+    /// The book's chapters across all its parts, in order. Empty for music.
+    public private(set) var chapters: [AudioChapter] = []
+    /// Whether it's playing, rather than paused or stopped.
+    public private(set) var isPlaying = false
+    /// Whether it's waiting for the stream.
+    public private(set) var isBuffering = false
+    /// Where playback is in the current item.
+    public private(set) var position: Duration = .zero
+    /// How long the current item runs.
+    public private(set) var duration: Duration = .zero
+    /// The speed a book plays at. Songs always play at normal speed.
+    public private(set) var rate: Float = 1
+    /// When the sleep timer pauses playback, if it's set for a time.
+    public private(set) var sleepDeadline: Date?
+    /// Whether the sleep timer pauses at the end of the current chapter.
+    public private(set) var sleepsAtChapterEnd = false
+    /// Why the last item couldn't play, until something else plays.
+    public private(set) var failure: AudioFailure?
+    /// Whether the songs after the current one play in a random order.
+    public private(set) var isShuffled = false
+    /// What happens at the end of the queue.
+    public private(set) var repeatMode = AudioRepeat.off
+    /// What's playing, for the quality badge, once the server has said.
+    public private(set) var quality: AudioQuality?
+    /// What the player reports about the stream, for finding out why something doesn't play.
+    public private(set) var diagnostics = ""
+    /// Whether the current item is being converted by the server because playing the file as it is stalled.
+    public private(set) var isConverting = false
+    /// Goes up whenever the listener's place changes on the server, so screens showing progress can reload.
+    public private(set) var progressGeneration = 0
+
+    /// Called with a song's ID once it has played for 30 seconds or half its length, whichever comes first, for the
+    /// listen log behind On Repeat.
+    public var onListen: (@MainActor (String) -> Void)?
+    /// The file saved on the device for an item, if it's been downloaded: played instead of the stream.
+    public var localFile: (@MainActor (String) -> URL?)?
+    /// A downloaded item's saved details, such as a book part's chapters, for when the server can't be asked.
+    public var savedDetails: (@MainActor (String) -> BaseItemDto?)?
+    /// Whether the current item's listen has been counted.
+    private var listenCounted = false
+
+    /// The item playing, if any.
+    public var current: BaseItemDto? { queue.indices.contains(index) ? queue[index] : nil }
+    /// Whether anything is loaded, playing or paused.
+    public var isActive: Bool { current != nil }
+    /// Whether there's an item after this one.
+    public var hasNext: Bool { index + 1 < queue.count }
+
+    /// The chapter playing, in a book.
+    public var currentChapter: AudioChapter? {
+        chapters.last { $0.part < index || ($0.part == index && $0.start <= position + .milliseconds(250)) }
+    }
+
+    /// Where the current chapter ends in its part: the next chapter's start, or the part's end.
+    public func end(of chapter: AudioChapter) -> Duration {
+        if let next = chapters.first(where: { $0.id == chapter.id + 1 }), next.part == chapter.part {
+            return next.start
+        }
+        return chapter.part == index ? duration : Self.runTime(of: queue[safe: chapter.part])
+    }
+
+    /// Where the listener is in the whole book, from its start.
+    public var bookPosition: Duration {
+        queue[..<min(index, queue.count)].reduce(Duration.zero) { $0 + Self.runTime(of: $1) } + position
+    }
+
+    /// How long the whole book runs.
+    public var bookDuration: Duration {
+        queue.reduce(Duration.zero) { $0 + Self.runTime(of: $1) }
+    }
+
+    private static let logger = Logger(serafinCategory: "audio")
+    private var client: JellyfinClient
+    private let userID: String
+    private var artwork: Artwork?
+    @ObservationIgnored private let player = AVPlayer()
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var endWatch: (any NSObjectProtocol)?
+    /// Set while a new item waits to be ready before moving to where it starts, so the clock doesn't show zero.
+    @ObservationIgnored private var pendingStart: Task<Void, Never>?
+    /// Notices a stream that never gets ready.
+    @ObservationIgnored private var readinessWatch: Task<Void, Never>?
+    @ObservationIgnored private var sleepTask: Task<Void, Never>?
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var reporter: AudioReporter?
+    @ObservationIgnored private var lastReport = ContinuousClock.now
+    @ObservationIgnored private var lastChapterID: Int?
+    /// When the position last moved, or playback last started, for noticing a stream that never gets going.
+    @ObservationIgnored private var lastMovement = ContinuousClock.now
+    @ObservationIgnored private var lastSeconds: Double = -1
+    /// The queue in its own order while shuffled, so turning shuffle off puts it back.
+    @ObservationIgnored private var unshuffled: [BaseItemDto]?
+    /// Counts jumps, so a slow one that lands after a newer one started is ignored.
+    @ObservationIgnored private var seekNumber = 0
+    @ObservationIgnored private var landedSeek = 0
+    #if canImport(UIKit)
+        @ObservationIgnored private var nowPlaying: MPNowPlayingSession?
+        @ObservationIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
+    #endif
+
+    /// Creates the player for one signed-in account.
+    ///
+    /// - Parameters:
+    ///   - client: Talks to the account's server.
+    ///   - userID: The account's user.
+    ///   - artwork: Loads the covers the Lock Screen shows.
+    public init(client: JellyfinClient, userID: String, artwork: Artwork?) {
+        self.client = client
+        self.userID = userID
+        self.artwork = artwork
+        player.automaticallyWaitsToMinimizeStalling = true
+        let observer = player.addPeriodicTimeObserver(
+            forInterval: CMTime(value: 1, timescale: 2), queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        timeObserver = observer
+    }
+
+    /// Takes the account's new connection after its server moved to another address. What plays carries on.
+    public func reconnect(client: JellyfinClient, artwork: Artwork?) {
+        self.client = client
+        self.artwork = artwork
+    }
+
+    // MARK: - Starting
+
+    /// Plays songs, starting with the one at `start`, or in a random order when `shuffled`.
+    public func play(songs: [BaseItemDto], startingAt start: Int = 0, shuffled: Bool = false) {
+        guard !songs.isEmpty else { return }
+        unshuffled = nil
+        isShuffled = false
+        if shuffled {
+            unshuffled = songs
+            isShuffled = true
+            return playQueue(songs.shuffled(), at: 0)
+        }
+        playQueue(songs, at: start)
+    }
+
+    private func playQueue(_ songs: [BaseItemDto], at start: Int) {
+        loadTask?.cancel()
+        kind = .music
+        bookID = nil
+        bookTitle = nil
+        bookAuthor = nil
+        chapters = []
+        setRate(1, remember: false)
+        queue = songs
+        load(index: min(max(start, 0), songs.count - 1), at: .zero, autoplay: true)
+        saveMusicSession()
+    }
+
+    // MARK: - Shuffle, repeat and the queue
+
+    /// Plays the songs after this one in a random order, or back in their own order.
+    public func toggleShuffle() {
+        guard kind == .music, let current else { return }
+        if isShuffled, let original = unshuffled {
+            queue = original
+            index = original.firstIndex { $0.id == current.id } ?? 0
+            unshuffled = nil
+            isShuffled = false
+        } else {
+            unshuffled = queue
+            var rest = queue
+            rest.remove(at: index)
+            queue = [current] + rest.shuffled()
+            index = 0
+            isShuffled = true
+        }
+        saveMusicSession()
+    }
+
+    /// Off, then the whole queue, then one song, then off again.
+    public func cycleRepeat() {
+        repeatMode =
+            switch repeatMode {
+            case .off: .all
+            case .all: .one
+            case .one: .off
+            }
+        saveMusicSession()
+    }
+
+    /// Takes a song out of the queue. The one playing stays.
+    public func removeFromQueue(at offsets: IndexSet) {
+        guard kind == .music else { return }
+        let removing = offsets.filter { $0 != index }
+        let before = removing.filter { $0 < index }.count
+        for offset in removing.sorted(by: >) { queue.remove(at: offset) }
+        index -= before
+        unshuffled = nil
+        saveMusicSession()
+    }
+
+    /// Moves songs in the queue, keeping the one playing playing.
+    public func moveInQueue(from source: IndexSet, to destination: Int) {
+        guard kind == .music, let currentID = current?.id else { return }
+        queue.move(fromOffsets: source, toOffset: destination)
+        index = queue.firstIndex { $0.id == currentID } ?? index
+        saveMusicSession()
+    }
+
+    /// Plays a book where the listener left off, or from `chapter` when one is given.
+    public func play(book: Audiobook, from chapter: AudioChapter? = nil) {
+        loadTask?.cancel()
+        unshuffled = nil
+        isShuffled = false
+        kind = .audiobook
+        bookTitle = book.title
+        bookAuthor = book.author
+        let parts = book.parts
+        queue = parts
+        chapters = Self.chapters(of: parts)
+        rate = UserDefaults.standard.object(forKey: Self.rateKey) as? Float ?? 1
+        bookID = book.id
+        let resume = Self.resumePoint(of: book)
+        let part = chapter?.part ?? resume.part
+        let start = chapter?.start ?? Ticks.duration(resume.ticks)
+        load(index: part, at: start, autoplay: true)
+        // The parts' chapters come with each part's details, which lists don't carry.
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+            let detailed = await self.details(of: parts)
+            guard !Task.isCancelled, self.queue.map(\.id) == parts.map(\.id) else { return }
+            self.queue = detailed
+            self.chapters = Self.chapters(of: detailed)
+            self.updateNowPlaying()
+        }
+    }
+
+    /// Where a book carries on: the place saved on the device, unless the server's is newer, as after listening on
+    /// another device.
+    static func resumePoint(of book: Audiobook) -> (part: Int, ticks: Int) {
+        let server = book.resumePoint ?? (0, 0)
+        guard let local = BookPositions.position(of: book.id),
+            let part = book.parts.firstIndex(where: { $0.id == local.itemID })
+        else { return server }
+        // The server's last-played time moves with this device's own reports too, so it has to be clearly newer.
+        let serverPlayed = book.lastPlayed ?? .distantPast
+        if serverPlayed > local.saved.addingTimeInterval(60), book.listenedTicks > 0 {
+            return server
+        }
+        return (part, local.ticks)
+    }
+
+    /// Plays one item of the queue from the start.
+    public func jump(to queueIndex: Int) {
+        guard queue.indices.contains(queueIndex) else { return }
+        load(index: queueIndex, at: .zero, autoplay: true)
+    }
+
+    /// Plays from a chapter's start.
+    public func jump(to chapter: AudioChapter) {
+        if chapter.part == index {
+            Task { await seek(to: chapter.start) }
+            play()
+        } else {
+            load(index: chapter.part, at: chapter.start, autoplay: true)
+        }
+    }
+
+    /// Adds songs to play after the current one.
+    public func playNext(_ songs: [BaseItemDto]) {
+        guard kind == .music, isActive else { return play(songs: songs) }
+        queue.insert(contentsOf: songs, at: index + 1)
+        saveMusicSession()
+    }
+
+    /// Adds songs to the end of the queue.
+    public func addToQueue(_ songs: [BaseItemDto]) {
+        guard kind == .music, isActive else { return play(songs: songs) }
+        queue.append(contentsOf: songs)
+        saveMusicSession()
+    }
+
+    // MARK: - Controls
+
+    public func play() {
+        guard isActive else { return }
+        // A queue brought back from last time has no stream yet: it starts where it was left.
+        if player.currentItem == nil {
+            return load(index: index, at: position, autoplay: true)
+        }
+        Task { await activateSession() }
+        player.playImmediately(atRate: kind == .audiobook ? rate : 1)
+        isPlaying = true
+        lastMovement = .now
+        report(force: true)
+    }
+
+    public func pause() {
+        player.pause()
+        isPlaying = false
+        report(force: true)
+    }
+
+    public func togglePlayPause() {
+        isPlaying ? pause() : play()
+    }
+
+    /// Lowers the music under something spoken over it, such as the DJ, or brings it back up, over a moment.
+    public func duck(_ lowered: Bool) {
+        let target: Float = lowered ? 0.22 : 1
+        let start = player.volume
+        duckTask?.cancel()
+        duckTask = Task { @MainActor [weak self] in
+            for step in 1...10 {
+                guard let self, !Task.isCancelled else { return }
+                self.player.volume = start + (target - start) * Float(step) / 10
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
+    }
+
+    @ObservationIgnored private var duckTask: Task<Void, Never>?
+
+    /// The next song, or in a book the next chapter.
+    public func next() {
+        if kind == .audiobook, let chapter = currentChapter, let following = chapters.first(where: {
+            $0.id == chapter.id + 1
+        }) {
+            jump(to: following)
+        } else if hasNext {
+            load(index: index + 1, at: .zero, autoplay: true)
+        } else if kind == .music, repeatMode != .off, !queue.isEmpty {
+            load(index: 0, at: .zero, autoplay: true)
+        }
+    }
+
+    /// Back to the start of this song or chapter, or to the one before when it has only just started.
+    public func previous() {
+        if kind == .audiobook, let chapter = currentChapter {
+            let into = chapter.part == index ? position - chapter.start : position
+            if into < .seconds(3), let before = chapters.first(where: { $0.id == chapter.id - 1 }) {
+                jump(to: before)
+            } else {
+                jump(to: chapter)
+            }
+            return
+        }
+        if position < .seconds(3), index > 0 {
+            load(index: index - 1, at: .zero, autoplay: true)
+        } else {
+            Task { await seek(to: .zero) }
+        }
+    }
+
+    /// Moves `offset` through the book or song, carrying into the part before or after in a book with several.
+    public func skip(by offset: Duration) async {
+        let target = position + offset
+        if target < .zero, index > 0, kind == .audiobook {
+            let before = Self.runTime(of: queue[index - 1])
+            load(index: index - 1, at: max(.zero, before + target), autoplay: isPlaying)
+        } else if target > duration, duration > .zero, hasNext, kind == .audiobook {
+            load(index: index + 1, at: target - duration, autoplay: isPlaying)
+        } else {
+            await seek(to: min(max(.zero, target), duration))
+        }
+    }
+
+    /// Moves to `target` in the current item.
+    ///
+    /// A file that streams as it is can only jump where the server lets it read from; somewhere it can't, the jump
+    /// waits for ever. So a target outside what the player can reach, or a jump that hasn't landed after four seconds,
+    /// starts the item again at the target from the server's converted stream, which can begin anywhere.
+    public func seek(to target: Duration) async {
+        position = target
+        let seconds = Double(Ticks.from(target)) / Double(Ticks.perSecond)
+        let time = CMTime(seconds: seconds, preferredTimescale: 600)
+        guard let item = player.currentItem else { return }
+        if !isConverting, !Self.canReach(seconds, in: item) {
+            Self.logger.error("Seek to \(seconds, privacy: .public)s is outside the seekable ranges; converting")
+            load(index: index, at: target, autoplay: isPlaying, converting: true)
+            return
+        }
+        seekNumber += 1
+        let number = seekNumber
+        landedSeek = 0
+        Task { [weak self, player] in
+            _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+            if let self, self.seekNumber == number { self.landedSeek = number }
+        }
+        for _ in 0..<40 where landedSeek != number {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard seekNumber == number else { return }
+        if landedSeek != number {
+            Self.logger.error("Seek to \(seconds, privacy: .public)s didn't land; converting")
+            item.cancelPendingSeeks()
+            if !isConverting {
+                load(index: index, at: target, autoplay: isPlaying, converting: true)
+                return
+            }
+        }
+        lastMovement = .now
+        report(force: true)
+    }
+
+    /// Whether the player can jump to `seconds` in `item` now. An item that doesn't know yet says yes.
+    static func canReach(_ seconds: Double, in item: AVPlayerItem) -> Bool {
+        let ranges = item.seekableTimeRanges.map(\.timeRangeValue)
+        guard !ranges.isEmpty else { return true }
+        return ranges.contains { range in
+            seconds >= range.start.seconds - 1 && seconds <= CMTimeRangeGetEnd(range).seconds + 1
+        }
+    }
+
+    /// Moves to `target` in the whole book, from its start.
+    public func seek(inBook target: Duration) async {
+        var remaining = max(.zero, target)
+        for (part, item) in queue.enumerated() {
+            let length = Self.runTime(of: item)
+            if remaining < length || part == queue.count - 1 {
+                if part == index {
+                    await seek(to: remaining)
+                } else {
+                    load(index: part, at: remaining, autoplay: isPlaying)
+                }
+                return
+            }
+            remaining -= length
+        }
+    }
+
+    /// Plays a book at `rate`, remembered for the next book.
+    public func setRate(_ rate: Float, remember: Bool = true) {
+        self.rate = rate
+        if remember { UserDefaults.standard.set(rate, forKey: Self.rateKey) }
+        player.defaultRate = kind == .audiobook ? rate : 1
+        if isPlaying { player.rate = kind == .audiobook ? rate : 1 }
+        updateNowPlaying()
+    }
+
+    /// Pauses after `minutes`, or at the end of the chapter, or cancels the timer for nil.
+    public func setSleepTimer(minutes: Int?, atChapterEnd: Bool = false) {
+        sleepTask?.cancel()
+        sleepDeadline = nil
+        sleepsAtChapterEnd = atChapterEnd
+        guard let minutes else { return }
+        let deadline = Date.now.addingTimeInterval(TimeInterval(minutes * 60))
+        sleepDeadline = deadline
+        sleepTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(minutes * 60))
+            guard !Task.isCancelled, let self else { return }
+            self.sleepDeadline = nil
+            self.pause()
+        }
+    }
+
+    /// Stops and empties the queue.
+    public func stop() {
+        savePlace()
+        if kind == .music { UserDefaults.standard.removeObject(forKey: sessionKey) }
+        loadTask?.cancel()
+        let ending = reporter
+        let at = position
+        reporter = nil
+        Task { await ending?.stop(at: at) }
+        pendingStart?.cancel()
+        player.replaceCurrentItem(with: nil)
+        if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
+        endWatch = nil
+        setSleepTimer(minutes: nil)
+        queue = []
+        chapters = []
+        index = 0
+        isPlaying = false
+        position = .zero
+        duration = .zero
+        bookID = nil
+        bookTitle = nil
+        bookAuthor = nil
+        progressGeneration += 1
+        Task { await PlaybackAudioSession.deactivate() }
+    }
+
+    // MARK: - Loading
+
+    private static let rateKey = "app.getserafin.serafin.audio.rate"
+
+    private func load(index newIndex: Int, at start: Duration, autoplay: Bool, converting: Bool = false) {
+        guard queue.indices.contains(newIndex), let id = queue[newIndex].id else { return }
+        // The last item's place goes to the server before the next one starts.
+        if let ending = reporter {
+            let at = position
+            Task { await ending.stop(at: at) }
+            progressGeneration += 1
+        }
+        failure = nil
+        index = newIndex
+        listenCounted = false
+        position = start
+        duration = Self.runTime(of: queue[newIndex])
+        lastChapterID = nil
+        let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        isConverting = converting
+        lastMovement = .now
+        lastSeconds = -1
+        let fileType = Self.mimeType(of: queue[newIndex])
+        // A downloaded file plays from the device, with or without a connection.
+        let local = localFile?(id)
+        // A file iOS plays as it is comes whole, with byte ranges, so seeking lands exactly where it's asked to.
+        let url =
+            local
+            ?? (!converting && fileType != nil
+                ? staticURL(itemID: id, playSession: session)
+                : streamURL(itemID: id, playSession: session, converting: converting))
+        guard let url else {
+            failure = .unplayable
+            return
+        }
+        // Jellyfin labels some files with types iOS doesn't know, such as audio/m4b, and the player then waits for
+        // ever. The file's own format, from its extension, is the type the player is told instead.
+        var options: [String: Any] = [:]
+        if local == nil, !converting, let type = fileType {
+            options[AVURLAssetOverrideMIMETypeKey] = type
+        }
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+        item.audioTimePitchAlgorithm = .timeDomain
+        // A book reads well ahead, so a weak connection doesn't interrupt it; songs keep iOS's own choice.
+        item.preferredForwardBufferDuration = kind == .audiobook ? 600 : 0
+        player.replaceCurrentItem(with: item)
+        watchEnd(of: item)
+        reporter = AudioReporter(client: client, itemID: id, playSession: session)
+        pendingStart?.cancel()
+        readinessWatch?.cancel()
+        if start > .zero {
+            // A seek before the item is ready is dropped, so this waits for it, up to half a minute.
+            let time = CMTime(seconds: Double(Ticks.from(start)) / Double(Ticks.perSecond), preferredTimescale: 600)
+            isBuffering = true
+            if autoplay { isPlaying = true }
+            pendingStart = Task { [weak self, player] in
+                for _ in 0..<120 where item.status == .unknown {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    if Task.isCancelled { return }
+                }
+                guard item.status == .readyToPlay, player.currentItem === item else {
+                    // Failed, timed out or replaced: the clock takes over again, and shows any error.
+                    if player.currentItem === item {
+                        self?.pendingStart = nil
+                        if item.status == .unknown { self?.streamTimedOut() }
+                    }
+                    return
+                }
+                _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+                guard !Task.isCancelled, let self else { return }
+                self.pendingStart = nil
+                if autoplay { self.play() }
+            }
+        } else {
+            if autoplay { play() }
+            pendingStart = nil
+            readinessWatch = Task { [weak self, player] in
+                try? await Task.sleep(for: .seconds(12))
+                guard !Task.isCancelled, player.currentItem === item, item.status == .unknown else { return }
+                self?.streamTimedOut()
+            }
+        }
+        let reporter = reporter
+        let paused = !autoplay
+        Task { await reporter?.start(at: start, isPaused: paused) }
+        lastReport = .now
+        updateNowPlaying()
+        loadArtwork(for: queue[newIndex])
+        loadQuality(of: id, converting: converting)
+    }
+
+    /// The type of a file that plays as it is, from its container or extension. Nil for anything the server converts,
+    /// which arrives as HLS and says so itself.
+    static func mimeType(of item: BaseItemDto) -> String? {
+        let fromPath = item.path.flatMap { path in
+            path.split(separator: ".").last.map { String($0).lowercased() }
+        }
+        let container = (item.container?.split(separator: ",").first.map(String.init) ?? fromPath)?.lowercased()
+        switch container {
+        case "m4b", "m4a", "mp4", "aac": return "audio/mp4"
+        case "mp3": return "audio/mpeg"
+        case "flac": return "audio/flac"
+        case "wav": return "audio/wav"
+        default: return nil
+        }
+    }
+
+    /// The file itself, as it's stored on the server.
+    private func staticURL(itemID: String, playSession: String) -> URL? {
+        guard ItemID.isPlain(itemID), let token = client.accessToken else { return nil }
+        let base = client.configuration.url.appending(path: "Audio/\(itemID)/stream")
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "static", value: "true"),
+            URLQueryItem(name: "DeviceId", value: client.configuration.deviceID),
+            URLQueryItem(name: "PlaySessionId", value: playSession),
+            URLQueryItem(name: "ApiKey", value: token),
+        ]
+        return components?.url
+    }
+
+    /// The universal audio address: the file itself when iOS plays its format, otherwise AAC over HLS.
+    private func streamURL(itemID: String, playSession: String, converting: Bool) -> URL? {
+        guard ItemID.isPlain(itemID), let token = client.accessToken else { return nil }
+        let base = client.configuration.url.appending(path: "Audio/\(itemID)/universal")
+        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
+        components?.queryItems = [
+            URLQueryItem(name: "UserId", value: userID),
+            URLQueryItem(name: "DeviceId", value: client.configuration.deviceID),
+            // Converting, no file container is accepted as it is, so the server sends AAC over HLS.
+            URLQueryItem(
+                name: "Container",
+                value: converting ? "ts|aac" : "mp3,aac,m4a|aac,m4b|aac,m4a|alac,m4b|alac,flac,wav"),
+            URLQueryItem(name: "TranscodingContainer", value: "ts"),
+            URLQueryItem(name: "TranscodingProtocol", value: "hls"),
+            URLQueryItem(name: "AudioCodec", value: "aac"),
+            URLQueryItem(name: "MaxStreamingBitrate", value: "140000000"),
+            URLQueryItem(name: "PlaySessionId", value: playSession),
+            URLQueryItem(name: "EnableRedirection", value: "true"),
+            URLQueryItem(name: "EnableRemoteMedia", value: "false"),
+            URLQueryItem(name: "ApiKey", value: token),
+        ]
+        return components?.url
+    }
+
+    private func watchEnd(of item: AVPlayerItem) {
+        if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
+        endWatch = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.itemEnded() }
+        }
+    }
+
+    /// The stream didn't get going: the file goes again, converted by the server, or the failure shows once even
+    /// that didn't play.
+    private func streamTimedOut() {
+        Self.logger.error("Audio stream stalled; converting: \(self.isConverting, privacy: .public)")
+        if !isConverting, current != nil {
+            load(index: index, at: position, autoplay: true, converting: true)
+            return
+        }
+        player.pause()
+        isPlaying = false
+        isBuffering = false
+        failure = .streamFailed
+    }
+
+    private func itemEnded() {
+        let ending = reporter
+        let at = duration
+        reporter = nil
+        Task { await ending?.stop(at: at) }
+        progressGeneration += 1
+        if kind == .music, repeatMode == .one {
+            load(index: index, at: .zero, autoplay: true)
+        } else if hasNext {
+            load(index: index + 1, at: .zero, autoplay: true)
+        } else if kind == .music, repeatMode == .all {
+            load(index: 0, at: .zero, autoplay: true)
+        } else {
+            isPlaying = false
+            position = duration
+            if kind == .audiobook {
+                setSleepTimer(minutes: nil)
+                // Heard to the end: the next listen starts from the beginning.
+                if let bookID { BookPositions.remove(bookID) }
+            }
+        }
+    }
+
+    /// Counts the current song as listened to once enough of it has played.
+    private func countListen() {
+        guard kind == .music, !listenCounted, isPlaying, let id = current?.id, duration > .zero,
+            position >= min(.seconds(30), duration / 2)
+        else { return }
+        listenCounted = true
+        onListen?(id)
+    }
+
+    /// Every half second: the position, the state, progress reports and the chapter sleep timer.
+    private func tick() {
+        guard player.currentItem != nil, pendingStart == nil else { return }
+        let seconds = player.currentTime().seconds
+        if seconds.isFinite, seconds >= 0 {
+            position = .milliseconds(Int64(seconds * 1000))
+        }
+        countListen()
+        if !isPlaying || abs(seconds - lastSeconds) > 0.1 {
+            lastMovement = .now
+            lastSeconds = seconds
+        }
+        updateDiagnostics()
+        // Playing, yet not moving for twelve seconds: the stream has stalled.
+        if isPlaying, ContinuousClock.now - lastMovement > .seconds(12) {
+            lastMovement = .now
+            streamTimedOut()
+            return
+        }
+        if let itemDuration = player.currentItem?.duration.seconds, itemDuration.isFinite, itemDuration > 0,
+            duration == .zero
+        {
+            duration = .milliseconds(Int64(itemDuration * 1000))
+        }
+        isBuffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+        if let error = player.currentItem?.error {
+            Self.logger.error("Audio failed: \(error.localizedDescription, privacy: .public)")
+            if !isConverting {
+                streamTimedOut()
+                return
+            }
+            failure = .streamFailed
+            isPlaying = false
+        }
+        if let chapter = currentChapter, chapter.id != lastChapterID {
+            if sleepsAtChapterEnd, lastChapterID != nil {
+                sleepsAtChapterEnd = false
+                pause()
+            }
+            lastChapterID = chapter.id
+            updateNowPlaying()
+        }
+        report(force: false)
+    }
+
+    private func updateDiagnostics() {
+        guard let item = player.currentItem else { return diagnostics = "" }
+        let status =
+            switch item.status {
+            case .readyToPlay: "ready"
+            case .failed: "failed"
+            default: "loading"
+            }
+        let control =
+            switch player.timeControlStatus {
+            case .playing: "playing"
+            case .paused: "paused"
+            default: "waiting(\(player.reasonForWaitingToPlay?.rawValue ?? "-"))"
+            }
+        let buffered = item.loadedTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
+        let seekable = item.seekableTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
+        let http = item.errorLog()?.events.last.map { "http \($0.errorStatusCode) \($0.errorComment ?? "")" } ?? ""
+        let error = (item.error as NSError?).map { "err \($0.domain) \($0.code)" } ?? ""
+        diagnostics = [
+            isConverting ? "converted" : "direct", status, control, "buf \(buffered)s", "seek ≤\(seekable)s", http, error,
+        ].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Saves the place in the book playing on the device.
+    private func savePlace() {
+        guard kind == .audiobook, let bookID, let itemID = current?.id, pendingStart == nil else { return }
+        BookPositions.save(.init(itemID: itemID, ticks: Ticks.from(position), saved: .now), for: bookID)
+    }
+
+    private func report(force: Bool) {
+        guard let reporter, force || ContinuousClock.now - lastReport >= .seconds(10) else { return }
+        lastReport = .now
+        savePlace()
+        saveMusicSession()
+        let at = position
+        let paused = !isPlaying
+        Task { await reporter.progress(at: at, isPaused: paused) }
+    }
+
+    private func details(of parts: [BaseItemDto]) async -> [BaseItemDto] {
+        let client = client
+        let userID = userID
+        return await withTaskGroup(of: (Int, BaseItemDto?).self) { group in
+            for (offset, part) in parts.enumerated() {
+                guard let id = part.id, ItemID.isPlain(id) else { continue }
+                group.addTask {
+                    (offset, try? await client.send(Paths.getItem(itemID: id, userID: userID)).value)
+                }
+            }
+            var detailed = parts
+            var answered = Set<Int>()
+            for await (offset, item) in group {
+                if let item {
+                    detailed[offset] = item
+                    answered.insert(offset)
+                }
+            }
+            for offset in detailed.indices where !answered.contains(offset) {
+                if let id = detailed[offset].id, let saved = savedDetails?(id) { detailed[offset] = saved }
+            }
+            return detailed
+        }
+    }
+
+    /// A book's chapters: those marked inside each part, or each part as one chapter when it has none.
+    public static func chapters(of parts: [BaseItemDto]) -> [AudioChapter] {
+        var chapters: [AudioChapter] = []
+        for (part, item) in parts.enumerated() {
+            let marked = (item.chapters ?? []).sorted { ($0.startPositionTicks ?? 0) < ($1.startPositionTicks ?? 0) }
+            if marked.count > 1 || (marked.count == 1 && parts.count == 1) {
+                for chapter in marked {
+                    chapters.append(
+                        AudioChapter(
+                            id: chapters.count, part: part, start: Ticks.duration(chapter.startPositionTicks ?? 0),
+                            title: chapter.name))
+                }
+            } else {
+                chapters.append(
+                    AudioChapter(
+                        id: chapters.count, part: part, start: .zero,
+                        title: item.name))
+            }
+        }
+        return chapters
+    }
+
+    // MARK: - Quality
+
+    private func loadQuality(of itemID: String, converting: Bool) {
+        quality = nil
+        let client = client
+        let userID = userID
+        Task { [weak self] in
+            guard let item = try? await client.send(Paths.getItem(itemID: itemID, userID: userID)).value,
+                let self, self.current?.id == itemID
+            else { return }
+            self.quality = Self.quality(of: item, converting: converting || self.isConverting)
+        }
+    }
+
+    static func quality(of item: BaseItemDto, converting: Bool) -> AudioQuality? {
+        let source = item.mediaSources?.first
+        let stream = source?.mediaStreams?.first { $0.type == .audio }
+        guard let codec = (stream?.codec ?? source?.container)?.uppercased() else { return nil }
+        if converting {
+            return AudioQuality(codec: "AAC", bitrate: nil, sampleRate: nil, bitDepth: nil, isOriginal: false)
+        }
+        let named = codec == "MP4A" ? "AAC" : codec
+        return AudioQuality(
+            codec: named, bitrate: stream?.bitRate ?? source?.bitrate, sampleRate: stream?.sampleRate,
+            bitDepth: stream?.bitDepth, isOriginal: true)
+    }
+
+    // MARK: - Music between launches
+
+    private struct MusicSession: Codable {
+        var ids: [String]
+        var original: [String]?
+        var index: Int
+        var ticks: Int
+        var repeatMode: AudioRepeat
+    }
+
+    private var sessionKey: String { "app.getserafin.serafin.audio.musicSession.\(userID)" }
+
+    /// Saves the music queue, so it comes back after the app closes.
+    private func saveMusicSession() {
+        guard kind == .music, !queue.isEmpty else { return }
+        let session = MusicSession(
+            ids: queue.compactMap(\.id), original: unshuffled?.compactMap(\.id), index: index,
+            ticks: Ticks.from(position), repeatMode: repeatMode)
+        if let data = try? JSONEncoder().encode(session) {
+            UserDefaults.standard.set(data, forKey: sessionKey)
+        }
+    }
+
+    /// Brings back the music queue from last time, paused where it was, if nothing is playing.
+    public func restoreMusicSession() async {
+        guard !isActive, let data = UserDefaults.standard.data(forKey: sessionKey),
+            let session = try? JSONDecoder().decode(MusicSession.self, from: data), !session.ids.isEmpty
+        else { return }
+        var parameters = Paths.GetItemsParameters(userID: userID)
+        parameters.ids = Array(Set(session.ids + (session.original ?? [])))
+        parameters.fields = [.primaryImageAspectRatio, .sortName]
+        parameters.enableUserData = true
+        guard let found = try? await client.send(Paths.getItems(parameters: parameters)).value.items,
+            !isActive
+        else { return }
+        let byID = Dictionary(found.compactMap { item in item.id.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
+        let songs = session.ids.compactMap { byID[$0] }
+        guard !songs.isEmpty else { return }
+        kind = .music
+        queue = songs
+        index = min(session.index, songs.count - 1)
+        unshuffled = session.original.map { $0.compactMap { byID[$0] } }
+        isShuffled = unshuffled != nil
+        repeatMode = session.repeatMode
+        position = Ticks.duration(session.ticks)
+        duration = Self.runTime(of: songs[index])
+        isPlaying = false
+    }
+
+    static func runTime(of item: BaseItemDto?) -> Duration {
+        Ticks.duration(item?.runTimeTicks ?? 0)
+    }
+
+    private func activateSession() async {
+        #if canImport(UIKit)
+            let mode: AVAudioSession.Mode = kind == .audiobook ? .spokenAudio : .default
+            await PlaybackAudioSession.onSessionQueue {
+                do {
+                    let session = AVAudioSession.sharedInstance()
+                    try session.setCategory(.playback, mode: mode, policy: .longFormAudio)
+                    try session.setActive(true)
+                } catch {
+                    Logger(serafinCategory: "audio").error(
+                        "Could not start the audio session: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            Self.becomeActive(nowPlayingSession())
+        #endif
+    }
+
+    // MARK: - Now Playing
+
+    private func loadArtwork(for item: BaseItemDto) {
+        #if canImport(UIKit)
+            nowPlayingArtwork = nil
+            guard let artwork else { return }
+            Task { [weak self] in
+                guard let data = try? await artwork.data(.poster, of: item, width: 600, scale: 1),
+                    let image = UIImage(data: data), let self, self.current?.id == item.id
+                else { return }
+                self.nowPlayingArtwork = Self.artwork(of: image)
+                self.updateNowPlaying()
+            }
+        #endif
+    }
+
+    private func updateNowPlaying() {
+        #if canImport(UIKit)
+            guard let item = current, let playerItem = player.currentItem else { return }
+            var info: [String: Any] = [MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue]
+            switch kind {
+            case .music:
+                info[MPMediaItemPropertyTitle] = item.name ?? ""
+                info[MPMediaItemPropertyArtist] = item.albumArtist ?? item.artists?.first ?? ""
+                info[MPMediaItemPropertyAlbumTitle] = item.album ?? ""
+            case .audiobook:
+                info[MPMediaItemPropertyTitle] = currentChapter?.title ?? bookTitle ?? item.name ?? ""
+                info[MPMediaItemPropertyArtist] = bookAuthor ?? ""
+                info[MPMediaItemPropertyAlbumTitle] = bookTitle ?? ""
+                info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate
+            }
+            if duration > .zero {
+                info[MPMediaItemPropertyPlaybackDuration] = Double(Ticks.from(duration)) / Double(Ticks.perSecond)
+            }
+            info[MPMediaItemPropertyArtwork] = nowPlayingArtwork
+            playerItem.nowPlayingInfo = info
+            configureCommands()
+        #endif
+    }
+
+    #if canImport(UIKit)
+        /// The Lock Screen's artwork. The system asks it for images on a queue of its own, so it's made outside the
+        /// main actor: a handler made on the main actor would trap when called from there.
+        nonisolated private static func artwork(of image: UIImage) -> MPMediaItemArtwork {
+            MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        }
+
+        /// Makes the session the one the Lock Screen shows. Its completion runs on a system queue, so it's set up
+        /// outside the main actor.
+        nonisolated private static func becomeActive(_ session: MPNowPlayingSession) {
+            session.becomeActiveIfPossible { _ in }
+        }
+
+        private func nowPlayingSession() -> MPNowPlayingSession {
+            if let nowPlaying { return nowPlaying }
+            let session = MPNowPlayingSession(players: [player])
+            session.automaticallyPublishesNowPlayingInfo = true
+            let commands = session.remoteCommandCenter
+            commands.playCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in self?.play() }
+                return .success
+            }
+            commands.pauseCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in self?.pause() }
+                return .success
+            }
+            commands.togglePlayPauseCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in self?.togglePlayPause() }
+                return .success
+            }
+            commands.nextTrackCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in self?.next() }
+                return .success
+            }
+            commands.previousTrackCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in self?.previous() }
+                return .success
+            }
+            commands.skipForwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipForwardSeconds)]
+            commands.skipForwardCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in await self?.skip(by: AudioEngine.skipForward) }
+                return .success
+            }
+            commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipBackSeconds)]
+            commands.skipBackwardCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in await self?.skip(by: .zero - AudioEngine.skipBack) }
+                return .success
+            }
+            commands.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
+                guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+                let target = Duration.milliseconds(Int64(event.positionTime * 1000))
+                Task { @MainActor in await self?.seek(to: target) }
+                return .success
+            }
+            commands.changePlaybackRateCommand.supportedPlaybackRates = Self.rates.map { NSNumber(value: $0) }
+            commands.changePlaybackRateCommand.addTarget { @Sendable [weak self] event in
+                guard let event = event as? MPChangePlaybackRateCommandEvent else { return .commandFailed }
+                let rate = event.playbackRate
+                Task { @MainActor in self?.setRate(rate) }
+                return .success
+            }
+            nowPlaying = session
+            return session
+        }
+
+        private func configureCommands() {
+            let commands = nowPlayingSession().remoteCommandCenter
+            let isBook = kind == .audiobook
+            commands.nextTrackCommand.isEnabled = !isBook
+            commands.previousTrackCommand.isEnabled = !isBook
+            commands.skipForwardCommand.isEnabled = isBook
+            commands.skipBackwardCommand.isEnabled = isBook
+            // Settings may have changed the skip lengths since the last book.
+            commands.skipForwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipForwardSeconds)]
+            commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipBackSeconds)]
+            commands.changePlaybackRateCommand.isEnabled = isBook
+        }
+    #endif
+}
+
+/// Tells the server where one item's playback is, one report at a time and in order, so a progress report can't
+/// land after the stop.
+actor AudioReporter {
+    private let client: JellyfinClient
+    private let itemID: String
+    private let playSession: String
+    private var last: Task<Void, Never>?
+    private var hasStopped = false
+    private static let logger = Logger(serafinCategory: "audio")
+
+    init(client: JellyfinClient, itemID: String, playSession: String) {
+        self.client = client
+        self.itemID = itemID
+        self.playSession = playSession
+    }
+
+    func start(at position: Duration, isPaused: Bool) async {
+        let state = state(at: position, isPaused: isPaused)
+        await send { [client] in try await client.send(Paths.reportPlaybackStart(state)) }
+    }
+
+    func progress(at position: Duration, isPaused: Bool) async {
+        guard !hasStopped else { return }
+        let state = state(at: position, isPaused: isPaused)
+        await send { [client] in try await client.send(Paths.reportPlaybackProgress(state)) }
+    }
+
+    func stop(at position: Duration) async {
+        guard !hasStopped else { return }
+        hasStopped = true
+        let info = PlaybackStopInfo(
+            itemID: itemID, playSessionID: playSession, positionTicks: Ticks.from(position))
+        await send { [client] in try await client.send(Paths.reportPlaybackStopped(info)) }
+    }
+
+    private func state(at position: Duration, isPaused: Bool) -> PlaybackStateInfo {
+        PlaybackStateInfo(
+            canSeek: true, isPaused: isPaused, itemID: itemID, playMethod: .directPlay,
+            playSessionID: playSession, positionTicks: Ticks.from(position))
+    }
+
+    private func send(_ work: @escaping @Sendable () async throws -> Void) async {
+        let previous = last
+        let task = Task {
+            await previous?.value
+            do {
+                try await work()
+            } catch {
+                Self.logger.error("Audio report failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        last = task
+        await task.value
+    }
+}
+
+extension Array {
+    fileprivate subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}

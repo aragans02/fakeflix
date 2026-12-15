@@ -14,6 +14,8 @@ struct ItemDetailView: View {
     @Environment(\.zoomNamespace) private var zoom
     @Environment(AppSession.self) private var session: AppSession?
     @Environment(DownloadCenter.self) private var downloads: DownloadCenter?
+    @Environment(\.themeEverywhere) private var themeEverywhere
+    @Environment(\.accent) private var accent
     private let zoomSource: String?
     private let arrivesFromHomeHero: Bool
 
@@ -97,7 +99,8 @@ struct ItemDetailView: View {
         }
         // The artwork's colour once it's known, neutral until then: never the chosen accent, which would show for a
         // moment and then change.
-        .tint(model.tint ?? ArtworkTint.neutral)
+        // With the theme colour everywhere, the theme's; otherwise the artwork's.
+        .tint(themeEverywhere ? accent : model.tint ?? ArtworkTint.neutral)
     }
 }
 
@@ -118,6 +121,8 @@ private struct DetailContent: View {
     @Environment(\.playerZoomNamespace) private var playerZoom
     @Environment(\.media) private var media
     @Environment(\.artwork) private var artwork
+    @Environment(\.themeEverywhere) private var themeEverywhere
+    @Environment(\.accent) private var accent
     @Environment(\.displayScale) private var displayScale
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -186,7 +191,7 @@ private struct DetailContent: View {
                     // A picked season's own picture, once it has one; the show's otherwise.
                     backdrop: model.seasonArtwork?.image ?? backdrop,
                     logo: logo,
-                    tint: model.tint ?? ArtworkTint.neutral,
+                    tint: themeEverywhere ? accent : model.tint ?? ArtworkTint.neutral,
                     playZoomNamespace: playerZoom,
                     startOver: {
                         playback.play(playable, from: .beginning, zoomSource: pillZoom)
@@ -574,8 +579,34 @@ private struct DetailToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         markButtons
-        if offersUnwatched || offersDownload || offersShowDownloads || offersRefresh || shareURL != nil {
+        downloadButton
+        if offersUnwatched || offersRefresh || shareURL != nil {
             moreMenu
+        }
+    }
+
+    /// Download, shown in the bar rather than in More: a film's or an episode's state, or a show's season and next
+    /// episodes.
+    @ToolbarContentBuilder private var downloadButton: some ToolbarContent {
+        if let downloads, offersDownload {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    DownloadMenuItem(item: item, downloads: downloads)
+                } label: {
+                    DownloadStateIcon(state: downloads.state(of: item.id))
+                }
+            }
+        } else if let downloads, offersShowDownloads {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    ShowDownloadMenuItems(
+                        show: item, season: season, seasonEpisodes: seasonEpisodes, downloads: downloads)
+                } label: {
+                    Label(
+                        String(localized: "Download", bundle: .module, comment: "Menu item that downloads a video."),
+                        systemImage: "arrow.down.circle")
+                }
+            }
         }
     }
 
@@ -620,13 +651,6 @@ private struct DetailToolbar: ToolbarContent {
                     } label: {
                         Label(Self.markUnwatched, systemImage: "circle")
                     }
-                }
-                if let downloads, offersDownload {
-                    DownloadMenuItem(item: item, downloads: downloads)
-                }
-                if let downloads, offersShowDownloads {
-                    ShowDownloadMenuItems(
-                        show: item, season: season, seasonEpisodes: seasonEpisodes, downloads: downloads)
                 }
                 if offersRefresh {
                     Button {
@@ -735,3 +759,38 @@ extension MediaItem {
             .dynamicTypeSize(.accessibility5)
     }
 #endif
+
+/// A download's state as a bar icon: an arrow to download, a ring filling as it arrives, a tick once it's saved.
+struct DownloadStateIcon: View {
+    let state: DownloadCenter.ItemState
+
+    var body: some View {
+        switch state {
+        case .notDownloaded:
+            Label(Self.download, systemImage: "arrow.down.circle")
+        case .failed:
+            Label(Self.download, systemImage: "exclamationmark.arrow.circlepath")
+        case .waiting, .preparing:
+            Label(Self.download, systemImage: "clock.arrow.circlepath")
+        case .downloading(let fraction):
+            ZStack {
+                Circle().stroke(.secondary.opacity(0.35), lineWidth: 2.5)
+                Circle()
+                    .trim(from: 0, to: fraction ?? 0.05)
+                    .stroke(.tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                Image(systemName: "stop.fill").font(.system(size: 7))
+            }
+            .frame(width: 20, height: 20)
+            .accessibilityLabel(Self.download)
+        case .finished:
+            Label(
+                String(localized: "Downloaded", bundle: .module, comment: "Shown once a video is saved on the device."),
+                systemImage: "checkmark.circle.fill")
+        }
+    }
+
+    private static var download: String {
+        String(localized: "Download", bundle: .module, comment: "Menu item that downloads a video.")
+    }
+}

@@ -11,6 +11,9 @@ public struct RootView: View {
     @Environment(AppLock.self) private var lock: AppLock?
     @Environment(AppRequests.self) private var requests: AppRequests?
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
+    @AppStorage(Accent.everywhereKey) private var themeEverywhere = true
+    @AppStorage(Accent.backgroundsKey) private var themeBackgrounds = true
+    @State private var musicFavourites = MusicFavourites()
 
     /// Creates the root view. It expects the app's ``AppSession`` in the environment.
     public init() {}
@@ -32,6 +35,10 @@ public struct RootView: View {
                     )
                     .environment(\.media, media)
                     .environment(\.artwork, session.artwork)
+                    .environment(\.audioLibrary, library)
+                    .environment(session.audio)
+                    .environment(session.audioDownloads)
+                    .environment(musicFavourites)
                     .environment(session.downloads)
                     .environment(
                         \.signInEnded,
@@ -47,6 +54,8 @@ public struct RootView: View {
         // The accent chosen in Settings, for system controls and for the controls that set their own tint.
         .tint(accent.color)
         .environment(\.accent, accent.color)
+        .environment(\.themeEverywhere, themeEverywhere)
+        .environment(\.themeBackgrounds, themeBackgrounds)
         // No scroll bar anywhere, in any direction. Sheets don't take this from here, so each sets it too.
         .scrollIndicators(.never)
         .modifier(AddressCheck())
@@ -192,12 +201,24 @@ struct MainTabs: View {
                 systemImage: "square.grid.2x2",
                 value: AppTab.library
             ) {
-                TabStack(path: $paths.library) { LibrariesView() }
+                TabStack(path: $paths.library) { LibrariesView().themeBackground() }
             }
-            // Tabs that only some servers can fill, such as Live TV and Music, go here, between Library and Search, in
-            // the phases that build them.
+            Tab(
+                String(localized: "Music", bundle: .module, comment: "Title of the music tab."),
+                systemImage: "music.note",
+                value: AppTab.music
+            ) {
+                MusicTab()
+            }
+            Tab(
+                String(localized: "Books", bundle: .module, comment: "Title of the books tab."),
+                systemImage: "headphones",
+                value: AppTab.books
+            ) {
+                BooksTab()
+            }
             Tab(value: AppTab.search, role: .search) {
-                TabStack(path: $paths.search) { SearchView() }
+                TabStack(path: $paths.search) { SearchView().themeBackground() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
@@ -223,6 +244,7 @@ struct MainTabs: View {
         )
         .environment(\.searchRequest, searchRequest)
         .modifier(TabChrome(playback: playback, playerZoom: playerZoom))
+        .modifier(AudioChrome(playback: playback))
         .environment(\.playerZoomNamespace, playerZoom)
         .environment(playback)
         .environment(actions)
@@ -355,6 +377,8 @@ private struct TabShortcuts: View {
 enum AppTab: Hashable {
     case home
     case library
+    case music
+    case books
     case search
 }
 
@@ -370,6 +394,8 @@ struct TabPaths: Equatable {
             case .home: home
             case .library: library
             case .search: search
+            // The audio tabs keep their own screens; a page asked for there opens on Home.
+            case .music, .books: []
             }
         }
         set {
@@ -377,6 +403,7 @@ struct TabPaths: Equatable {
             case .home: home = newValue
             case .library: library = newValue
             case .search: search = newValue
+            case .music, .books: break
             }
         }
     }
@@ -385,6 +412,7 @@ struct TabPaths: Equatable {
     ///
     /// - Returns: The tab to show.
     mutating func show(_ id: String, from tab: AppTab) -> AppTab {
+        let tab = tab == .music || tab == .books ? AppTab.home : tab
         if self[tab].last != .item(id: id) {
             self[tab].append(.item(id: id))
         }
@@ -522,6 +550,41 @@ private struct TabChrome: ViewModifier {
                     PlayerView()
                         .environment(playback)
                 }
+        #endif
+    }
+}
+
+/// The audio mini player above the tab bar while music or a book plays, the full audio player it opens, and the
+/// pause when a video starts.
+private struct AudioChrome: ViewModifier {
+    let playback: PlaybackCoordinator
+    @Environment(AudioEngine.self) private var audio: AudioEngine?
+    @State private var showsPlayer = false
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            content
+                .tabViewBottomAccessory(isEnabled: audio?.isActive == true) {
+                    if let audio {
+                        AudioMiniPlayer(audio: audio, showsPlayer: $showsPlayer)
+                    }
+                }
+                .sheet(isPresented: $showsPlayer) {
+                    if let audio {
+                        AudioPlayerView(audio: audio)
+                            .presentationDragIndicator(.hidden)
+                    }
+                }
+                // Music and books pause for a video, which takes the audio over.
+                .onChange(of: playback.isPlayerPresented) { _, presented in
+                    if presented { audio?.pause() }
+                }
+                // A book may keep the screen on while it plays, as chosen in Settings.
+                .onChange(of: audio?.isPlaying == true && audio?.kind == .audiobook, initial: true) { _, bookPlaying in
+                    UIApplication.shared.isIdleTimerDisabled = bookPlaying && BookPreferences.keepAwake
+                }
+        #else
+            content
         #endif
     }
 }

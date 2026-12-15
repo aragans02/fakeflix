@@ -1,0 +1,265 @@
+import JellyfinAPI
+import Nuke
+import NukeUI
+import SerafinCore
+import SerafinDesign
+import SerafinPlayback
+import SwiftUI
+
+extension EnvironmentValues {
+    /// The signed-in library, for the Music and Books tabs. Nil in previews.
+    @Entry var audioLibrary: LibraryRepository? = nil
+}
+
+extension EnvironmentValues {
+    /// The music library the Music tab is browsing, or nil for all of them.
+    @Entry var musicViewID: String? = nil
+}
+
+extension EnvironmentValues {
+    /// Whether the navigation stack around a view keeps ``Route``s, as the Home, Library and Search tabs do, so a
+    /// music or book screen goes onto it as ``Route/audio(_:)``.
+    @Entry var audioRoutesAsRoutes = false
+}
+
+/// A link to a music or book screen that works in any tab: the Music and Books tabs push the screen itself, the
+/// others push it wrapped in their own kind of route.
+struct AudioLink<Label: View>: View {
+    let route: AudioRoute
+    let label: Label
+    @Environment(\.audioRoutesAsRoutes) private var asRoute
+
+    init(_ route: AudioRoute, @ViewBuilder label: () -> Label) {
+        self.route = route
+        self.label = label()
+    }
+
+    var body: some View {
+        if asRoute {
+            NavigationLink(value: Route.audio(route)) { label }
+        } else {
+            NavigationLink(value: route) { label }
+        }
+    }
+}
+
+/// A screen in the Music or Books tab.
+enum AudioRoute: Hashable {
+    case album(BaseItemDto)
+    case artist(BaseItemDto)
+    case book(Audiobook)
+    case musicSection(MusicSection)
+    case genre(BaseItemDto)
+    case playlist(BaseItemDto)
+    case mix(MusicMix)
+    case musicSearch
+    case imports
+    case bookSeries(BookSeries)
+    case importDetail(PlaylistImport)
+    /// An artist not in the library, from the music Lidarr knows of.
+    case remoteArtist(MusicArtist)
+}
+
+/// The lists the Music tab's home links to.
+/// A playlist of audiobooks, such as a series, as the books it holds in its order.
+struct BookSeries: Hashable, Identifiable {
+    let id: String
+    let name: String
+    let books: [Audiobook]
+
+    /// The series in `playlists` that hold at least one of `books`, each with its books in playlist order.
+    static func make(from playlists: [(playlist: BaseItemDto, partIDs: [String])], books: [Audiobook]) -> [BookSeries] {
+        var bookOfPart: [String: Audiobook] = [:]
+        for book in books {
+            for part in book.parts { if let id = part.id { bookOfPart[id] = book } }
+        }
+        return playlists.compactMap { entry in
+            var seen = Set<String>()
+            let ordered = entry.partIDs.compactMap { bookOfPart[$0] }.filter { seen.insert($0.id).inserted }
+            guard let id = entry.playlist.id, !ordered.isEmpty else { return nil }
+            return BookSeries(id: id, name: entry.playlist.name ?? "", books: ordered)
+        }
+    }
+}
+
+enum MusicSection: Hashable, CaseIterable {
+    case albums, artists, songs, genres, playlists, favourites, downloaded
+
+    var title: String {
+        switch self {
+        case .albums: String(localized: "Albums", bundle: .module, comment: "Music section.")
+        case .artists: String(localized: "Artists", bundle: .module, comment: "Music section.")
+        case .songs: String(localized: "Songs", bundle: .module, comment: "Music section.")
+        case .genres: String(localized: "Genres", bundle: .module, comment: "Music section.")
+        case .playlists: String(localized: "Playlists", bundle: .module, comment: "Music section.")
+        case .favourites: String(localized: "Favourites", bundle: .module, comment: "Music section.")
+        case .downloaded: String(localized: "Downloaded", bundle: .module, comment: "Music section.")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .albums: "square.stack"
+        case .artists: "music.mic"
+        case .songs: "music.note"
+        case .genres: "guitars"
+        case .playlists: "music.note.list"
+        case .favourites: "heart"
+        case .downloaded: "arrow.down.circle"
+        }
+    }
+}
+
+extension MusicSearchScope {
+    var title: String {
+        switch self {
+        case .all: String(localized: "All", bundle: .module, comment: "Search scope.")
+        case .artists: String(localized: "Artists", bundle: .module, comment: "Music section.")
+        case .albums: String(localized: "Albums", bundle: .module, comment: "Music section.")
+        case .songs: String(localized: "Songs", bundle: .module, comment: "Music section.")
+        case .playlists: String(localized: "Playlists", bundle: .module, comment: "Music section.")
+        }
+    }
+}
+
+/// A square cover: an album's, a book's, or a song's album's, loaded through the shared pipeline.
+struct AudioCover: View {
+    let item: BaseItemDto?
+    var cornerRadius: CGFloat = 10
+    var symbol = "music.note"
+    @Environment(\.artwork) private var artwork
+    @Environment(\.displayScale) private var scale
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let artwork, let item, width > 0,
+                    let request = artwork.request(.poster, of: item, width: width, scale: scale)
+                {
+                    LazyImage(request: request) { state in
+                        if let image = state.image {
+                            image.resizable().scaledToFill()
+                        } else {
+                            placeholder
+                        }
+                    }
+                    .pipeline(artwork.pipeline)
+                } else {
+                    placeholder
+                }
+            }
+            .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .accessibilityHidden(true)
+    }
+
+    private var placeholder: some View {
+        Rectangle()
+            .fill(.surface)
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+            }
+    }
+}
+
+/// The cover of what's playing, as a SwiftUI image, for the mini player.
+struct NowPlayingThumbnail {
+    /// Loads a small cover for `item`.
+    @MainActor static func image(of item: BaseItemDto, artwork: Artwork?) async -> Image? {
+        guard let artwork, let request = artwork.request(.poster, of: item, width: 64, scale: 3),
+            let image = try? await artwork.pipeline.image(for: request)
+        else { return nil }
+        #if canImport(UIKit)
+            return Image(uiImage: image)
+        #else
+            return Image(nsImage: image)
+        #endif
+    }
+}
+
+/// Formats lengths and positions for the audio screens.
+enum AudioTime {
+    /// A clock position: 3:07, or 1:03:07 past an hour.
+    static func clock(_ duration: Duration) -> String {
+        let seconds = max(0, Int(duration.components.seconds))
+        let (h, m, s) = (seconds / 3600, seconds % 3600 / 60, seconds % 60)
+        return h > 0
+            ? String(format: "%d:%02d:%02d", h, m, s)
+            : String(format: "%d:%02d", m, s)
+    }
+
+    /// A length in words: 4 hr 12 min, or 12 min.
+    static func length(_ duration: Duration) -> String {
+        duration.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
+    }
+
+    /// A length from Jellyfin's ticks.
+    static func length(ticks: Int?) -> String? {
+        guard let ticks, ticks > 0 else { return nil }
+        return length(Ticks.duration(ticks))
+    }
+}
+
+/// The message for an audio failure.
+extension AudioFailure {
+    var message: String {
+        switch self {
+        case .unplayable:
+            String(localized: "This can't be played.", bundle: .module, comment: "Audio player failure.")
+        case .streamFailed:
+            String(
+                localized: "The server couldn't stream this. Try again in a moment.", bundle: .module,
+                comment: "Audio player failure.")
+        }
+    }
+}
+
+/// A chapter's title, or its number when the file names none.
+extension AudioChapter {
+    var displayTitle: String {
+        title ?? String(localized: "Chapter \(id + 1)", bundle: .module, comment: "A chapter without a name.")
+    }
+}
+
+/// What a screen shows while it loads or when it couldn't.
+enum Loadable<Value> {
+    case loading
+    case loaded(Value)
+    case failed(String)
+
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
+
+    /// What went wrong, if the load failed.
+    var failureMessage: String? {
+        if case .failed(let message) = self { return message }
+        return nil
+    }
+}
+
+/// The view for an empty or failed load.
+struct AudioUnavailable: View {
+    let title: String
+    let symbol: String
+    let message: String?
+    var retry: (() -> Void)?
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: symbol)
+        } description: {
+            if let message { Text(message) }
+        } actions: {
+            if let retry {
+                Button(String(localized: "Try Again", bundle: .module, comment: "Button that loads again."), action: retry)
+                    .buttonStyle(.glass)
+            }
+        }
+    }
+}
