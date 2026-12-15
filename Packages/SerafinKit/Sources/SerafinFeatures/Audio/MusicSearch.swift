@@ -105,8 +105,10 @@ import SwiftUI
             } else if artistName.contains(term) || term.contains(artistName) && !artistName.isEmpty {
                 score = 2
             }
-            if case .library = self { score += 1.5 }
-            if isArtist { score += 0.5 }
+            // What's already here comes first, an artist above all, as Spotify puts the artist on top.
+            guard score > 0 else { return 0 }
+            if case .library = self { score += 4 }
+            if isArtist { score += 1.5 }
             return score
         }
     }
@@ -280,6 +282,7 @@ import SwiftUI
             if !model.genres.isEmpty {
                 Section {
                     GenreGrid(genres: model.genres)
+                        .navigationLinkIndicatorVisibility(.hidden)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                 } header: {
@@ -356,6 +359,7 @@ import SwiftUI
                 case .library(let item):
                     AudioLink(route(item)) { label }
                         .buttonStyle(.plain)
+                        .navigationLinkIndicatorVisibility(.hidden)
                         .simultaneousGesture(TapGesture().onEnded { recents.add(hit) })
                 case .song(let song):
                     Button {
