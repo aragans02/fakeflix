@@ -4,6 +4,9 @@ import SwiftUI
 /// When Fakeflix loads things ahead of time, and the connection diagnostics.
 struct DataLoadingSection: View {
     @State private var choice = BackgroundLoading.current
+    #if os(iOS)
+        @State private var smartDownloads = SmartDownloads.isOn
+    #endif
 
     var body: some View {
         Section {
@@ -18,6 +21,17 @@ struct DataLoadingSection: View {
                 Text(String(localized: "Load Ahead", bundle: .module, comment: "Setting: background loading."))
             }
             .onChange(of: choice) { _, choice in BackgroundLoading.current = choice }
+            #if os(iOS)
+                Toggle(isOn: $smartDownloads) {
+                    Text(String(localized: "Smart Downloads", bundle: .module, comment: "Setting: download what's next."))
+                    Text(
+                        String(
+                            localized:
+                                "On home Wi-Fi, downloads the next two episodes of the first three shows in Next Up, and the part of the audiobook you're listening to with the one after it.",
+                            bundle: .module, comment: "Explanation of Smart Downloads."))
+                }
+                .onChange(of: smartDownloads) { _, on in SmartDownloads.isOn = on }
+            #endif
             NavigationLink {
                 ConnectionDiagnosticsView()
             } label: {

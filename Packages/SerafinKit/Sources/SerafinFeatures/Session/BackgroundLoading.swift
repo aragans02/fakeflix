@@ -87,6 +87,9 @@ struct BackgroundWarming: ViewModifier {
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
             await session.warmCaches()
+            #if os(iOS)
+                await session.runSmartDownloads()
+            #endif
         }
     }
 

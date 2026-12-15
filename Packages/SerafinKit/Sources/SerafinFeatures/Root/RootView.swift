@@ -169,7 +169,8 @@ private struct AddressCheck: ViewModifier {
 /// Home, Library and Search tabs, with a sidebar on iPad. Settings opens as a sheet from the profile button on each
 /// tab's first screen, as in Apple's media apps.
 struct MainTabs: View {
-    @State private var selection = AppTab.home
+    // Kept for the scene, so the app opens on the tab it was left on after iOS closes it in the background.
+    @SceneStorage("selectedTab") private var selection = AppTab.home
     @State private var paths = TabPaths()
     @State private var showsSettings = false
     @State private var settingsPath: [Route] = []
@@ -398,7 +399,7 @@ private struct TabShortcuts: View {
 }
 
 /// The app's tabs.
-enum AppTab: Hashable {
+enum AppTab: String, Hashable {
     case home
     case library
     case music

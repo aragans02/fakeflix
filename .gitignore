@@ -13,3 +13,8 @@ build/
 
 # Python, for the scripts in scripts/
 __pycache__/
+.autobuild/
+build.log
+build-status
+.build-request
+_to_delete/

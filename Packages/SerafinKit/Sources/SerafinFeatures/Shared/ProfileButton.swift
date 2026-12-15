@@ -51,12 +51,17 @@ struct ProfileButton: View {
             showSettings()
         } label: {
             avatar
+                .overlay(alignment: .bottomTrailing) {
+                    ConnectionBadge(place: place)
+                        .offset(x: 3, y: 3)
+                }
                 // At least 44 points to touch, though the picture is smaller.
                 .frame(width: 44, height: 44)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "Settings", bundle: .module, comment: "Title of the settings screen."))
+        .accessibilityValue(place.description)
         .accessibilityHint(
             String(
                 localized: "Accounts, playback, appearance and privacy", bundle: .module,
@@ -65,6 +70,12 @@ struct ProfileButton: View {
         .task(id: session?.account?.key) {
             imageTag = try? await session?.library?.profileImageTag()
         }
+    }
+
+    /// Where the server is being reached from now.
+    private var place: ConnectionPlace {
+        ConnectionPlace(
+            isOnline: NetworkWatcher.shared.connection.isOnline, address: session?.account?.server.url)
     }
 
     @ViewBuilder private var avatar: some View {
@@ -79,5 +90,68 @@ struct ProfileButton: View {
         } else {
             ProfileAvatar(name: name.isEmpty ? "S" : name, image: nil, size: Self.size)
         }
+    }
+}
+
+/// Whether the app reaches its server at home, away over the internet, or not at all.
+enum ConnectionPlace: Equatable {
+    case home, away, offline
+
+    init(isOnline: Bool, address: URL?) {
+        if !isOnline {
+            self = .offline
+        } else if let address, ServerAddressKind(address) == .local {
+            self = .home
+        } else {
+            self = .away
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: "house.fill"
+        case .away: "globe"
+        case .offline: "wifi.slash"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .home: .green
+        case .away: .blue
+        case .offline: .gray
+        }
+    }
+
+    /// What VoiceOver says about it.
+    var description: String {
+        switch self {
+        case .home:
+            String(localized: "Connected at home", bundle: .module, comment: "Connection badge: server reached at home.")
+        case .away:
+            String(
+                localized: "Connected away from home", bundle: .module,
+                comment: "Connection badge: server reached over the internet.")
+        case .offline:
+            String(localized: "Offline", bundle: .module, comment: "Connection badge: no connection.")
+        }
+    }
+}
+
+/// The small mark on the profile picture saying whether the server is reached at home, away, or not at all, so a slow
+/// screen away from home is expected rather than a surprise.
+struct ConnectionBadge: View {
+    let place: ConnectionPlace
+
+    var body: some View {
+        Image(systemName: place.symbol)
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 13, height: 13)
+            .background(place.tint, in: .circle)
+            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+            .contentTransition(.symbolEffect(.replace))
+            .animation(.snappy, value: place)
+            .accessibilityHidden(true)
     }
 }

@@ -20,7 +20,7 @@ struct PosterLink: View {
                 }
             }
         }
-        .buttonStyle(.card)
+        .buttonStyle(.card(prefetching: item))
     }
 }
 
@@ -44,7 +44,7 @@ struct LandscapeLink: View {
                 }
             }
         }
-        .buttonStyle(.card)
+        .buttonStyle(.card(prefetching: item))
     }
 }
 

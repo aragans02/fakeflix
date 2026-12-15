@@ -146,14 +146,14 @@ private struct PlaybackSection: View {
                 Text(SkipSegmentsView.title)
             }
             Picker(
-                String(localized: "Quality on Wi-Fi", bundle: .module, comment: "Settings row."),
+                String(localized: "Quality at Home", bundle: .module, comment: "Settings row: streaming cap when the server is reached at home."),
                 selection: $wifiQuality
             ) {
                 ForEach(PlaybackQuality.allCases) { Text($0.title).tag($0) }
             }
             .rebuiltForAccent()
             Picker(
-                String(localized: "Quality on Cellular", bundle: .module, comment: "Settings row."),
+                String(localized: "Quality Away from Home", bundle: .module, comment: "Settings row: streaming cap on mobile data or when the server is reached over the internet."),
                 selection: $cellularQuality
             ) {
                 ForEach(PlaybackQuality.allCases) { Text($0.title).tag($0) }

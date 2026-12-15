@@ -470,6 +470,7 @@ private struct ContinueCard: View {
                 BookCover(book: book)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(remaining.isEmpty ? book.title : "\(book.title), \(remaining)")
             Text(book.title)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)

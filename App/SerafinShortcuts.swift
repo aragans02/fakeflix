@@ -38,6 +38,29 @@ struct SerafinShortcuts: AppShortcutsProvider {
             systemImageName: "play"
         )
         AppShortcut(
+            intent: ContinueListeningIntent(),
+            phrases: [
+                "Continue listening in \(.applicationName)",
+                "Continue my audiobook in \(.applicationName)",
+                "Resume my book in \(.applicationName)",
+                "Carry on listening in \(.applicationName)",
+            ],
+            shortTitle: LocalizedStringResource(
+                "Continue Listening", comment: "Shortcuts' name for the shortcut that resumes the latest audiobook."),
+            systemImageName: "book.circle"
+        )
+        AppShortcut(
+            intent: ShuffleMusicIntent(),
+            phrases: [
+                "Shuffle my music in \(.applicationName)",
+                "Shuffle music in \(.applicationName)",
+                "Play my music in \(.applicationName)",
+            ],
+            shortTitle: LocalizedStringResource(
+                "Shuffle Music", comment: "Shortcuts' name for the shortcut that shuffles the music library."),
+            systemImageName: "shuffle"
+        )
+        AppShortcut(
             intent: SearchLibraryIntent(),
             phrases: [
                 "Search \(.applicationName)",

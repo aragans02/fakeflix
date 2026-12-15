@@ -35,6 +35,18 @@ struct AudioLink<Label: View>: View {
     }
 
     var body: some View {
+        #if os(iOS)
+            if AudioCardMenu.hasMenu(route) {
+                link.contextMenu { AudioCardMenu(route: route) }
+            } else {
+                link
+            }
+        #else
+            link
+        #endif
+    }
+
+    @ViewBuilder private var link: some View {
         if asRoute {
             NavigationLink(value: Route.audio(route)) { label }
         } else {
