@@ -303,9 +303,9 @@ import SwiftUI
             ForEach(unique.prefix(4), id: \.self) { suggestion in
                 HStack(spacing: 14) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    (Text(String(suggestion.prefix(lowered.count))).foregroundStyle(.secondary)
-                        + Text(String(suggestion.dropFirst(lowered.count))).foregroundStyle(.primary))
-                        .lineLimit(1)
+                    let typed = Text(String(suggestion.prefix(lowered.count))).foregroundStyle(.secondary)
+                    let rest = Text(String(suggestion.dropFirst(lowered.count))).foregroundStyle(.primary)
+                    Text("\(typed)\(rest)").lineLimit(1)
                     Spacer()
                     Button {
                         query = suggestion + " "

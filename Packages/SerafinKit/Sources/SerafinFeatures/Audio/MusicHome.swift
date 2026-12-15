@@ -231,9 +231,12 @@ import SwiftUI
                     }
                 }
             } else {
+                // Again if a load from the server, which can't be reached, has since replaced the offline home.
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .task { await model.loadOffline(downloads, library: library) }
+                    .task(id: model.isOffline) {
+                        if !model.isOffline { await model.loadOffline(downloads, library: library) }
+                    }
             }
         }
 
