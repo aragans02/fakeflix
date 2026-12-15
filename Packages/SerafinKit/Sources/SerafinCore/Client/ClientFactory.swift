@@ -65,6 +65,9 @@ public struct ClientFactory: Sendable {
     func urlSessionConfiguration() -> URLSessionConfiguration {
         let configuration = sessionConfiguration()
         configuration.timeoutIntervalForRequest = Self.requestTimeout
+        // Over HTTP/1.1, as through a tunnel, each connection carries one request at a time. A screen that opens
+        // with a dozen small requests would otherwise queue behind iOS's default of a few connections per host.
+        configuration.httpMaximumConnectionsPerHost = 10
         return configuration
     }
 }

@@ -662,9 +662,15 @@ public actor LibraryRepository {
         guard !refreshing.contains(key) else { return }
         refreshing.insert(key)
         let generation = cacheGeneration
+        // The older answer is already on screen, so asking again waits until nothing the user is waiting for is on
+        // its way, rather than crowding the connection while a screen opens. The same answer isn't asked for again
+        // within half a minute.
         Task {
-            let value = try? await load()
-            self.finishRefresh(key, value, generation: generation, saved: saved)
+            let ran = await LoadScheduler.shared.run(.next, key: "refresh:\(key)", cooldown: .seconds(30)) {
+                let value = try? await load()
+                await self.finishRefresh(key, value, generation: generation, saved: saved)
+            }
+            if !ran { self.refreshing.remove(key) }
         }
     }
 
