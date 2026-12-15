@@ -396,6 +396,22 @@ public enum AudioFailure: Sendable, Hashable {
         isPlaying ? pause() : play()
     }
 
+    /// Lowers the music under something spoken over it, such as the DJ, or brings it back up, over a moment.
+    public func duck(_ lowered: Bool) {
+        let target: Float = lowered ? 0.22 : 1
+        let start = player.volume
+        duckTask?.cancel()
+        duckTask = Task { @MainActor [weak self] in
+            for step in 1...10 {
+                guard let self, !Task.isCancelled else { return }
+                self.player.volume = start + (target - start) * Float(step) / 10
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
+    }
+
+    @ObservationIgnored private var duckTask: Task<Void, Never>?
+
     /// The next song, or in a book the next chapter.
     public func next() {
         if kind == .audiobook, let chapter = currentChapter, let following = chapters.first(where: {

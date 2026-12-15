@@ -15,6 +15,7 @@ struct SettingsView: View {
             PlaybackSection(server: session.account?.server, isOneOfSeveral: session.servers.count > 1)
                 // Each server keeps its own caps, so another server's section starts afresh.
                 .id(session.account?.server.id)
+            MusicSettingsSection()
             BooksSection()
             DeliverySection()
             LockSection()
@@ -578,6 +579,29 @@ private struct StorageSection: View {
             .dynamicTypeSize(.accessibility5)
     }
 #endif
+
+/// How music plays: whether the DJ speaks.
+private struct MusicSettingsSection: View {
+    @AppStorage("uk.aragan.fakeflix.dj.voice") private var djVoice = true
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $djVoice) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "DJ Voice", bundle: .module, comment: "Setting toggle."))
+                    Text(
+                        String(
+                            localized: "The DJ introduces each set of songs. Off, it just plays them.", bundle: .module,
+                            comment: "Explanation under the DJ voice toggle."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text(String(localized: "Music", bundle: .module, comment: "Settings section header."))
+        }
+    }
+}
 
 /// How books play: skip lengths, the scrubber, sleep timers, and keeping the screen on.
 private struct BooksSection: View {

@@ -418,6 +418,7 @@ import SwiftUI
                 ? String(localized: "Made For You", bundle: .module, comment: "Home row of personal mixes.")
                 : String(localized: "Made For \(name)", bundle: .module, comment: "Home row of a listener's mixes.")
             return CardRow(title: title) {
+                DJCard(viewID: viewID)
                 if let onRepeat = model.onRepeat {
                     AudioLink(AudioRoute.playlist(onRepeat)) {
                         BigCardLabel(
