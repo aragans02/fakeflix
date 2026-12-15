@@ -438,6 +438,7 @@ import SwiftUI
             let artists: [BaseItemDto]
         }
 
+        @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @Environment(\.audioLibrary) private var library
         @Environment(\.musicViewID) private var viewID
         @State private var favourites: Loadable<Found> = .loading
