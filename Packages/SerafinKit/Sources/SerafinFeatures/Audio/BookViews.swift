@@ -63,6 +63,7 @@ private struct BooksHome: View {
     enum Show: Hashable { case all, unfinished, finished, downloaded }
 
     @Environment(\.audioLibrary) private var library
+    @Environment(\.artwork) private var artwork
     @Environment(AudioEngine.self) private var audio: AudioEngine?
     @State private var books: Loadable<[Audiobook]> = .loading
     @State private var series: [BookSeries] = []
@@ -84,15 +85,14 @@ private struct BooksHome: View {
             .task { await load() }
             .onChange(of: NetworkWatcher.shared.connection.isOnline) { Task { await load() } }
             .refreshable {
-                await library?.refreshAudio()
-                await load()
+                await LibraryRepository.readingFresh { await load() }
             }
+            .onLibraryRefresh { await load() }
             // Listening moves the books along: their progress reloads once the server has it.
             .onChange(of: audio?.progressGeneration) {
                 Task {
                     try? await Task.sleep(for: .seconds(1))
-                    await library?.refreshAudio()
-                    await load()
+                    await LibraryRepository.readingFresh { await load() }
                 }
             }
     }
@@ -100,7 +100,7 @@ private struct BooksHome: View {
     @ViewBuilder private var content: some View {
         switch books {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            Skeleton(.list(thumbnail: 64))
         case .failed(let message):
             AudioUnavailable(
                 title: String(localized: "Couldn't Load Books", bundle: .module, comment: "Books tab failure title."),
@@ -266,6 +266,13 @@ private struct BooksHome: View {
             }
             books = .loaded(found)
             isOffline = false
+            // Covers further down load while the screen is quiet.
+            if let artwork {
+                let covers = found.map(\.first)
+                LoadScheduler.shared.schedule(.next, key: "book-covers", cooldown: .seconds(300)) {
+                    await artwork.prefetch(.poster, of: covers, limit: 120)
+                }
+            }
             if let playlists = try? await library.bookPlaylists() {
                 series = BookSeries.make(from: playlists, books: found)
             }
@@ -463,6 +470,7 @@ private struct ContinueCard: View {
                 BookCover(book: book)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(remaining.isEmpty ? book.title : "\(book.title), \(remaining)")
             Text(book.title)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)

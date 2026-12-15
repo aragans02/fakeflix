@@ -485,8 +485,7 @@ extension LibraryRepository {
             try await saveImport(updated)
             return updated
         }
-        refreshAudio()
-        let current = try await playlistSongs(playlistID)
+        let current = try await Self.readingFresh { try await playlistSongs(playlistID) }
         if current.compactMap(\.id) != updated.matchedSongIDs {
             let entries = current.compactMap(\.playlistItemID)
             if !entries.isEmpty { try await removeFromPlaylist(playlistID, entryIDs: entries) }

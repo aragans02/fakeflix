@@ -45,7 +45,8 @@ struct ItemArtwork<Content: View>: View {
     var body: some View {
         if let artwork, item.isSaved || item.source != nil {
             LazyImage(request: request(from: artwork)) { state in
-                content(state.image)
+                // The server's blurred preview stands in until the picture arrives.
+                content(state.image ?? blurred)
             }
             .pipeline(artwork.pipeline)
             .onCompletion { [onLoad] result in
@@ -72,6 +73,13 @@ struct ItemArtwork<Content: View>: View {
             return saved.url(for: role).map { Artwork.request(file: $0, width: width, scale: scale) }
         }
         return item.source.flatMap { artwork.request(role, of: $0, width: width, scale: scale) }
+    }
+
+    /// The blurred preview the server sent for the picture, shown while it loads. None for a logo, which is drawn over
+    /// other art.
+    private var blurred: Image? {
+        guard role != .logo, let source = item.source, let image = BlurHash.image(role, of: source) else { return nil }
+        return Image(decorative: image, scale: 1)
     }
 
     private var sampleImage: Image? {

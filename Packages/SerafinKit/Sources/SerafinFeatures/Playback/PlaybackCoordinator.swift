@@ -100,7 +100,9 @@ import SerafinPlayback
         } else {
             // The watcher starts now rather than at the first video, since it takes a moment to learn the network.
             let network = NetworkWatcher.shared
-            self.isOnExpensiveNetwork = { network.isExpensive }
+            // Away from home the stream comes through the internet, often a tunnel, whatever the device is on, so the
+            // lower cap applies there too, not only on mobile data.
+            self.isOnExpensiveNetwork = { network.isExpensive || !NetworkConditions.shared.isHome }
         }
         subtitleStyle = SubtitleStyle.saved(in: defaults)
         engine?.subtitleStyle = subtitleStyle

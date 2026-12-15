@@ -137,7 +137,9 @@ struct AudioPlayerView: View {
                 .frame(maxWidth: 520)
                 .transition(.opacity)
         } else {
-            AudioCover(item: audio.current, cornerRadius: 16, symbol: isBook ? "book.closed" : "music.note")
+            AudioCover(
+                item: audio.current, cornerRadius: 16, symbol: isBook ? "book.closed" : "music.note",
+                pixels: Artwork.nowPlayingPixels)
                 .frame(maxWidth: 340)
                 .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
                 .scaleEffect(audio.isPlaying || isBook ? 1 : 0.86)
@@ -147,7 +149,7 @@ struct AudioPlayerView: View {
     }
 
     private var backdrop: some View {
-        AudioCover(item: audio.current, cornerRadius: 0)
+        AudioCover(item: audio.current, cornerRadius: 0, pixels: Artwork.nowPlayingPixels)
             .scaledToFill()
             .blur(radius: 60)
             .opacity(0.6)

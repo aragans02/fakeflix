@@ -2,6 +2,7 @@ import JellyfinAPI
 import Observation
 import SerafinCore
 import SerafinPlayback
+import SerafinDesign
 import SwiftUI
 
 /// Which songs, albums and artists are favourites, as the user changes them, on top of what the server last said, so
@@ -105,7 +106,7 @@ struct AddToPlaylistSheet: View {
             Group {
                 switch playlists {
                 case .loading:
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Skeleton(.list())
                 case .failed(let message):
                     AudioUnavailable(
                         title: String(

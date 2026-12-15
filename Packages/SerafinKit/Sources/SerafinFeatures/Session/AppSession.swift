@@ -144,16 +144,26 @@ import os
     ///
     /// - Parameter prefersLocal: Whether home addresses come first, as on Wi-Fi or a wired network, rather than
     ///   remote ones, as on cellular.
-    public func checkAddress(prefersLocal: Bool) async {
-        guard let account, account.server.addresses.count > 1, isPlayerIdle else { return }
+    /// - Parameter network: Tells the network the device is on from others, so the address that won on it last time
+    ///   is used at once, before the addresses have answered.
+    public func checkAddress(prefersLocal: Bool, network: String? = nil) async {
+        guard let first = account, first.server.addresses.count > 1, isPlayerIdle else { return }
+        let serverID = first.server.id
+        if let network, let remembered = AddressMemory.address(of: serverID, on: network),
+            first.server.addresses.contains(remembered), remembered != first.server.url
+        {
+            _ = try? await changing { try await accounts.useAddress(remembered, forServer: serverID) }
+        }
+        guard let account, account.server.id == serverID else { return }
+        guard let best = await accounts.bestAddress(ofServer: serverID, prefersLocal: prefersLocal) else { return }
+        if let network { AddressMemory.remember(best, of: serverID, on: network) }
         guard
-            let best = await accounts.bestAddress(ofServer: account.server.id, prefersLocal: prefersLocal),
-            best != account.server.url,
+            best != self.account?.server.url,
             // Something may have started playing, or another account been chosen, while the addresses answered.
             isPlayerIdle, self.account?.key == account.key
         else { return }
         do {
-            _ = try await changing { try await accounts.useAddress(best, forServer: account.server.id) }
+            _ = try await changing { try await accounts.useAddress(best, forServer: serverID) }
         } catch {
             Self.logger.error("Could not move to another address: \(error.localizedDescription, privacy: .private)")
         }
@@ -406,3 +416,21 @@ import os
         }
     }
 #endif
+
+/// The address each server answered best at on each network the device has been on, so joining one again moves
+/// straight to it.
+enum AddressMemory {
+    private static let key = "app.getserafin.serafin.addressMemory"
+
+    static func address(of serverID: String, on network: String) -> URL? {
+        (UserDefaults.standard.dictionary(forKey: key)?["\(serverID)|\(network)"] as? String).flatMap(URL.init)
+    }
+
+    static func remember(_ address: URL, of serverID: String, on network: String) {
+        var all = UserDefaults.standard.dictionary(forKey: key) ?? [:]
+        all["\(serverID)|\(network)"] = address.absoluteString
+        // A handful of networks is plenty; the oldest go first.
+        if all.count > 30 { all.removeValue(forKey: all.keys.sorted().first!) }
+        UserDefaults.standard.set(all, forKey: key)
+    }
+}

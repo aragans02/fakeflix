@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SerafinFeatures
 import SwiftUI
 import UIKit
@@ -33,12 +34,26 @@ struct SerafinApp: App {
         .onChange(of: phase) { _, phase in
             lock.appMoved(to: phase)
             if phase == .background {
+                Self.scheduleRefresh()
                 // Siri offers Continue Watching and Next Up for "Play … in Serafin", and watching changes them.
                 SerafinShortcuts.updateAppShortcutParameters()
             }
         }
+        // Now and then while Serafin is closed, the system lets it load each tab's first screen, so it opens with
+        // today's lists even away from home.
+        .backgroundTask(.appRefresh(AppSession.backgroundRefreshIdentifier)) { [session] in
+            await Self.scheduleRefresh()
+            await session.backgroundRefresh()
+        }
         // Another account has another library, and the lock takes the titles away.
         .onChange(of: session.account) { SerafinShortcuts.updateAppShortcutParameters() }
         .onChange(of: lock.isEnabled) { SerafinShortcuts.updateAppShortcutParameters() }
+    }
+
+    /// Asks the system for a background refresh in a few hours' time.
+    @MainActor private static func scheduleRefresh() {
+        let request = BGAppRefreshTaskRequest(identifier: AppSession.backgroundRefreshIdentifier)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 3 * 3600)
+        try? BGTaskScheduler.shared.submit(request)
     }
 }

@@ -22,8 +22,16 @@ public enum ImageRole: Hashable, Sendable, CaseIterable {
 /// Episodes and seasons without their own art use their show's, so every card has something to show. Item IDs and
 /// tags come from the server and are untrusted: an ID that is not plain letters, digits and dashes gets no URL.
 public struct ImageURLs: Hashable, Sendable {
-    /// The JPEG quality Serafin asks for, a balance of sharpness and size.
+    /// The JPEG quality Serafin asks for at home, a balance of sharpness and size.
     public static let defaultQuality = 90
+    /// The quality asked for away from home, where every byte comes through the remote connection. On a phone's
+    /// screen it looks much the same at around a third of the size, as WebP.
+    public static let awayQuality = 72
+
+    /// The quality to ask for on the connection now.
+    public static var currentQuality: Int {
+        NetworkConditions.shared.wantsFullQualityImages ? defaultQuality : awayQuality
+    }
 
     /// The server the images come from.
     public let serverURL: URL
@@ -40,7 +48,7 @@ public struct ImageURLs: Hashable, Sendable {
     ///   - item: The item.
     ///   - maxWidth: The width to ask the server for, in pixels.
     ///   - quality: The JPEG quality to ask for.
-    public func url(_ role: ImageRole, of item: BaseItemDto, maxWidth: Int, quality: Int = defaultQuality) -> URL? {
+    public func url(_ role: ImageRole, of item: BaseItemDto, maxWidth: Int, quality: Int = currentQuality) -> URL? {
         guard let source = Self.source(role, of: item) else { return nil }
         return url(itemID: source.itemID, type: source.type, tag: source.tag, maxWidth: maxWidth, quality: quality)
     }
@@ -55,7 +63,7 @@ public struct ImageURLs: Hashable, Sendable {
     ///   - maxWidth: The width to ask the server for, in pixels.
     ///   - quality: The JPEG quality to ask for.
     public func url(
-        itemID: String, type: ImageType, tag: String?, index: Int? = nil, maxWidth: Int, quality: Int = defaultQuality
+        itemID: String, type: ImageType, tag: String?, index: Int? = nil, maxWidth: Int, quality: Int = currentQuality
     ) -> URL? {
         guard ItemID.isPlain(itemID), index.map({ $0 >= 0 }) ?? true else { return nil }
         let path = "Items/\(itemID)/Images/\(type.rawValue)" + (index.map { "/\($0)" } ?? "")
@@ -66,6 +74,10 @@ public struct ImageURLs: Hashable, Sendable {
         ]
         if let tag, !tag.isEmpty {
             query.append(URLQueryItem(name: "tag", value: tag))
+        }
+        // Below full quality, WebP is about a third smaller than JPEG at the same look.
+        if quality < Self.defaultQuality {
+            query.append(URLQueryItem(name: "format", value: ImageFormat.webp.rawValue))
         }
         components?.queryItems = query
         return components?.url

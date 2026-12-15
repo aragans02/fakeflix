@@ -15,6 +15,17 @@
         }
       }
     },
+    "%@ · done %@" : {
+      "comment" : "Download progress.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · done %2$@"
+          }
+        }
+      }
+    },
     "%@ downloaded" : {
       "comment" : "Under Cancel Download: how much has arrived, such as 42% downloaded."
     },
@@ -69,6 +80,22 @@
         }
       }
     },
+    "%@%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      }
+    },
+    "%lld" : {
+
+    },
+    "%lld books" : {
+      "comment" : "Books in a series."
+    },
     "%lld episodes" : {
       "comment" : "How many episodes a season has, under its name in the season menu, such as 10 episodes.",
       "localizations" : {
@@ -118,6 +145,9 @@
     "%lld Mbps" : {
       "comment" : "Streaming quality cap in megabits per second, such as 8 Mbps."
     },
+    "%lld minutes" : {
+      "comment" : "A sleep timer."
+    },
     "%lld Minutes" : {
       "comment" : "Sleep timer choice."
     },
@@ -144,6 +174,26 @@
         }
       }
     },
+    "%lld of %lld songs in your library" : {
+      "comment" : "How much of an imported playlist is in the library.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld songs in your library"
+          }
+        }
+      }
+    },
+    "%lld seconds" : {
+      "comment" : "A skip length."
+    },
+    "%lld songs" : {
+      "comment" : "Number of songs in a list.\nSongs in a playlist."
+    },
+    "%lld songs still coming" : {
+      "comment" : "Import progress."
+    },
     "%lld titles" : {
       "comment" : "Spoken count of a genre's movies and shows, such as 18 titles.",
       "localizations" : {
@@ -167,17 +217,20 @@
         }
       }
     },
+    "A" : {
+
+    },
     "A different Jellyfin server answers at that address. Add it as a server of its own." : {
       "comment" : "Explanation when an address added to a server answers as a different Jellyfin server."
+    },
+    "A faint wash of the colour across the top of each page." : {
+      "comment" : "Explanation under the Tint Backgrounds toggle."
     },
     "A to Z" : {
       "comment" : "Library sort direction for names."
     },
     "About" : {
-      "comment" : "Settings section header."
-    },
-    "Accent Color" : {
-      "comment" : "Title of the accent color screen, and its row in Settings."
+      "comment" : "Heading over a biography.\nSettings section header."
     },
     "Accounts, playback, appearance and privacy" : {
       "comment" : "Hint on the profile button, which opens Settings."
@@ -200,14 +253,26 @@
     "Add Address" : {
       "comment" : "Title of the screen that adds an address to a server, its row in Settings, and the button that adds an address a server gives for itself."
     },
+    "Add Playlist" : {
+      "comment" : "Button."
+    },
     "Add Server" : {
       "comment" : "Title of the add server screen, and its row in Settings."
     },
     "Add to Favorites" : {
       "comment" : "Button and menu item that adds an item to the favorites."
     },
+    "Add to Favourites" : {
+      "comment" : "Button."
+    },
+    "Add to Playlist" : {
+      "comment" : "Sheet title."
+    },
+    "Add to Playlist…" : {
+      "comment" : "Menu item."
+    },
     "Add to Queue" : {
-      "comment" : "Menu item that queues a song last."
+      "comment" : "Menu item that queues a song last.\nSwipe action."
     },
     "Added to Favorites" : {
       "comment" : "Spoken once a favorite is added."
@@ -230,11 +295,14 @@
     "After 15 Minutes" : {
       "comment" : "Lock grace period."
     },
+    "Album" : {
+      "comment" : "Kind of item on a card.\nKind of music search result."
+    },
     "Albums" : {
-      "comment" : "Music section."
+      "comment" : "Heading over an artist's albums.\nMusic section.\nSearch results section."
     },
     "All" : {
-      "comment" : "Filter of books."
+      "comment" : "Chip for the whole music home.\nFilter of books.\nSearch scope."
     },
     "All Books" : {
       "comment" : "Heading over every book."
@@ -244,6 +312,9 @@
     },
     "All Genres" : {
       "comment" : "Genre filter: no filter."
+    },
+    "All songs here" : {
+      "comment" : "Import progress."
     },
     "All Years" : {
       "comment" : "Year filter: no filter."
@@ -269,14 +340,14 @@
     "Answers" : {
       "comment" : "Spoken for an address that answered the test."
     },
-    "Appearance" : {
-      "comment" : "Settings section header."
+    "Any public playlist or album link works, including one someone shared with you. Private libraries such as Liked Songs can't be read." : {
+      "comment" : "Footer under the link field."
     },
     "Artist" : {
-      "comment" : "Sort order."
+      "comment" : "Kind of music search result.\nSort order."
     },
     "Artists" : {
-      "comment" : "Music section."
+      "comment" : "Music section.\nSearch results section."
     },
     "Audio" : {
       "comment" : "Detail fact: the audio's languages or format."
@@ -293,17 +364,29 @@
     "Automatic" : {
       "comment" : "Subtitle mode: as the video marks them."
     },
-    "Back 15 Seconds" : {
+    "Available" : {
+      "comment" : "Seerr status."
+    },
+    "Back %lld Seconds" : {
       "comment" : "Button."
+    },
+    "Basic" : {
+      "comment" : "Quality of a speaking voice."
     },
     "Below Maximum, your server converts videos above the download quality, so they take less space. Downloads are kept on this device only, not in your backups, and are removed when you sign out." : {
       "comment" : "Settings footer under the download quality and the downloads row."
     },
     "Books" : {
-      "comment" : "Title of the books tab."
+      "comment" : "Settings section header.\nTitle of the books tab."
     },
-    "Buttons, links, selections and the tab bar take this color. Colors taken from artwork stay as they are." : {
-      "comment" : "Settings footer under the accent color choices."
+    "Books you download show here and play with no connection. Download one with the arrow at the top of its page." : {
+      "comment" : "No downloaded books."
+    },
+    "Bring Your Playlists Over" : {
+      "comment" : "Empty imports title."
+    },
+    "Browse all" : {
+      "comment" : "Heading over genres."
     },
     "Can't Download These Episodes" : {
       "comment" : "Title when none of the episodes asked to download together, as a season, could start."
@@ -323,6 +406,9 @@
     "Can't Reach the Server" : {
       "comment" : "Title when the server doesn't answer."
     },
+    "Can't reach your server. Showing your downloads." : {
+      "comment" : "Offline banner."
+    },
     "Can't Read Your Servers" : {
       "comment" : "Title when the server list fails."
     },
@@ -333,7 +419,7 @@
       "comment" : "Title when the Keychain fails."
     },
     "Cancel" : {
-      "comment" : "Button that backs out of a warning."
+      "comment" : "Button that backs out of a warning.\nButton that closes the search.\nButton."
     },
     "Cancel Download" : {
       "comment" : "Menu item that stops a download on its way."
@@ -360,7 +446,7 @@
       "comment" : "Title of the certificate check."
     },
     "Clear" : {
-      "comment" : "Button that forgets recent searches."
+      "comment" : "Button that forgets recent searches.\nClears recent searches.\nClears the search."
     },
     "Clear Cache" : {
       "comment" : "Settings button."
@@ -419,6 +505,9 @@
     "Continue Watching" : {
       "comment" : "Started movies and episodes: the Home row, and the shortcut that plays the latest of them."
     },
+    "Converted" : {
+      "comment" : "Badge for a stream the server converts."
+    },
     "Couldn't finish downloading" : {
       "comment" : "A failed download's status."
     },
@@ -428,14 +517,29 @@
     "Couldn't Load Books" : {
       "comment" : "Books tab failure title."
     },
+    "Couldn't Load Imports" : {
+      "comment" : "Failure title."
+    },
     "Couldn't Load Music" : {
-      "comment" : "Music tab failure title."
+      "comment" : "Music failure title.\nMusic tab failure title."
+    },
+    "Couldn't Load Playlists" : {
+      "comment" : "Playlist failure title."
     },
     "Couldn't Load Songs" : {
       "comment" : "Album failure title."
     },
     "Couldn't prepare the video" : {
       "comment" : "A failed download's status: its file arrived, but Serafin couldn't make it ready to play."
+    },
+    "Couldn't reach Seerr to look for films and shows that aren't here yet." : {
+      "comment" : "Shown when the Seerr check fails."
+    },
+    "Couldn't read that playlist. It may be private or deleted." : {
+      "comment" : "Import error."
+    },
+    "Create" : {
+      "comment" : "Button that makes a playlist.\nMakes the playlist."
     },
     "Created from the audio" : {
       "comment" : "Detail of subtitles the device generates from a video's audio."
@@ -446,14 +550,26 @@
     "Date Added" : {
       "comment" : "Library sort option: newest additions first."
     },
+    "Declined" : {
+      "comment" : "Seerr status."
+    },
     "Delete" : {
       "comment" : "Swipe action that deletes a download."
+    },
+    "Delete All" : {
+      "comment" : "Confirmation button."
+    },
+    "Delete All Music and Book Downloads" : {
+      "comment" : "Button."
     },
     "Delete Download" : {
       "comment" : "Menu item that deletes a downloaded video from the device."
     },
     "Delete Episodes" : {
       "comment" : "Button that deletes the downloads of the episodes that have been watched."
+    },
+    "Delete every downloaded song and book?" : {
+      "comment" : "Confirmation title."
     },
     "Delete Watched" : {
       "comment" : "Button on the downloads screen that deletes the downloads of watched episodes, after asking."
@@ -470,14 +586,38 @@
     "Disc %lld" : {
       "comment" : "Heading over an album's disc."
     },
+    "Discography" : {
+      "comment" : "Heading over albums."
+    },
+    "Discover Music" : {
+      "comment" : "Heading over releases found beyond the library."
+    },
+    "Discover on Seerr" : {
+      "comment" : "Heading over Seerr results."
+    },
+    "Discover Songs" : {
+      "comment" : "Heading over songs found beyond the library."
+    },
+    "DJ" : {
+      "comment" : "Name of the DJ mix."
+    },
+    "DJ Voice" : {
+      "comment" : "Setting toggle."
+    },
+    "DJ's Voice" : {
+      "comment" : "Screen title.\nSetting: which voice the DJ uses."
+    },
     "Doesn't answer" : {
       "comment" : "Spoken for an address that didn't answer the test."
     },
     "Download" : {
-      "comment" : "Menu item that downloads a video."
+      "comment" : "Button.\nMenu item that downloads a video.\nMenu item."
     },
     "Download %@" : {
       "comment" : "Menu item on a show's page that downloads the episodes of the season it lists. The value is the season's name, such as Season 2 or Specials."
+    },
+    "Download failed" : {
+      "comment" : "State."
     },
     "Download Next Unwatched" : {
       "comment" : "Menu on a show's page that downloads the next episodes not yet watched, with a choice of how many."
@@ -487,6 +627,15 @@
     },
     "Download Quality" : {
       "comment" : "Settings row: the most bandwidth a downloaded video may take."
+    },
+    "Downloaded" : {
+      "comment" : "Filter of books.\nMarker on a book.\nMarker.\nMusic section.\nShown once a video is saved on the device.\nState."
+    },
+    "Downloaded Music and Books" : {
+      "comment" : "Settings row."
+    },
+    "Downloading" : {
+      "comment" : "Section header.\nSeerr status.\nState."
     },
     "Downloading, %@" : {
       "comment" : "A download's status while it's on its way. The value is a percentage, such as 42%."
@@ -508,6 +657,12 @@
     },
     "End of Chapter" : {
       "comment" : "Sleep timer choice."
+    },
+    "End of Chapter is always offered too." : {
+      "comment" : "Footer under the sleep timer choices."
+    },
+    "Enhanced" : {
+      "comment" : "Quality of a speaking voice."
     },
     "Enter your server's address, such as jellyfin.example.com or 192.168.1.20:8096." : {
       "comment" : "Explanation when a server address can't be used."
@@ -557,11 +712,35 @@
     "Favorites" : {
       "comment" : "Favorites: the library filter chip, and the Library tab's row and grid."
     },
+    "Favourite" : {
+      "comment" : "Marker."
+    },
+    "Favourites" : {
+      "comment" : "Music section."
+    },
+    "Fill In" : {
+      "comment" : "Puts a suggestion in the field."
+    },
     "Fills in this name" : {
       "comment" : "Hint on a user picture on the sign-in screen, for a user with a password."
     },
-    "Filter" : {
-      "comment" : "Prompt of a list's filter field."
+    "Film" : {
+      "comment" : "Kind of title."
+    },
+    "Film, show and player screens too, instead of colours from the artwork." : {
+      "comment" : "Explanation under the Use Everywhere toggle."
+    },
+    "Films & TV" : {
+      "comment" : "Downloads screen: films and episodes."
+    },
+    "Films and Shows" : {
+      "comment" : "Requests section header."
+    },
+    "Films, shows and music you've asked for, and how far each has got." : {
+      "comment" : "Under the Your Requests link."
+    },
+    "Films, shows, music and people" : {
+      "comment" : "Placeholder in the search field."
     },
     "Find movies, shows, episodes, people and collections by name." : {
       "comment" : "Explanation before anything is searched."
@@ -590,7 +769,7 @@
     "Format" : {
       "comment" : "Detail screen column heading."
     },
-    "Forward 30 Seconds" : {
+    "Forward %lld Seconds" : {
       "comment" : "Button."
     },
     "Generated" : {
@@ -600,7 +779,7 @@
       "comment" : "Library filter menu."
     },
     "Genres" : {
-      "comment" : "Genres, as a heading or a label."
+      "comment" : "Genres, as a heading or a label.\nMusic section."
     },
     "Genres appear here once your server has matched your movies and shows to their details." : {
       "comment" : "Explanation when the server lists no genres."
@@ -610,6 +789,12 @@
     },
     "Get a new code and enter it within a few minutes." : {
       "comment" : "Explanation when a Quick Connect code expires."
+    },
+    "Go to Album" : {
+      "comment" : "Menu item."
+    },
+    "Go to Downloads" : {
+      "comment" : "Button to the downloads screen."
     },
     "Go to Show" : {
       "comment" : "Menu item on an episode that opens the show it belongs to."
@@ -629,11 +814,29 @@
     "Immediately" : {
       "comment" : "Lock grace period: no grace."
     },
+    "Import" : {
+      "comment" : "Chip opening playlist import."
+    },
+    "Import from Spotify or Apple Music" : {
+      "comment" : "Button."
+    },
+    "Import Playlist" : {
+      "comment" : "Button.\nSheet title."
+    },
+    "Imported Playlists" : {
+      "comment" : "Screen title."
+    },
     "In Jellyfin's dashboard, open Networking and turn on remote connections, or add this network to LAN networks. For Tailscale, that's 100.64.0.0/10." : {
       "comment" : "Explanation when Jellyfin's network settings turn the device away. Networking and LAN networks are Jellyfin's own names."
     },
     "In use" : {
       "comment" : "Spoken for the check by the address Serafin is connected through."
+    },
+    "In your library" : {
+      "comment" : "Import song status."
+    },
+    "In Your Library" : {
+      "comment" : "Link to an artist's page in the library."
     },
     "Information" : {
       "comment" : "Detail screen column heading."
@@ -659,6 +862,9 @@
     "jellyfin.example.com" : {
       "comment" : "Example in the address field."
     },
+    "Keep Screen On" : {
+      "comment" : "Setting toggle."
+    },
     "Keeps your library private when someone else picks up this device, and out of Spotlight and Siri." : {
       "comment" : "Settings footer under the lock while it's off."
     },
@@ -678,13 +884,19 @@
       "comment" : "Button that shortens text."
     },
     "Library" : {
-      "comment" : "Menu of libraries.\nTitle of the library tab."
+      "comment" : "Title of the library tab."
     },
     "Licenses" : {
       "comment" : "Title of the licenses screen, and its row in Settings."
     },
+    "Link your account in Seerr to find and request films and shows that aren't here yet." : {
+      "comment" : "Shown when the user's Jellyfin account isn't linked to Seerr."
+    },
     "Loading" : {
       "comment" : "Spoken while content loads."
+    },
+    "Loading…" : {
+      "comment" : "Title loading."
     },
     "Local network" : {
       "comment" : "Under a plain HTTP server's address in Settings: it's allowed because it's on the user's own network."
@@ -692,11 +904,26 @@
     "Lock Again" : {
       "comment" : "Settings row: the lock's grace period."
     },
+    "Look Up" : {
+      "comment" : "Reads the pasted link."
+    },
     "Lower caps use less data. The server converts anything above the cap." : {
       "comment" : "Settings footer under the streaming quality caps."
     },
     "Lowest First" : {
       "comment" : "Library sort direction for ratings."
+    },
+    "Lyrics" : {
+      "comment" : "Button that shows lyrics.\nLyrics view."
+    },
+    "Made For %@" : {
+      "comment" : "Home row of a listener's mixes."
+    },
+    "Made For You" : {
+      "comment" : "Home row of personal mixes."
+    },
+    "Making the playlist…" : {
+      "comment" : "Import progress."
     },
     "Mark as Finished" : {
       "comment" : "Menu item that marks a book heard."
@@ -719,6 +946,9 @@
     "Minimize to Picture in Picture" : {
       "comment" : "Settings switch: putting the player away while a video plays or is paused carries it on in Picture in Picture."
     },
+    "Mix" : {
+      "comment" : "Button that plays a mix."
+    },
     "Mono" : {
       "comment" : "One audio channel."
     },
@@ -731,17 +961,26 @@
     "More Like This" : {
       "comment" : "Row of similar titles."
     },
+    "More voices: iOS Settings › Accessibility › Spoken Content › Voices › English. Premium voices sound the most natural. New ones show here once downloaded." : {
+      "comment" : "Where to download more voices."
+    },
     "Movie" : {
       "comment" : "The kind of a title in Siri, Shortcuts and Spotlight."
+    },
+    "MOVIE" : {
+      "comment" : "Kind badge on a Seerr card."
     },
     "Movie or Show" : {
       "comment" : "What Siri and Shortcuts call a movie, show or episode in the library."
     },
     "Movies" : {
-      "comment" : "Heading over a list of movies."
+      "comment" : "Heading over a list of movies.\nRow of downloaded movies on Home with no server."
     },
-    "Movies and episodes you download appear here. Download one from its page with the More menu." : {
+    "Movies and episodes you download appear here. Download one with the arrow at the top of its page." : {
       "comment" : "Explanation on the downloads screen when nothing is downloaded."
+    },
+    "Movies and episodes you download show here and play with no connection." : {
+      "comment" : "Library tab offline with nothing downloaded."
     },
     "Movies and shows with %@ appear here once they're on your server." : {
       "comment" : "Explanation on a person's page when nothing on the server features them."
@@ -758,14 +997,23 @@
     "Movies and shows your server matches to this genre appear here." : {
       "comment" : "Explanation for an empty genre."
     },
-    "Movies, shows and people" : {
-      "comment" : "Placeholder in the search field."
-    },
     "Music" : {
-      "comment" : "Title of the music tab."
+      "comment" : "Requests section header.\nSettings section header.\nTitle of the music tab."
+    },
+    "Music and books use %@ on this device." : {
+      "comment" : "Footer under downloaded books. The value is a size."
     },
     "Name" : {
-      "comment" : "Library sort option: alphabetical.\nSort order."
+      "comment" : "Library sort option: alphabetical.\nPlaylist name field.\nSort order."
+    },
+    "New in Your Library" : {
+      "comment" : "Home row."
+    },
+    "New Playlist" : {
+      "comment" : "Alert title.\nButton."
+    },
+    "New Playlist…" : {
+      "comment" : "Button."
     },
     "Newest First" : {
       "comment" : "Library sort direction for dates."
@@ -777,7 +1025,7 @@
       "comment" : "Button."
     },
     "Next Up" : {
-      "comment" : "Home row of next episodes."
+      "comment" : "Home row of next episodes.\nQueue section header."
     },
     "No Audiobooks" : {
       "comment" : "Books tab empty title."
@@ -794,8 +1042,11 @@
     "No Favorites" : {
       "comment" : "Title when there are no favorites."
     },
+    "No films or shows in your library match “%@”." : {
+      "comment" : "Shown when the library search finds no films or shows."
+    },
     "No Genres" : {
-      "comment" : "Title when the server lists no genres."
+      "comment" : "No genres in the library.\nTitle when the server lists no genres."
     },
     "No Libraries" : {
       "comment" : "Title when the server has no libraries."
@@ -803,11 +1054,23 @@
     "No longer on your server" : {
       "comment" : "A failed download's status."
     },
+    "No Lyrics" : {
+      "comment" : "Shown when a song has no lyrics."
+    },
     "No Matches" : {
       "comment" : "Title when filters hide everything."
     },
     "No Music Library" : {
       "comment" : "Music tab empty title."
+    },
+    "No Playlists" : {
+      "comment" : "Shown with no playlists."
+    },
+    "No release found" : {
+      "comment" : "Import song status."
+    },
+    "No Results" : {
+      "comment" : "Search found nothing."
     },
     "Not enough space" : {
       "comment" : "A failed download's status."
@@ -818,8 +1081,20 @@
     "Not Finished" : {
       "comment" : "Filter of books."
     },
+    "Not in your library. Request a song and it's added when it's downloaded." : {
+      "comment" : "Explanation under Discover Songs."
+    },
+    "Not in your library. Request one and it's added when it's downloaded." : {
+      "comment" : "Explanation under Discover Music."
+    },
     "Not Now" : {
       "comment" : "Button that turns down an offered address."
+    },
+    "Not requested" : {
+      "comment" : "Import song status."
+    },
+    "Not Requested" : {
+      "comment" : "Seerr status."
     },
     "Nothing Here Yet" : {
       "comment" : "Title when Home or the Library tab is empty."
@@ -830,14 +1105,26 @@
     "Nothing in this library matches these filters." : {
       "comment" : "Explanation when filters hide everything."
     },
+    "Nothing in This Mix Yet" : {
+      "comment" : "Empty mix."
+    },
+    "Nothing requested yet. Search for a film or show that isn't here to ask for it." : {
+      "comment" : "No Seerr requests."
+    },
     "Nothing to Watch" : {
       "comment" : "Title on a person's page when nothing on the server features them."
     },
     "Notice" : {
       "comment" : "Heading of a package's notice file."
     },
+    "Now Playing" : {
+      "comment" : "Queue section header."
+    },
     "Off" : {
       "comment" : "Subtitle mode: only when turned on."
+    },
+    "Offline" : {
+      "comment" : "Marker over downloads shown with no connection."
     },
     "OK" : {
       "comment" : "Button that closes an alert."
@@ -851,11 +1138,20 @@
     "On This Network" : {
       "comment" : "Servers found nearby."
     },
+    "Only basic voices are on this iPhone, which sound robotic. For a natural voice, download a Premium or Enhanced English (UK) voice, then choose it here." : {
+      "comment" : "Advice when no natural voice is installed."
+    },
     "Only forced subtitles in the audio's language show, such as for signs or foreign speech." : {
       "comment" : "Explanation of the forced-only subtitle mode."
     },
+    "Open in %@" : {
+      "comment" : "Button."
+    },
     "Open Movie or Show" : {
       "comment" : "Title of the shortcut that opens a title's page."
+    },
+    "Open Playlist" : {
+      "comment" : "Button."
     },
     "Order" : {
       "comment" : "Heading of a library's sort directions."
@@ -863,8 +1159,14 @@
     "Other Segments" : {
       "comment" : "Settings switch: skip stretches the server marked without naming them."
     },
+    "Partly Available" : {
+      "comment" : "Seerr status."
+    },
     "Password" : {
       "comment" : "Label of the password field."
+    },
+    "Paste a Spotify or Apple Music playlist or album link, yours or one someone shared. Serafin makes it here from the songs you already have, requests the rest, and adds them as they download." : {
+      "comment" : "Empty imports explanation."
     },
     "Pause" : {
       "comment" : "Button that pauses playback."
@@ -875,14 +1177,20 @@
     "Play" : {
       "comment" : "Button that starts playback.\nMenu item that starts playback."
     },
+    "Play %@" : {
+      "comment" : "Plays the next book of a series."
+    },
     "Play ${item}" : {
 
+    },
+    "Play Genre Mix" : {
+      "comment" : "Button."
     },
     "Play Movie or Show" : {
       "comment" : "Title of the shortcut that plays a title from the library."
     },
     "Play Next" : {
-      "comment" : "Menu item that queues a song next."
+      "comment" : "Menu item that queues a song next.\nSwipe action."
     },
     "Playback" : {
       "comment" : "Settings section header."
@@ -896,6 +1204,15 @@
     "Playback Stopped" : {
       "comment" : "Title when the player can't play a stream."
     },
+    "Playing now." : {
+      "comment" : "DJ card while on."
+    },
+    "Playlist" : {
+      "comment" : "Kind of item on a card.\nKind of music search result."
+    },
+    "Playlists" : {
+      "comment" : "Music section."
+    },
     "Plays a movie or episode in Serafin from where you left off, or a show from its next episode." : {
       "comment" : "Description of the Play shortcut."
     },
@@ -908,11 +1225,17 @@
     "Plays the movie or episode you were last watching in Serafin, or the next episode of a show you're watching." : {
       "comment" : "Description of the Continue Watching shortcut."
     },
+    "Popular" : {
+      "comment" : "Heading over an artist's popular songs."
+    },
+    "Premium" : {
+      "comment" : "Quality of a speaking voice."
+    },
     "Preparing…" : {
       "comment" : "A download's status once its file has arrived, while Serafin makes it ready to play offline."
     },
     "Preview" : {
-      "comment" : "Header over sample controls in the chosen accent colour."
+      "comment" : "Header over sample controls in the chosen accent colour.\nPlays a sample of a voice."
     },
     "Previews" : {
       "comment" : "Settings switch: skip previews by themselves."
@@ -938,6 +1261,9 @@
     "Quality on Wi-Fi" : {
       "comment" : "Settings row."
     },
+    "Queue" : {
+      "comment" : "Title of the queue."
+    },
     "Quick Connect" : {
       "comment" : "Title of the Quick Connect panel."
     },
@@ -950,10 +1276,16 @@
     "Rating" : {
       "comment" : "Library sort option: highest rated first."
     },
+    "Reading the playlist…" : {
+      "comment" : "Import progress."
+    },
     "Recaps" : {
       "comment" : "Settings switch: skip recaps by themselves."
     },
     "Recent" : {
+      "comment" : "Heading over recent searches."
+    },
+    "Recent searches" : {
       "comment" : "Heading over recent searches."
     },
     "Recently Added" : {
@@ -961,6 +1293,9 @@
     },
     "Recently Played" : {
       "comment" : "Sort order."
+    },
+    "Recents" : {
+      "comment" : "Home row."
     },
     "Refresh Metadata" : {
       "comment" : "Menu item that asks the server to look up an item's details again."
@@ -978,19 +1313,31 @@
       "comment" : "Kind of a server address reached over the internet."
     },
     "Remove" : {
-      "comment" : "Button that removes one of a server's addresses."
+      "comment" : "Button that removes one of a server's addresses.\nRemoves a recent search."
     },
     "Remove %@" : {
       "comment" : "Button that removes a server."
     },
+    "Remove Download" : {
+      "comment" : "Confirmation button.\nMenu item."
+    },
     "Remove from Favorites" : {
       "comment" : "Button and menu item that takes an item out of the favorites."
+    },
+    "Remove from Favourites" : {
+      "comment" : "Button."
+    },
+    "Remove from Queue" : {
+      "comment" : "Menu item."
     },
     "Remove one in Settings before adding another." : {
       "comment" : "Explanation when a server already has as many addresses as Serafin keeps."
     },
     "Remove Server" : {
       "comment" : "Settings row."
+    },
+    "Remove the download?" : {
+      "comment" : "Confirmation title."
     },
     "Remove this server?" : {
       "comment" : "Title of the remove server dialog."
@@ -1000,6 +1347,33 @@
     },
     "Removes saved artwork, and the copy of Home that shows when your server can't be reached. Both download again as you browse." : {
       "comment" : "Settings footer under Clear Cache."
+    },
+    "Repeat" : {
+      "comment" : "Button that repeats."
+    },
+    "Repeat One" : {
+      "comment" : "Repeat setting."
+    },
+    "Request" : {
+      "comment" : "Button."
+    },
+    "Request All Seasons" : {
+      "comment" : "Button."
+    },
+    "Requested" : {
+      "comment" : "Import song status.\nSeerr status."
+    },
+    "Requested: %@" : {
+      "comment" : "Import song status."
+    },
+    "Requested. Follow it in Your Requests on the Search tab." : {
+      "comment" : "Shown after a music request."
+    },
+    "Requested. Follow it in Your Requests." : {
+      "comment" : "Shown after a request is sent."
+    },
+    "Requests for films and shows need Seerr, through the Jellyfin Enhanced plugin, with your account linked." : {
+      "comment" : "Requests unavailable."
     },
     "Require Face ID" : {
       "comment" : "Settings toggle for the lock."
@@ -1019,6 +1393,15 @@
     "Run Time" : {
       "comment" : "Detail fact: running time."
     },
+    "S" : {
+
+    },
+    "Save as Playlist" : {
+      "comment" : "Button."
+    },
+    "Saved" : {
+      "comment" : "Mix saved as a playlist."
+    },
     "SD" : {
       "comment" : "Standard definition video."
     },
@@ -1026,13 +1409,16 @@
       "comment" : "Subtitles for the deaf and hard of hearing, as a short label."
     },
     "Search" : {
-      "comment" : "Title of the search tab."
+      "comment" : "Chip opening music search.\nTitle of the search tab."
     },
     "Search Serafin" : {
       "comment" : "Title of the shortcut that searches the library."
     },
     "Search For" : {
       "comment" : "What the Search shortcut looks for."
+    },
+    "Search needs a connection. Your downloads still play." : {
+      "comment" : "Search with no connection."
     },
     "Search title or author" : {
       "comment" : "Prompt of the books filter."
@@ -1045,6 +1431,12 @@
     },
     "Searches your movies, shows and episodes in Serafin." : {
       "comment" : "Description of the Search shortcut."
+    },
+    "Series" : {
+      "comment" : "Row of book series."
+    },
+    "SERIES" : {
+      "comment" : "Kind badge on a Seerr card."
     },
     "Server Address" : {
       "comment" : "Label of the server address field."
@@ -1059,7 +1451,7 @@
       "comment" : "Menu item that shares a link."
     },
     "Show" : {
-      "comment" : "Menu of book filters.\nThe kind of a title in Siri, Shortcuts and Spotlight."
+      "comment" : "Kind of title.\nMenu of book filters.\nThe kind of a title in Siri, Shortcuts and Spotlight."
     },
     "Show Player" : {
       "comment" : "Keyboard shortcut that opens the full-screen player."
@@ -1068,10 +1460,10 @@
       "comment" : "Search results section."
     },
     "Shuffle" : {
-      "comment" : "Button that shuffles."
+      "comment" : "Button that shuffles.\nButton."
     },
-    "Shuffle All" : {
-      "comment" : "Button that shuffles a library."
+    "Shuffling" : {
+      "comment" : "Queue header while shuffled."
     },
     "Sign In" : {
       "comment" : "Button that signs in."
@@ -1100,14 +1492,29 @@
     "Signs in" : {
       "comment" : "Hint on a user picture on the sign-in screen, for a user without a password."
     },
+    "Single" : {
+      "comment" : "Kind of music search result."
+    },
+    "Singles and EPs" : {
+      "comment" : "Heading over an artist's singles and EPs."
+    },
     "Skip Automatically" : {
       "comment" : "Settings section header: stretches the player skips without asking."
+    },
+    "Skip Back" : {
+      "comment" : "Setting: how far Back goes."
+    },
+    "Skip Forward" : {
+      "comment" : "Setting: how far Forward goes."
     },
     "Skip Segments" : {
       "comment" : "Title of the settings for skipping marked stretches, such as intros, and its row in Settings."
     },
     "Sleep Timer" : {
       "comment" : "Menu of sleep timers."
+    },
+    "Sleep Timers" : {
+      "comment" : "Screen title.\nSetting: which sleep timers show."
     },
     "Small" : {
       "comment" : "Subtitle size."
@@ -1130,8 +1537,14 @@
     "Something went wrong playing this. Try again, or lower the streaming quality in Settings." : {
       "comment" : "Explanation when the player can't play a stream."
     },
+    "Song" : {
+      "comment" : "Kind of music request.\nKind of music search result."
+    },
     "Songs" : {
-      "comment" : "Music section."
+      "comment" : "Music section.\nSearch results section.\nSection header."
+    },
+    "Songs you download show here and play with no connection. Download from an album, playlist, mix or a song's menu." : {
+      "comment" : "No downloaded songs."
     },
     "Sort" : {
       "comment" : "Toolbar button that opens a library's sort menu."
@@ -1145,14 +1558,29 @@
     "Source Code" : {
       "comment" : "Link to a package's source."
     },
+    "Spotify or Apple Music link" : {
+      "comment" : "Link field."
+    },
     "Standard" : {
       "comment" : "Subtitle size: the system caption style's own."
+    },
+    "Start Mix" : {
+      "comment" : "Menu item that plays similar songs."
     },
     "Start Over" : {
       "comment" : "Menu item that clears a book's progress."
     },
     "Stereo" : {
       "comment" : "Two audio channels."
+    },
+    "Stop Downloading" : {
+      "comment" : "Menu item."
+    },
+    "Stop Tracking" : {
+      "comment" : "Confirmation button.\nMenu item."
+    },
+    "Stop tracking this import?" : {
+      "comment" : "Confirmation title."
     },
     "Stopped when Serafin was closed" : {
       "comment" : "A failed download's status."
@@ -1162,6 +1590,9 @@
     },
     "Studio" : {
       "comment" : "Detail fact: studio or network."
+    },
+    "Studio Mode" : {
+      "comment" : "Menu item for the full-screen view."
     },
     "Subtitle Language" : {
       "comment" : "Settings row: the preferred subtitle language."
@@ -1193,11 +1624,17 @@
     "Support" : {
       "comment" : "Settings row that opens Serafin's support page on its website."
     },
+    "Surprise Me" : {
+      "comment" : "Button that plays random songs.\nCard that shuffles everything."
+    },
     "Tailscale" : {
       "comment" : "Kind of a server address on the user's tailnet. Tailscale is a product name."
     },
     "Test Addresses" : {
       "comment" : "Button that checks which of a server's addresses answer."
+    },
+    "That isn't a Spotify or Apple Music playlist or album link." : {
+      "comment" : "Import error."
     },
     "That's Another Server" : {
       "comment" : "Title when an address added to a server answers as a different Jellyfin server."
@@ -1208,14 +1645,29 @@
     "The Code Expired" : {
       "comment" : "Title when a Quick Connect code expires."
     },
+    "The DJ introduces each set of songs. Off, it just plays them." : {
+      "comment" : "Explanation under the DJ voice toggle."
+    },
     "The episodes you've watched take up %@ on this device. They stay on your server, so you can download them again." : {
       "comment" : "Message before deleting the downloads of the episodes that have been watched. The value is a size, such as 2.4 GB."
+    },
+    "The other %lld will be requested and added to the playlist as they download." : {
+      "comment" : "What happens to missing songs."
     },
     "The play button, the selected tab and a Settings value in %@" : {
       "comment" : "Spoken for the accent colour preview, such as The play button, the selected tab and a Settings value in Red."
     },
     "The player's Audio and Subtitles sheet shows which one is happening." : {
       "comment" : "Settings footer under the ways a video can play."
+    },
+    "The playlist stays. Songs still missing won't be added to it when they arrive." : {
+      "comment" : "Confirmation message."
+    },
+    "The screen doesn't lock while a book plays." : {
+      "comment" : "Explanation under the keep screen on toggle."
+    },
+    "The scrubber spans the whole book instead of the chapter." : {
+      "comment" : "Explanation under the whole-book scrubber toggle."
     },
     "The server couldn't stream this. Try again in a moment." : {
       "comment" : "Audio player failure."
@@ -1232,6 +1684,15 @@
     "The server's certificate has changed or isn't trusted. Check it before connecting." : {
       "comment" : "Explanation when a certificate isn't trusted."
     },
+    "The songs you can't stop playing, updated as you listen." : {
+      "comment" : "Description of On Repeat."
+    },
+    "Theme" : {
+      "comment" : "Chip opening the theme colour."
+    },
+    "Theme Colour" : {
+      "comment" : "Title of the theme colour screen, and its row in Settings."
+    },
     "There isn't enough space on this device for all of these episodes. Free up some space and try again." : {
       "comment" : "Explanation when episodes downloaded together wouldn't all fit on the device."
     },
@@ -1243,6 +1704,9 @@
     },
     "These episodes didn't load." : {
       "comment" : "Shown under the season menu when a season's episodes fail to load."
+    },
+    "They use mobile data only if film and show downloads may." : {
+      "comment" : "Footer under the audio downloads."
     },
     "This can't be played." : {
       "comment" : "Audio player failure."
@@ -1262,6 +1726,12 @@
     "This server has Quick Connect turned off, so sign in with your password." : {
       "comment" : "Explanation when Quick Connect is disabled."
     },
+    "This server isn't set up to fetch music, so the other %lld are listed and added if they arrive." : {
+      "comment" : "Missing songs when the server has no request helper."
+    },
+    "This server isn't set up to fetch music. Missing songs are added if they arrive." : {
+      "comment" : "Import notice."
+    },
     "This Server Needs an Update" : {
       "comment" : "Title when the server is too old."
     },
@@ -1273,6 +1743,12 @@
     },
     "This video is above your download quality, and your server doesn't let your account have it converted to fit. Set Download Quality to Maximum in Settings to download it as it is." : {
       "comment" : "Explanation when a video is above the download quality and the server's policy doesn't allow converting it."
+    },
+    "Timer" : {
+      "comment" : "Sleep timer button."
+    },
+    "Tint Backgrounds" : {
+      "comment" : "Toggle: wash backgrounds."
     },
     "Title" : {
       "comment" : "Sort order.\nThe movie, show or episode a shortcut plays or opens."
@@ -1290,7 +1766,7 @@
       "comment" : "Button that pins a certificate."
     },
     "Try Again" : {
-      "comment" : "Button that loads again.\nButton that retries a request."
+      "comment" : "Button that asks the server again.\nButton that loads again.\nButton that retries a request."
     },
     "Try Downloading Again" : {
       "comment" : "Menu item that tries a failed download again."
@@ -1326,7 +1802,13 @@
       "comment" : "Unwatched: the library filter chip, and the Library tab's row and grid."
     },
     "Up Next" : {
-      "comment" : "Button that shows the queue.\nTitle of the queue."
+      "comment" : "Button that shows the queue."
+    },
+    "Update from %@" : {
+      "comment" : "Menu item."
+    },
+    "Use Everywhere" : {
+      "comment" : "Toggle: theme colour on every screen."
     },
     "Username" : {
       "comment" : "Label of the username field."
@@ -1343,6 +1825,12 @@
     "Waiting for approval" : {
       "comment" : "Quick Connect status."
     },
+    "Waiting for Approval" : {
+      "comment" : "Seerr status."
+    },
+    "Waiting to be requested" : {
+      "comment" : "Import song status."
+    },
     "Waiting…" : {
       "comment" : "A download's status while it waits for the server to finish converting another download first."
     },
@@ -1355,11 +1843,17 @@
     "What do you want to find?" : {
       "comment" : "Siri's question when Search has no term."
     },
+    "What do you want to listen to?" : {
+      "comment" : "Prompt of music search."
+    },
     "What do you want to watch?" : {
       "comment" : "Siri's question when Play has no title."
     },
     "Who's Watching?" : {
       "comment" : "Heading over the users a server lists on its sign-in screen."
+    },
+    "Whole-Book Scrubber" : {
+      "comment" : "Setting toggle."
     },
     "With Serafin's lock on, Siri and Shortcuts can't look in your library. Open Serafin to find it there." : {
       "comment" : "What Siri says when the app lock is on and Siri was asked to find a title."
@@ -1374,13 +1868,34 @@
       "comment" : "Library filter menu.\nSort order."
     },
     "You're Offline" : {
-      "comment" : "Title when the device has no network connection."
+      "comment" : "Title when the device has no network connection.\nTitle with no connection."
+    },
+    "You're offline. Anything you download plays here with no connection." : {
+      "comment" : "Shown on a tab with no connection and nothing downloaded."
+    },
+    "You're offline. Showing your downloads." : {
+      "comment" : "Banner over the downloads when there's no connection."
     },
     "Your account isn't allowed to play this. Ask the person who runs your server." : {
       "comment" : "Explanation when the account may not play an item."
     },
     "Your downloads still play." : {
       "comment" : "Under the banner on Home when the server can't be reached, such as under You're Offline."
+    },
+    "Your music, picked and introduced by your own DJ." : {
+      "comment" : "DJ card description."
+    },
+    "Your Playlists" : {
+      "comment" : "Home row."
+    },
+    "Your Requests" : {
+      "comment" : "Link to the requests screen.\nScreen title."
+    },
+    "Your Seerr account can't make requests, so the other %lld won't be fetched. They're added if they arrive another way." : {
+      "comment" : "Missing songs when the user can't request."
+    },
+    "Your Seerr account can't request, so missing songs aren't fetched." : {
+      "comment" : "Import notice."
     },
     "Your server can't make a copy of some of these episodes that plays on this device. You can still stream them." : {
       "comment" : "Explanation when the server offers nothing a download can save for some episodes."
@@ -1402,6 +1917,12 @@
     },
     "Your Servers" : {
       "comment" : "Servers saved on this device."
+    },
+    "Your Top Mixes" : {
+      "comment" : "Home row."
+    },
+    "Your whole library, shuffled." : {
+      "comment" : "Surprise Me description."
     },
     "Z to A" : {
       "comment" : "Library sort direction for names."

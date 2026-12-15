@@ -63,6 +63,9 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes:
           - audio
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - app.getserafin.serafin.refresh
         UILaunchScreen: {}
         # iPhone is portrait only; the player screen also turns to either side (InterfaceOrientations).
         UISupportedInterfaceOrientations:

@@ -35,6 +35,18 @@ struct AudioLink<Label: View>: View {
     }
 
     var body: some View {
+        #if os(iOS)
+            if AudioCardMenu.hasMenu(route) {
+                link.contextMenu { AudioCardMenu(route: route) }
+            } else {
+                link
+            }
+        #else
+            link
+        #endif
+    }
+
+    @ViewBuilder private var link: some View {
         if asRoute {
             NavigationLink(value: Route.audio(route)) { label }
         } else {
@@ -127,6 +139,9 @@ struct AudioCover: View {
     let item: BaseItemDto?
     var cornerRadius: CGFloat = 10
     var symbol = "music.note"
+    /// A fixed width in pixels to load the cover at, instead of the view's own, so views of the same item share one
+    /// download, as the player's do.
+    var pixels: CGFloat? = nil
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var scale
     @State private var width: CGFloat = 0
@@ -136,11 +151,15 @@ struct AudioCover: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let artwork, let item, width > 0,
-                    let request = artwork.request(.poster, of: item, width: width, scale: scale)
+                    let request = artwork.request(
+                        .poster, of: item, width: pixels ?? width, scale: pixels == nil ? scale : 1)
                 {
                     LazyImage(request: request) { state in
                         if let image = state.image {
                             image.resizable().scaledToFill()
+                        } else if let blurred = BlurHash.image(.poster, of: item) {
+                            // The server's blurred preview stands in until the cover arrives.
+                            Image(decorative: blurred, scale: 1).resizable().scaledToFill()
                         } else {
                             placeholder
                         }
@@ -170,7 +189,7 @@ struct AudioCover: View {
 struct NowPlayingThumbnail {
     /// Loads a small cover for `item`.
     @MainActor static func image(of item: BaseItemDto, artwork: Artwork?) async -> Image? {
-        guard let artwork, let request = artwork.request(.poster, of: item, width: 64, scale: 3),
+        guard let artwork, let request = artwork.request(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1),
             let image = try? await artwork.pipeline.image(for: request)
         else { return nil }
         #if canImport(UIKit)

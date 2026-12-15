@@ -31,8 +31,19 @@ public struct Artwork: Sendable {
 
     /// The key the caches keep the image at `url` under: the server's ID and the image's path and query on the
     /// server, which are the same at every address the server has. Nil for an address that isn't on the server.
+    ///
+    /// The quality and format asked for are left out, so a picture loaded at home is shown away from home rather than
+    /// loaded again at a lower quality, and the other way round until it's replaced by a sharper one.
     func cacheKey(of url: URL) -> String? {
-        Downloads.path(of: url, under: urls.serverURL).map { "\(serverID)\($0)" }
+        Downloads.path(of: url, under: urls.serverURL).map { "\(serverID)\(Self.withoutQuality($0))" }
+    }
+
+    /// `path` with the `quality` and `format` parts of its query taken out.
+    static func withoutQuality(_ path: String) -> String {
+        guard var components = URLComponents(string: path) else { return path }
+        components.queryItems = components.queryItems?.filter { $0.name != "quality" && $0.name != "format" }
+        if components.queryItems?.isEmpty == true { components.queryItems = nil }
+        return components.string ?? path
     }
 
     /// The request for `item`'s image in `role`, drawn `width` points wide on a screen of `scale`, or nil when the
@@ -40,12 +51,70 @@ public struct Artwork: Sendable {
     ///
     /// - Parameter allowsConstrainedNetwork: Whether the image may download over a connection in Low Data Mode. A
     ///   download made before anyone asks to see the image passes false.
+    /// The one width, in pixels, every view of what's playing loads its cover at: the player, its blurred backdrop, the
+    /// mini player and the Lock Screen. One download serves them all.
+    public static let nowPlayingPixels: CGFloat = 1024
+
     public func request(
         _ role: ImageRole, of item: BaseItemDto, width: CGFloat, scale: CGFloat, allowsConstrainedNetwork: Bool = true
     ) -> ImageRequest? {
         let pixels = Self.pixelWidth(points: width, scale: scale)
+        ArtworkWidths.shared.note(pixels, for: role)
         let url = urls.url(role, of: item, maxWidth: pixels)
         return request(url, pixels: pixels, allowsConstrainedNetwork: allowsConstrainedNetwork)
+    }
+
+    /// The request for `item`'s image in `role` at the width screens most often show it, for loading it before it's
+    /// on screen. Nil when the item has no such image or no screen has shown that role yet.
+    public func prefetchRequest(_ role: ImageRole, of item: BaseItemDto) -> ImageRequest? {
+        guard let pixels = ArtworkWidths.shared.usual(for: role) else { return nil }
+        return request(urls.url(role, of: item, maxWidth: pixels), pixels: pixels, allowsConstrainedNetwork: false)
+    }
+
+    /// Loads the pictures of `items` in `role` into the disk cache, a few at a time, so they show at once when their
+    /// screen opens. Pictures already there aren't loaded again.
+    public func prefetch(_ role: ImageRole, of items: [BaseItemDto], limit: Int = 40) async {
+        // On mobile data, only the first few: what's likely to be seen soonest.
+        let limit = NetworkConditions.shared.kind == .mobile ? min(limit, 16) : limit
+        let requests = items.prefix(limit).compactMap { prefetchRequest(role, of: $0) }
+        await prefetch(requests)
+    }
+
+    /// Loads `requests` into the disk cache, four at a time, skipping any already there.
+    public func prefetch(_ requests: [ImageRequest]) async {
+        let pipeline = pipeline
+        let missing = requests.filter { pipeline.cache.cachedData(for: $0) == nil }
+        await withTaskGroup(of: Void.self) { group in
+            for (index, request) in missing.enumerated() {
+                if index >= 4 { await group.next() }
+                if Task.isCancelled { break }
+                group.addTask { _ = try? await pipeline.data(for: request) }
+            }
+        }
+    }
+
+    /// Loads again, at full quality, pictures that were loaded at the lower quality used away from home, so the disk
+    /// cache ends up sharp. For running at home in the background.
+    public func upgradePictures(limit: Int = 60) async {
+        let paths = ImageUpgrades.shared.take(limit)
+        var redo: [String] = []
+        for path in paths {
+            if Task.isCancelled {
+                redo.append(path)
+                continue
+            }
+            guard var components = URLComponents(string: path) else { continue }
+            components.queryItems = components.queryItems?.filter { $0.name != "quality" && $0.name != "format" }
+            components.queryItems?.append(URLQueryItem(name: "quality", value: String(ImageURLs.defaultQuality)))
+            guard let relative = components.string,
+                let url = URL(string: urls.serverURL.absoluteString.trimmingSuffix("/") + relative),
+                var request = request(url, pixels: 0)
+            else { continue }
+            request.thumbnail = nil
+            request.options.insert(.reloadIgnoringCachedData)
+            if (try? await pipeline.data(for: request)) == nil { redo.append(path) }
+        }
+        ImageUpgrades.shared.putBack(redo)
     }
 
     /// The request for a cast or crew member's photo, drawn `width` points wide on a screen of `scale`, or nil when
@@ -120,6 +189,13 @@ public struct Artwork: Sendable {
 
     private func request(_ url: URL?, pixels: Int, allowsConstrainedNetwork: Bool = true) -> ImageRequest? {
         guard let url else { return nil }
+        if pixels == 0 {
+            var urlRequest = URLRequest(url: url)
+            urlRequest.setValue(authorization, forHTTPHeaderField: "Authorization")
+            var request = ImageRequest(urlRequest: urlRequest)
+            if let key = cacheKey(of: url) { request.imageID = key }
+            return request
+        }
         var urlRequest = URLRequest(url: url)
         urlRequest.setValue(authorization, forHTTPHeaderField: "Authorization")
         urlRequest.allowsConstrainedNetworkAccess = allowsConstrainedNetwork

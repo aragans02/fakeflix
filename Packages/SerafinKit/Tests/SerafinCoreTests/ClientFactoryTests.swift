@@ -30,6 +30,7 @@ import Testing
     @Test func requestsGiveUpOnASilentServerAfterThirtySeconds() throws {
         let (factory, _) = try factory(InMemorySecretStore())
         #expect(factory.urlSessionConfiguration().timeoutIntervalForRequest == 30)
+        #expect(factory.urlSessionConfiguration(for: URL(string: "http://192.168.1.20:8096")).timeoutIntervalForRequest == 8)
     }
 
     @Test func signedInClientsCarryTheUsersToken() async throws {

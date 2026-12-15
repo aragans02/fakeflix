@@ -1007,7 +1007,7 @@ public enum AudioFailure: Sendable, Hashable {
             nowPlayingArtwork = nil
             guard let artwork else { return }
             Task { [weak self] in
-                guard let data = try? await artwork.data(.poster, of: item, width: 600, scale: 1),
+                guard let data = try? await artwork.data(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1),
                     let image = UIImage(data: data), let self, self.current?.id == item.id
                 else { return }
                 self.nowPlayingArtwork = Self.artwork(of: image)
