@@ -585,9 +585,28 @@ private struct StorageSection: View {
 /// How music plays: whether the DJ speaks.
 private struct MusicSettingsSection: View {
     @AppStorage("uk.aragan.fakeflix.dj.voice") private var djVoice = true
+    @AppStorage(AudioEngine.crossfadeKey) private var crossfade = 0
 
     var body: some View {
         Section {
+            Picker(selection: $crossfade) {
+                Text(String(localized: "Off", bundle: .module, comment: "Crossfade off: songs play back to back."))
+                    .tag(0)
+                ForEach([2, 4, 6, 8, 10, 12], id: \.self) { seconds in
+                    Text(String(localized: "\(seconds) seconds", bundle: .module, comment: "Crossfade length."))
+                        .tag(seconds)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(localized: "Crossfade", bundle: .module, comment: "Setting: overlap between songs."))
+                    Text(
+                        String(
+                            localized: "Songs fade into each other. Off, they still play back to back with no gap.",
+                            bundle: .module, comment: "Explanation under the crossfade setting."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Toggle(isOn: $djVoice) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(String(localized: "DJ Voice", bundle: .module, comment: "Setting toggle."))

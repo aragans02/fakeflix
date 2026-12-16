@@ -371,58 +371,175 @@ import SwiftUI
         }
     }
 
-    /// A playlist's songs: play, shuffle, remove with a swipe.
+    /// A playlist's songs: play, shuffle, and change it in place, adding, removing, reordering and renaming.
     struct PlaylistView: View {
         let playlist: BaseItemDto
         @Environment(\.audioLibrary) private var library
         @Environment(AudioEngine.self) private var audio: AudioEngine?
-        @State private var songs: Loadable<[BaseItemDto]> = .loading
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
+        @Environment(\.dismiss) private var dismiss
+        @State private var songs: Loadable<[BaseItemDto]> = .loading
+        @State private var name: String?
+        @State private var addingSongs = false
+        @State private var renaming = false
+        @State private var newName = ""
+        @State private var confirmingDelete = false
+        @State private var editMode: EditMode = .inactive
+        @State private var changes = 0
+
+        private var title: String { name ?? playlist.name ?? "" }
+        /// On Repeat is remade by the app itself, and nothing can change while offline.
+        private var canEdit: Bool { !musicIsOffline && playlist.name != LibraryRepository.onRepeatName }
 
         var body: some View {
             LoadedList(state: songs, retry: load) { songs in
                 List {
-                    VStack(spacing: 12) {
-                        Group {
-                            if playlist.name == LibraryRepository.onRepeatName {
-                                // The name is written under the cover, so the cover goes without it.
-                                OnRepeatCover(compact: true).clipShape(.rect(cornerRadius: 16, style: .continuous))
-                            } else {
-                                AudioCover(item: playlist, cornerRadius: 16, symbol: "music.note.list")
-                            }
-                        }
-                        .frame(maxWidth: 220)
-                        .frame(maxWidth: .infinity)
-                        Text(playlist.name ?? "")
-                            .font(.title2.bold())
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        PlayShuffleButtons(songs: songs)
-                    }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                    header(songs)
                     ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
-                        SongRow(song: song, showsCover: true) {
+                        SongRow(
+                            song: song, showsCover: true,
+                            removeFromPlaylist: canEdit ? { remove(at: IndexSet(integer: offset)) } : nil
+                        ) {
                             audio?.play(songs: songs, startingAt: offset)
                         }
                     }
-                    .onDelete { offsets in
-                        let removed = offsets.map { songs[$0] }
-                        Task { await remove(removed) }
-                    }
+                    .onDelete(perform: canEdit ? { remove(at: $0) } : nil)
+                    .onMove(perform: canEdit ? { move(from: $0, to: $1) } : nil)
                 }
                 .listStyle(.plain)
+                .environment(\.editMode, $editMode)
             }
-            .toolbar {
-                if case .loaded(let songs) = songs {
-                    ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: songs, collection: playlist) }
+            .toolbar { toolbar }
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $addingSongs, onDismiss: { Task { await load(fresh: true) } }) {
+                if let id = playlist.id {
+                    AddSongsSheet(playlistID: id, existing: Set(currentSongs.compactMap(\.id)))
                 }
             }
-            .navigationBarTitleDisplayMode(.inline)
+            .alert(
+                String(localized: "Rename Playlist", bundle: .module, comment: "Alert title."), isPresented: $renaming
+            ) {
+                TextField(String(localized: "Name", bundle: .module, comment: "Playlist name field."), text: $newName)
+                Button(String(localized: "Save", bundle: .module, comment: "Button that renames a playlist.")) {
+                    Task { await rename() }
+                }
+                .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button(String(localized: "Cancel", bundle: .module, comment: "Button."), role: .cancel) {}
+            }
+            .confirmationDialog(
+                String(localized: "Delete \(title)?", bundle: .module, comment: "Asks before deleting a playlist."),
+                isPresented: $confirmingDelete, titleVisibility: .visible
+            ) {
+                Button(
+                    String(localized: "Delete Playlist", bundle: .module, comment: "Button."), role: .destructive
+                ) {
+                    Task { await deletePlaylist() }
+                }
+            } message: {
+                Text(String(localized: "The songs stay in your library.", bundle: .module, comment: "Delete note."))
+            }
+            .sensoryFeedback(.success, trigger: changes)
             .task { await load() }
             .onConnectionChange { await load() }
         }
 
+        private var currentSongs: [BaseItemDto] {
+            if case .loaded(let songs) = songs { return songs }
+            return []
+        }
+
+        private func header(_ songs: [BaseItemDto]) -> some View {
+            VStack(spacing: 12) {
+                Group {
+                    if playlist.name == LibraryRepository.onRepeatName {
+                        // The name is written under the cover, so the cover goes without it.
+                        OnRepeatCover(compact: true).clipShape(.rect(cornerRadius: 16, style: .continuous))
+                    } else {
+                        AudioCover(item: playlist, cornerRadius: 16, symbol: "music.note.list")
+                    }
+                }
+                .frame(maxWidth: 220)
+                .frame(maxWidth: .infinity)
+                Text(title)
+                    .font(.title2.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                PlayShuffleButtons(songs: songs)
+                if canEdit {
+                    Button {
+                        addingSongs = true
+                    } label: {
+                        Label(
+                            String(localized: "Add Songs", bundle: .module, comment: "Button that adds to a playlist."),
+                            systemImage: "plus"
+                        )
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+
+        @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+            if case .loaded(let songs) = songs, !editMode.isEditing {
+                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: songs, collection: playlist) }
+            }
+            if canEdit {
+                ToolbarItem(placement: .primaryAction) {
+                    if editMode.isEditing {
+                        Button(String(localized: "Done", bundle: .module, comment: "Ends editing a playlist.")) {
+                            withAnimation { editMode = .inactive }
+                        }
+                        .fontWeight(.semibold)
+                    } else {
+                        Menu {
+                            Button {
+                                addingSongs = true
+                            } label: {
+                                Label(
+                                    String(localized: "Add Songs", bundle: .module, comment: "Menu item."),
+                                    systemImage: "plus")
+                            }
+                            Button {
+                                withAnimation { editMode = .active }
+                            } label: {
+                                Label(
+                                    String(localized: "Edit Songs", bundle: .module, comment: "Reorder or remove."),
+                                    systemImage: "arrow.up.arrow.down")
+                            }
+                            Button {
+                                newName = title
+                                renaming = true
+                            } label: {
+                                Label(
+                                    String(localized: "Rename…", bundle: .module, comment: "Menu item."),
+                                    systemImage: "pencil")
+                            }
+                            Divider()
+                            Button(role: .destructive) {
+                                confirmingDelete = true
+                            } label: {
+                                Label(
+                                    String(localized: "Delete Playlist", bundle: .module, comment: "Menu item."),
+                                    systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                        }
+                        .accessibilityLabel(
+                            String(localized: "Edit Playlist", bundle: .module, comment: "Menu button."))
+                    }
+                }
+            }
+        }
+
         private func load() async {
+            await load(fresh: false)
+        }
+
+        /// The playlist's songs; `fresh` after a change, so a cached answer from before it doesn't show.
+        private func load(fresh: Bool) async {
             guard let library, let id = playlist.id else { return }
             if musicIsOffline, let downloads {
                 // The playlist as saved with its download, or as last seen, with only the songs that are here.
@@ -430,17 +547,180 @@ import SwiftUI
                 return songs = .loaded(seen.isEmpty ? downloads.savedSongs(of: id) ?? [] : seen)
             }
             do {
-                songs = .loaded(try await library.playlistSongs(id))
+                let found =
+                    fresh
+                    ? try await LibraryRepository.readingFresh { try await library.playlistSongs(id) }
+                    : try await library.playlistSongs(id)
+                songs = .loaded(found)
             } catch is CancellationError {
             } catch {
                 songs = .failed(UserMessage(error).message)
             }
         }
 
-        private func remove(_ removed: [BaseItemDto]) async {
+        /// Takes songs out straight away, then tells the server; if it refuses, the playlist shows as it is there.
+        private func remove(at offsets: IndexSet) {
+            guard case .loaded(var current) = songs, let library, let id = playlist.id else { return }
+            let entries = offsets.compactMap { current.indices.contains($0) ? current[$0].playlistItemID : nil }
+            withAnimation(.snappy) {
+                current.remove(atOffsets: offsets)
+                songs = .loaded(current)
+            }
+            changes += 1
+            Task {
+                do {
+                    try await library.removeFromPlaylist(id, entryIDs: entries)
+                } catch {
+                    await load(fresh: true)
+                }
+            }
+        }
+
+        private func move(from source: IndexSet, to destination: Int) {
+            guard case .loaded(var current) = songs, let library, let id = playlist.id, let from = source.first,
+                let entry = current[from].playlistItemID
+            else { return }
+            current.move(fromOffsets: source, toOffset: destination)
+            songs = .loaded(current)
+            guard let newIndex = current.firstIndex(where: { $0.playlistItemID == entry }) else { return }
+            Task {
+                do {
+                    try await library.movePlaylistEntry(id, entryID: entry, to: newIndex)
+                } catch {
+                    await load(fresh: true)
+                }
+            }
+        }
+
+        private func rename() async {
+            let trimmed = newName.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, let library, let id = playlist.id else { return }
+            let before = name
+            name = trimmed
+            do {
+                try await library.renamePlaylist(id, to: trimmed)
+                changes += 1
+            } catch {
+                name = before
+            }
+        }
+
+        private func deletePlaylist() async {
             guard let library, let id = playlist.id else { return }
-            try? await library.removeFromPlaylist(id, entryIDs: removed.compactMap(\.playlistItemID))
-            await load()
+            guard (try? await library.deletePlaylist(id)) != nil else { return }
+            dismiss()
+        }
+    }
+
+    /// Finds songs and adds each to a playlist with one tap, starting from what was played lately.
+    struct AddSongsSheet: View {
+        let playlistID: String
+        /// Songs already in the playlist, ticked.
+        let existing: Set<String>
+        @Environment(\.audioLibrary) private var library
+        @Environment(\.musicViewID) private var viewID
+        @Environment(\.dismiss) private var dismiss
+        @State private var term = ""
+        @State private var results: [BaseItemDto] = []
+        @State private var recent: [BaseItemDto] = []
+        @State private var added: Set<String> = []
+        @State private var searching = false
+
+        private var isSearching: Bool { !term.trimmingCharacters(in: .whitespaces).isEmpty }
+
+        var body: some View {
+            NavigationStack {
+                List {
+                    if isSearching {
+                        if results.isEmpty, !searching {
+                            ContentUnavailableView.search(text: term)
+                                .listRowSeparator(.hidden)
+                        }
+                        rows(results)
+                    } else if !recent.isEmpty {
+                        Section {
+                            rows(recent)
+                        } header: {
+                            Text(String(localized: "Recently Played", bundle: .module, comment: "Section header."))
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .searchable(
+                    text: $term, placement: .navigationBarDrawer(displayMode: .always),
+                    prompt: String(localized: "Songs", bundle: .module, comment: "Search field prompt."))
+                .task(id: term) { await search() }
+                .navigationTitle(String(localized: "Add Songs", bundle: .module, comment: "Sheet title."))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(role: .confirm) { dismiss() }
+                    }
+                }
+                .sensoryFeedback(.success, trigger: added.count)
+            }
+            .task {
+                recent = (try? await library?.recentlyPlayedSongs(in: viewID, limit: 30)) ?? []
+            }
+        }
+
+        private func rows(_ songs: [BaseItemDto]) -> some View {
+            ForEach(songs, id: \.id) { song in
+                let id = song.id ?? ""
+                let isIn = added.contains(id) || existing.contains(id)
+                Button {
+                    Task { await add(song) }
+                } label: {
+                    HStack(spacing: 12) {
+                        AudioCover(item: song, cornerRadius: 4).frame(width: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.name ?? "")
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                            Text((song.artists ?? []).first ?? song.albumArtist ?? "")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: isIn ? "checkmark.circle.fill" : "plus.circle")
+                            .font(.title2)
+                            .foregroundStyle(.tint)
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(added.contains(id))
+                .accessibilityLabel(song.name ?? "")
+                .accessibilityValue(
+                    isIn
+                        ? String(localized: "In the playlist", bundle: .module, comment: "Song already added.")
+                        : "")
+                .accessibilityHint(String(localized: "Adds it to the playlist", bundle: .module, comment: "Hint."))
+            }
+        }
+
+        private func search() async {
+            let trimmed = term.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty, let library else { return results = [] }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            searching = true
+            defer { searching = false }
+            if let found = try? await library.searchMusic(trimmed, scope: .songs), !Task.isCancelled {
+                results = found
+            }
+        }
+
+        private func add(_ song: BaseItemDto) async {
+            guard let id = song.id, let library, !added.contains(id) else { return }
+            withAnimation(.snappy) { _ = added.insert(id) }
+            do {
+                try await library.addToPlaylist(playlistID, songIDs: [id])
+            } catch {
+                withAnimation(.snappy) { _ = added.remove(id) }
+            }
         }
     }
 
@@ -718,6 +998,8 @@ import SwiftUI
         let song: BaseItemDto
         var showsCover = false
         var showsArtist = true
+        /// Takes the song out of the playlist it's shown in. Nil outside a playlist.
+        var removeFromPlaylist: (() -> Void)? = nil
         let play: () -> Void
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @Environment(MusicFavourites.self) private var favourites: MusicFavourites?
@@ -806,6 +1088,14 @@ import SwiftUI
                 .tint(.accentColor)
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                // In a playlist, a full swipe left takes the song out of it.
+                if let removeFromPlaylist {
+                    Button(role: .destructive, action: removeFromPlaylist) {
+                        Label(
+                            String(localized: "Remove", bundle: .module, comment: "Swipe action: out of the playlist."),
+                            systemImage: "minus.circle")
+                    }
+                }
                 Button {
                     audio?.addToQueue([song])
                     queued += 1
@@ -844,6 +1134,13 @@ import SwiftUI
                 Label(
                     String(localized: "Add to Playlist…", bundle: .module, comment: "Menu item."),
                     systemImage: "text.badge.plus")
+            }
+            if let removeFromPlaylist {
+                Button(role: .destructive, action: removeFromPlaylist) {
+                    Label(
+                        String(localized: "Remove from This Playlist", bundle: .module, comment: "Menu item."),
+                        systemImage: "text.badge.minus")
+                }
             }
             Button {
                 startMix()
