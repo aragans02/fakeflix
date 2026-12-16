@@ -59,7 +59,8 @@ public actor LoadScheduler {
             if Task.isCancelled { return false }
             if lane == .later, !conditions.allowsBackgroundLoading { return false }
             if lane == .next, conditions.kind == .offline || conditions.isConstrained { return false }
-            if !busy, log.inFlight == 0, log.quietFor >= (lane == .next ? Self.nextQuiet : Self.laterQuiet) { break }
+            // A video playing has the connection to itself: AVPlayer's own loading never shows in the request log.
+            if !busy, !PlaybackActivity.shared.isVideoPlaying, log.inFlight == 0, log.quietFor >= (lane == .next ? Self.nextQuiet : Self.laterQuiet) { break }
             try? await Task.sleep(for: Self.poll)
         }
         busy = true
