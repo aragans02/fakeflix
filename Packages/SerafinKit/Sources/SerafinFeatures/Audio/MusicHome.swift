@@ -70,6 +70,58 @@ import SwiftUI
         /// Whether the home was last made from the downloads, with no connection.
         private(set) var isOffline = false
 
+        /// The home as it last showed, kept on the device so the tab opens with it at once, before the server
+        /// answers.
+        private struct Snapshot: Codable {
+            var viewID: String?
+            var recentlyPlayed: [BaseItemDto]
+            var recentlyAdded: [BaseItemDto]
+            var playlists: [BaseItemDto]
+            var onRepeat: BaseItemDto?
+            var artistMixes: [MusicMix]
+            var dailyMixes: [MusicMix]
+            var genres: [MusicMix]
+        }
+
+        private static func snapshotFile(for userID: String) -> URL? {
+            guard ItemID.isPlain(userID) else { return nil }
+            return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appending(path: "music-home-\(userID).json")
+        }
+
+        /// Shows the home as it was last time, straight away, and returns the library it was for. Nothing happens
+        /// once the home has loaded.
+        func restore(library: LibraryRepository?) async -> String?? {
+            guard !isLoaded, let library, let file = Self.snapshotFile(for: library.userID) else { return nil }
+            let snapshot = await Task.detached(priority: .userInitiated) { () -> Snapshot? in
+                guard let data = try? Data(contentsOf: file) else { return nil }
+                return try? JSONDecoder().decode(Snapshot.self, from: data)
+            }.value
+            guard let snapshot, !isLoaded else { return nil }
+            recentlyPlayed = snapshot.recentlyPlayed
+            recentlyAdded = snapshot.recentlyAdded
+            playlists = snapshot.playlists
+            onRepeat = snapshot.onRepeat
+            artistMixes = snapshot.artistMixes
+            dailyMixes = snapshot.dailyMixes
+            genres = snapshot.genres
+            isLoaded = true
+            return .some(snapshot.viewID)
+        }
+
+        /// Keeps the home as it shows now, for the next launch. Written away from the main thread, protected until
+        /// the device is first unlocked, like the rest of the cache.
+        private func saveSnapshot(viewID: String?, userID: String) {
+            guard let file = Self.snapshotFile(for: userID) else { return }
+            let snapshot = Snapshot(
+                viewID: viewID, recentlyPlayed: recentlyPlayed, recentlyAdded: recentlyAdded, playlists: playlists,
+                onRepeat: onRepeat, artistMixes: artistMixes, dailyMixes: dailyMixes, genres: genres)
+            Task.detached(priority: .utility) {
+                guard let data = try? JSONEncoder().encode(snapshot) else { return }
+                try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
+        }
+
         /// Makes the home from what's downloaded: the same rows, holding only what plays with no connection.
         func loadOffline(_ downloads: AudioDownloads?, library: LibraryRepository?) async {
             guard let downloads else { return }
@@ -118,17 +170,19 @@ import SwiftUI
             async let added = try? library.recentlyAddedAlbums(in: viewID)
             async let songs = try? library.mixSongs(in: viewID)
             async let listens = try? library.listens()
-            let log = await listens ?? [:]
-            let all = await songs ?? []
-            recentlyPlayed = await played ?? []
-            recentlyAdded = await added ?? []
 
             func loadPlaylists() async {
                 let lists = (try? await library.musicPlaylists()) ?? []
                 onRepeat = lists.first { $0.name == LibraryRepository.onRepeatName }
                 playlists = lists.filter { $0.id != onRepeat?.id }
             }
+            // The quick rows show first; the mixes, made from every song in the library, follow when they're ready.
+            recentlyPlayed = await played ?? []
+            recentlyAdded = await added ?? []
             await loadPlaylists()
+            isLoaded = true
+            let log = await listens ?? [:]
+            let all = await songs ?? []
             let made = await Task.detached(priority: .userInitiated) {
                 let artists = MixMaker.topArtists(in: all, listens: log)
                 let artistMixes = artists.map {
@@ -149,6 +203,7 @@ import SwiftUI
             dailyMixes = made.1.map { $0.with(cover: cover($0.cover?.id)) }
             genres = made.2
             isLoaded = true
+            saveSnapshot(viewID: viewID, userID: library.userID)
             if quick { return }
 
             // The page shows now; On Repeat and imported playlists catch up behind it.
@@ -162,6 +217,7 @@ import SwiftUI
             // Songs that have arrived since go into the playlists imported from Spotify and Apple Music.
             try? await library.syncImports()
             await loadPlaylists()
+            saveSnapshot(viewID: viewID, userID: library.userID)
         }
     }
 
@@ -183,7 +239,13 @@ import SwiftUI
                 .safeAreaInset(edge: .top, spacing: 0) {
                     MusicHeader(views: loadedViews, viewID: $viewID)
                 }
-                .task { await loadViews() }
+                .task {
+                    // Last time's home shows at once; the server's answers replace it as they arrive.
+                    if !musicIsOffline, let restored = await model.restore(library: library), viewID == nil {
+                        viewID = restored
+                    }
+                    await loadViews()
+                }
                 .onChange(of: NetworkWatcher.shared.connection.isOnline) { _, online in
                     Task {
                         if online {
@@ -261,7 +323,11 @@ import SwiftUI
         @ViewBuilder private var feed: some View {
             switch views {
             case .loading:
-                Skeleton(.squareRows)
+                if model.isLoaded, !model.isOffline {
+                    MusicHomeFeed(viewID: viewID)
+                } else {
+                    Skeleton(.squareRows)
+                }
             case .failed:
                 offline
             case .loaded(let views) where views.isEmpty:
