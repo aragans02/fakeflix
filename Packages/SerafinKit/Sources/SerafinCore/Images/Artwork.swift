@@ -87,7 +87,8 @@ public struct Artwork: Sendable {
         await withTaskGroup(of: Void.self) { group in
             for (index, request) in missing.enumerated() {
                 if index >= 4 { await group.next() }
-                if Task.isCancelled { break }
+                // Stops when a video starts, so the stream has the connection; the rest loads another time.
+                if Task.isCancelled || PlaybackActivity.shared.isVideoPlaying { break }
                 group.addTask { _ = try? await pipeline.data(for: request) }
             }
         }
@@ -99,7 +100,7 @@ public struct Artwork: Sendable {
         let paths = ImageUpgrades.shared.take(limit)
         var redo: [String] = []
         for path in paths {
-            if Task.isCancelled {
+            if Task.isCancelled || PlaybackActivity.shared.isVideoPlaying {
                 redo.append(path)
                 continue
             }

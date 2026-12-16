@@ -85,7 +85,10 @@ extension AppSession {
     /// leaves home.
     fileprivate func warmWholeLibrary(library: LibraryRepository, artwork: Artwork) async {
         let conditions = NetworkConditions.shared
-        func stillHome() -> Bool { conditions.isHome && !conditions.isConstrained && !Task.isCancelled }
+        func stillHome() -> Bool {
+            conditions.isHome && !conditions.isConstrained && !Task.isCancelled
+                && !PlaybackActivity.shared.isVideoPlaying
+        }
 
         for view in (try? await library.audioViews(.music)) ?? [] {
             guard stillHome() else { return }

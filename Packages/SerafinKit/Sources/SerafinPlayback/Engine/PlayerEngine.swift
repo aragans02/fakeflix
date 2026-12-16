@@ -35,7 +35,10 @@ public enum PlaybackState: Equatable, Sendable {
 /// Picture can carry on after the player screen closes.
 @Observable @MainActor public final class PlayerEngine {
     /// What the player is doing.
-    public private(set) var state = PlaybackState.idle
+    public private(set) var state = PlaybackState.idle {
+        // Loading in the background waits while a video starts or plays.
+        didSet { PlaybackActivity.shared.setVideoPlaying(state == .loading || state == .playing) }
+    }
     /// How far into the item playback is.
     public private(set) var elapsed = Duration.zero
     /// How long the item is, once known.
