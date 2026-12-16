@@ -169,8 +169,30 @@ public enum AudioFailure: Sendable, Hashable {
     private var client: JellyfinClient
     private let userID: String
     private var artwork: Artwork?
-    @ObservationIgnored private let player = AVPlayer()
-    @ObservationIgnored private var timeObserver: Any?
+    /// Two players, so the next song can be ready before this one ends and the two can overlap in a crossfade.
+    @ObservationIgnored private let players = [AVPlayer(), AVPlayer()]
+    @ObservationIgnored private var active = 0
+    /// The player of the song that's on.
+    private var player: AVPlayer { players[active] }
+    /// The other player: the next song waiting, or the last one fading out.
+    private var standby: AVPlayer { players[1 - active] }
+    @ObservationIgnored private var timeObservers: [Any] = []
+    /// The next song, loaded on the standby player near the end of this one.
+    @ObservationIgnored private var upNext: UpNext?
+    @ObservationIgnored private var fadeTask: Task<Void, Never>?
+    /// The volume music plays at: full, or lowered under the DJ.
+    @ObservationIgnored private var volumeLevel: Float = 1
+
+    private struct UpNext {
+        let index: Int
+        let id: String
+        let item: AVPlayerItem
+        let session: String
+    }
+
+    /// Where the crossfade between songs is kept, in whole seconds. Zero plays songs back to back, without a gap.
+    public static let crossfadeKey = "app.getserafin.serafin.audio.crossfade"
+    private static var crossfadeSeconds: Int { min(max(UserDefaults.standard.integer(forKey: crossfadeKey), 0), 12) }
     @ObservationIgnored private var endWatch: (any NSObjectProtocol)?
     /// Set while a new item waits to be ready before moving to where it starts, so the clock doesn't show zero.
     @ObservationIgnored private var pendingStart: Task<Void, Never>?
@@ -204,13 +226,19 @@ public enum AudioFailure: Sendable, Hashable {
         self.client = client
         self.userID = userID
         self.artwork = artwork
-        player.automaticallyWaitsToMinimizeStalling = true
-        let observer = player.addPeriodicTimeObserver(
-            forInterval: CMTime(value: 1, timescale: 2), queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+        for candidate in players {
+            candidate.automaticallyWaitsToMinimizeStalling = true
+            let owner = ObjectIdentifier(candidate)
+            let observer = candidate.addPeriodicTimeObserver(
+                forInterval: CMTime(value: 1, timescale: 2), queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, ObjectIdentifier(self.player) == owner else { return }
+                    self.tick()
+                }
+            }
+            timeObservers.append(observer)
         }
-        timeObserver = observer
     }
 
     /// Takes the account's new connection after its server moved to another address. What plays carries on.
@@ -387,6 +415,7 @@ public enum AudioFailure: Sendable, Hashable {
     }
 
     public func pause() {
+        finishFade()
         player.pause()
         isPlaying = false
         report(force: true)
@@ -399,6 +428,7 @@ public enum AudioFailure: Sendable, Hashable {
     /// Lowers the music under something spoken over it, such as the DJ, or brings it back up, over a moment.
     public func duck(_ lowered: Bool) {
         let target: Float = lowered ? 0.22 : 1
+        volumeLevel = target
         let start = player.volume
         duckTask?.cancel()
         duckTask = Task { @MainActor [weak self] in
@@ -555,6 +585,7 @@ public enum AudioFailure: Sendable, Hashable {
         reporter = nil
         Task { await ending?.stop(at: at) }
         pendingStart?.cancel()
+        clearUpNext()
         player.replaceCurrentItem(with: nil)
         if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
         endWatch = nil
@@ -584,39 +615,22 @@ public enum AudioFailure: Sendable, Hashable {
             Task { await ending.stop(at: at) }
             progressGeneration += 1
         }
+        clearUpNext()
         failure = nil
         index = newIndex
         listenCounted = false
         position = start
         duration = Self.runTime(of: queue[newIndex])
         lastChapterID = nil
-        let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         isConverting = converting
         lastMovement = .now
         lastSeconds = -1
-        let fileType = Self.mimeType(of: queue[newIndex])
-        // A downloaded file plays from the device, with or without a connection.
-        let local = localFile?(id)
-        // A file iOS plays as it is comes whole, with byte ranges, so seeking lands exactly where it's asked to.
-        let url =
-            local
-            ?? (!converting && fileType != nil
-                ? staticURL(itemID: id, playSession: session)
-                : streamURL(itemID: id, playSession: session, converting: converting))
-        guard let url else {
+        guard let made = makeItem(for: newIndex, converting: converting) else {
             failure = .unplayable
             return
         }
-        // Jellyfin labels some files with types iOS doesn't know, such as audio/m4b, and the player then waits for
-        // ever. The file's own format, from its extension, is the type the player is told instead.
-        var options: [String: Any] = [:]
-        if local == nil, !converting, let type = fileType {
-            options[AVURLAssetOverrideMIMETypeKey] = type
-        }
-        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
-        item.audioTimePitchAlgorithm = .timeDomain
-        // A book reads well ahead, so a weak connection doesn't interrupt it; songs keep iOS's own choice.
-        item.preferredForwardBufferDuration = kind == .audiobook ? 600 : 0
+        let (item, session) = made
+        player.volume = volumeLevel
         player.replaceCurrentItem(with: item)
         attachEqualiser(to: item)
         watchEnd(of: item)
@@ -662,6 +676,167 @@ public enum AudioFailure: Sendable, Hashable {
         updateNowPlaying()
         loadArtwork(for: queue[newIndex])
         loadQuality(of: id, converting: converting)
+    }
+
+    /// The player item for the song or part at `index`, and the play session it reports under.
+    private func makeItem(for index: Int, converting: Bool) -> (AVPlayerItem, String)? {
+        guard queue.indices.contains(index), let id = queue[index].id else { return nil }
+        let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+        let fileType = Self.mimeType(of: queue[index])
+        // A downloaded file plays from the device, with or without a connection.
+        let local = localFile?(id)
+        // A file iOS plays as it is comes whole, with byte ranges, so seeking lands exactly where it's asked to.
+        let url =
+            local
+            ?? (!converting && fileType != nil
+                ? staticURL(itemID: id, playSession: session)
+                : streamURL(itemID: id, playSession: session, converting: converting))
+        guard let url else { return nil }
+        // Jellyfin labels some files with types iOS doesn't know, such as audio/m4b, and the player then waits for
+        // ever. The file's own format, from its extension, is the type the player is told instead.
+        var options: [String: Any] = [:]
+        if local == nil, !converting, let type = fileType {
+            options[AVURLAssetOverrideMIMETypeKey] = type
+        }
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+        item.audioTimePitchAlgorithm = .timeDomain
+        // A book reads well ahead, so a weak connection doesn't interrupt it; songs keep iOS's own choice.
+        item.preferredForwardBufferDuration = kind == .audiobook ? 600 : 0
+        return (item, session)
+    }
+
+    // MARK: - Gapless and crossfade
+
+    /// The song that plays after this one by itself, if any. A song on repeat plays again from the same player.
+    private var followingIndex: Int? {
+        guard kind == .music, repeatMode != .one, !queue.isEmpty else { return nil }
+        if hasNext { return index + 1 }
+        return repeatMode == .all ? 0 : nil
+    }
+
+    /// Whether the waiting song is still the one that comes next, after any change to the queue.
+    private var upNextIsCurrent: Bool {
+        guard let upNext, let following = followingIndex else { return false }
+        return upNext.index == following && queue[following].id == upNext.id
+    }
+
+    /// Near the end of a song, loads the next one on the standby player, so it starts without a gap.
+    private func prepareUpNext() {
+        guard let following = followingIndex, let id = queue[following].id else {
+            if upNext != nil, fadeTask == nil { clearUpNext() }
+            return
+        }
+        guard !upNextIsCurrent, fadeTask == nil, duration > .zero,
+            duration - position <= .seconds(30 + Self.crossfadeSeconds)
+        else { return }
+        guard let made = makeItem(for: following, converting: false) else { return }
+        let (item, session) = made
+        standby.volume = 0
+        standby.replaceCurrentItem(with: item)
+        attachEqualiser(to: item)
+        upNext = UpNext(index: following, id: id, item: item, session: session)
+    }
+
+    /// Starts the crossfade once the song is within its length of the end, with the next song ready.
+    /// Returns whether it started.
+    private func crossfadeIfDue() -> Bool {
+        let seconds = Self.crossfadeSeconds
+        guard seconds > 0, isPlaying, upNextIsCurrent, let upNext, upNext.item.status == .readyToPlay,
+            duration > .seconds(seconds * 2), duration - position <= .seconds(seconds)
+        else { return false }
+        promote(fadingOver: seconds)
+        return true
+    }
+
+    /// Makes the waiting song the one that's on: straight away at the end of the last one, or fading in over
+    /// `seconds` while the last one fades out.
+    private func promote(fadingOver seconds: Int) {
+        guard let upNext else { return }
+        self.upNext = nil
+        let outgoing = player
+        if let ending = reporter {
+            let at = position
+            Task { await ending.stop(at: at) }
+            progressGeneration += 1
+        }
+        reporter = nil
+        if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
+        endWatch = nil
+        pendingStart?.cancel()
+        pendingStart = nil
+        readinessWatch?.cancel()
+        active = 1 - active
+        #if canImport(UIKit)
+            if let nowPlaying {
+                nowPlaying.removePlayer(outgoing)
+                nowPlaying.addPlayer(player)
+            }
+        #endif
+        failure = nil
+        index = upNext.index
+        listenCounted = false
+        position = .zero
+        duration = Self.runTime(of: queue[index])
+        lastChapterID = nil
+        isConverting = false
+        lastMovement = .now
+        lastSeconds = -1
+        watchEnd(of: upNext.item)
+        reporter = AudioReporter(client: client, itemID: upNext.id, playSession: upNext.session)
+        player.volume = seconds > 0 ? 0 : volumeLevel
+        player.playImmediately(atRate: 1)
+        isPlaying = true
+        let reporter = reporter
+        Task { await reporter?.start(at: .zero, isPaused: false) }
+        lastReport = .now
+        updateNowPlaying()
+        loadArtwork(for: queue[index])
+        loadQuality(of: upNext.id, converting: false)
+        saveMusicSession()
+        if seconds > 0 {
+            fade(from: outgoing, over: seconds)
+        } else {
+            outgoing.pause()
+            outgoing.replaceCurrentItem(with: nil)
+        }
+    }
+
+    /// Fades the song that was on out and the new one in, at equal power, so the loudness holds through the overlap.
+    private func fade(from outgoing: AVPlayer, over seconds: Int) {
+        let incoming = player
+        let steps = seconds * 20
+        fadeTask = Task { [weak self] in
+            for step in 1...steps {
+                guard !Task.isCancelled, let self else { return }
+                let progress = Float(step) / Float(steps)
+                incoming.volume = self.volumeLevel * sin(progress * .pi / 2)
+                outgoing.volume = self.volumeLevel * cos(progress * .pi / 2)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard !Task.isCancelled, let self else { return }
+            outgoing.pause()
+            outgoing.replaceCurrentItem(with: nil)
+            incoming.volume = self.volumeLevel
+            self.fadeTask = nil
+        }
+    }
+
+    /// Ends a crossfade at once: the last song stops, the new one plays at full volume.
+    private func finishFade() {
+        guard let fadeTask else { return }
+        fadeTask.cancel()
+        self.fadeTask = nil
+        standby.pause()
+        standby.replaceCurrentItem(with: nil)
+        player.volume = volumeLevel
+    }
+
+    /// Drops the waiting song, and any song still fading out.
+    private func clearUpNext() {
+        finishFade()
+        guard upNext != nil else { return }
+        upNext = nil
+        standby.replaceCurrentItem(with: nil)
     }
 
     /// The type of a file that plays as it is, from its container or extension. Nil for anything the server converts,
@@ -724,7 +899,8 @@ public enum AudioFailure: Sendable, Hashable {
         let asset = item.asset
         Task { [weak self] in
             guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
-                let mix = Equaliser.audioMix(for: track), self?.player.currentItem === item
+                let mix = Equaliser.audioMix(for: track),
+                self?.players.contains(where: { $0.currentItem === item }) == true
             else { return }
             item.audioMix = mix
         }
@@ -761,6 +937,9 @@ public enum AudioFailure: Sendable, Hashable {
         progressGeneration += 1
         if kind == .music, repeatMode == .one {
             load(index: index, at: .zero, autoplay: true)
+        } else if upNextIsCurrent, upNext?.item.status == .readyToPlay {
+            // Ready and waiting: the next song starts with no gap.
+            promote(fadingOver: 0)
         } else if hasNext {
             load(index: index + 1, at: .zero, autoplay: true)
         } else if kind == .music, repeatMode == .all {
@@ -793,6 +972,10 @@ public enum AudioFailure: Sendable, Hashable {
             position = .milliseconds(Int64(seconds * 1000))
         }
         countListen()
+        if kind == .music {
+            prepareUpNext()
+            if crossfadeIfDue() { return }
+        }
         if !isPlaying || abs(seconds - lastSeconds) > 0.1 {
             lastMovement = .now
             lastSeconds = seconds

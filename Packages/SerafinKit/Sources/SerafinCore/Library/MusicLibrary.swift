@@ -200,6 +200,20 @@ extension LibraryRepository {
         }
     }
 
+    /// Moves one entry of a playlist to `index`, counted from zero, by its playlist entry ID.
+    public func movePlaylistEntry(_ playlistID: String, entryID: String, to index: Int) async throws {
+        try await changing {
+            _ = try await client.send(Paths.moveItem(playlistID: playlistID, itemID: entryID, newIndex: index))
+        }
+    }
+
+    /// Gives a playlist a new name.
+    public func renamePlaylist(_ playlistID: String, to name: String) async throws {
+        try await changing {
+            _ = try await client.send(Paths.updatePlaylist(playlistID: playlistID, UpdatePlaylistDto(name: name)))
+        }
+    }
+
     /// Deletes a playlist. Its songs stay in the library.
     public func deletePlaylist(_ playlistID: String) async throws {
         try await changing { _ = try await client.send(Paths.deleteItem(itemID: playlistID)) }
