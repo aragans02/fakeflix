@@ -600,6 +600,16 @@ private struct MusicSettingsSection: View {
                 }
             }
             #if os(iOS)
+                NavigationLink {
+                    EqualiserView()
+                } label: {
+                    LabeledContent(
+                        String(localized: "Equaliser", bundle: .module, comment: "Settings row that opens the equaliser."),
+                        value: Equaliser.shared.isOn
+                            ? (Equaliser.shared.preset?.title
+                                ?? String(localized: "Custom", bundle: .module, comment: "Equaliser set by hand."))
+                            : String(localized: "Off", bundle: .module, comment: "Equaliser is off."))
+                }
                 if djVoice {
                     NavigationLink {
                         DJVoicePicker()

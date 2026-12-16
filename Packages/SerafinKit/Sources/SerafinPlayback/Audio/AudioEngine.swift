@@ -618,6 +618,7 @@ public enum AudioFailure: Sendable, Hashable {
         // A book reads well ahead, so a weak connection doesn't interrupt it; songs keep iOS's own choice.
         item.preferredForwardBufferDuration = kind == .audiobook ? 600 : 0
         player.replaceCurrentItem(with: item)
+        attachEqualiser(to: item)
         watchEnd(of: item)
         reporter = AudioReporter(client: client, itemID: id, playSession: session)
         pendingStart?.cancel()
@@ -715,6 +716,18 @@ public enum AudioFailure: Sendable, Hashable {
             URLQueryItem(name: "ApiKey", value: token),
         ]
         return components?.url
+    }
+
+    /// Runs music through the equaliser once the item's audio track is known. Books play as they are.
+    private func attachEqualiser(to item: AVPlayerItem) {
+        guard kind == .music else { return }
+        let asset = item.asset
+        Task { [weak self] in
+            guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
+                let mix = Equaliser.audioMix(for: track), self?.player.currentItem === item
+            else { return }
+            item.audioMix = mix
+        }
     }
 
     private func watchEnd(of item: AVPlayerItem) {
