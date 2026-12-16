@@ -14,6 +14,7 @@ struct AudioMiniPlayer: View {
     @Binding var showsPlayer: Bool
     @Environment(\.artwork) private var artwork
     @State private var thumbnail: Image?
+    @State private var swipes = 0
 
     var body: some View {
         MiniPlayer(
@@ -26,6 +27,18 @@ struct AudioMiniPlayer: View {
             close: { audio.stop() },
             open: { showsPlayer = true }
         )
+        // A sideways swipe changes song, as in other music apps.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    guard audio.kind == .music, abs(value.translation.width) > 60,
+                        abs(value.translation.width) > abs(value.translation.height) * 1.5
+                    else { return }
+                    if value.translation.width < 0 { audio.next() } else { audio.previous() }
+                    swipes += 1
+                }
+        )
+        .sensoryFeedback(.impact(weight: .light), trigger: swipes)
         .task(id: audio.current?.albumID ?? audio.current?.id) {
             guard let item = audio.current else { return }
             thumbnail = await NowPlayingThumbnail.image(of: item, artwork: artwork)
@@ -60,6 +73,9 @@ struct AudioPlayerView: View {
     @State private var playTaps = 0
     @State private var showsLyrics = false
     @State private var showsStudio = false
+    @State private var showsEqualiser = false
+    @State private var coverOffset: CGFloat = 0
+    @State private var coverSwipes = 0
     @State private var addingToPlaylist: [String]?
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.audioLibrary) private var library
@@ -107,6 +123,17 @@ struct AudioPlayerView: View {
         .fullScreenCover(isPresented: $showsStudio) {
             StudioModeView(audio: audio)
         }
+        .sheet(isPresented: $showsEqualiser) {
+            NavigationStack {
+                EqualiserView()
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button(role: .close) { showsEqualiser = false }
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: Binding(get: { addingToPlaylist.map(SongIDs.init) }, set: { addingToPlaylist = $0?.ids })) {
             AddToPlaylistSheet(songIDs: $0.ids)
         }
@@ -144,8 +171,38 @@ struct AudioPlayerView: View {
                 .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
                 .scaleEffect(audio.isPlaying || isBook ? 1 : 0.86)
                 .animation(.spring(.bouncy), value: audio.isPlaying)
+                .offset(x: coverOffset)
+                .rotationEffect(.degrees(Double(coverOffset / 40)))
+                .gesture(coverSwipe)
+                .sensoryFeedback(.impact(weight: .light), trigger: coverSwipes)
                 .transition(.opacity)
         }
+    }
+
+    /// Dragging the cover sideways follows the finger; let go far enough and the next or previous song comes in from
+    /// the other side.
+    private var coverSwipe: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard !isBook, abs(value.translation.width) > abs(value.translation.height) else { return }
+                coverOffset = value.translation.width
+            }
+            .onEnded { value in
+                guard !isBook else { return }
+                let width = value.translation.width
+                let flung = abs(value.predictedEndTranslation.width) > 220
+                guard abs(width) > 90 || flung else {
+                    withAnimation(.spring(.snappy)) { coverOffset = 0 }
+                    return
+                }
+                let forward = width < 0
+                withAnimation(.easeIn(duration: 0.15)) { coverOffset = forward ? -420 : 420 } completion: {
+                    if forward { audio.next() } else { audio.previous() }
+                    coverSwipes += 1
+                    coverOffset = forward ? 420 : -420
+                    withAnimation(.spring(.snappy)) { coverOffset = 0 }
+                }
+            }
     }
 
     private var backdrop: some View {
@@ -153,6 +210,7 @@ struct AudioPlayerView: View {
             .scaledToFill()
             .blur(radius: 60)
             .opacity(0.6)
+            .animation(.easeInOut(duration: 0.4), value: audio.current?.id)
             .overlay(Color.black.opacity(0.25))
             .ignoresSafeArea()
     }
@@ -183,6 +241,13 @@ struct AudioPlayerView: View {
                 Label(
                     String(localized: "Start Mix", bundle: .module, comment: "Menu item that plays similar songs."),
                     systemImage: "dot.radiowaves.left.and.right")
+            }
+            Button {
+                showsEqualiser = true
+            } label: {
+                Label(
+                    String(localized: "Equaliser", bundle: .module, comment: "Menu item that opens the equaliser."),
+                    systemImage: "slider.vertical.3")
             }
             Button {
                 showsStudio = true
