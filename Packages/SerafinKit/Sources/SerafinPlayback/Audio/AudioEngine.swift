@@ -339,13 +339,23 @@ public enum AudioFailure: Sendable, Hashable {
         chapters = Self.chapters(of: parts)
         rate = UserDefaults.standard.object(forKey: Self.rateKey) as? Float ?? 1
         bookID = book.id
-        let resume = Self.resumePoint(of: book)
-        let part = chapter?.part ?? resume.part
-        let start = chapter?.start ?? Ticks.duration(resume.ticks)
-        load(index: part, at: start, autoplay: true)
         // The parts' chapters come with each part's details, which lists don't carry.
         loadTask = Task { [weak self] in
             guard let self else { return }
+            if let chapter {
+                self.load(index: chapter.part, at: chapter.start, autoplay: true)
+            } else {
+                // Where the book was left on any device: the server's place is read fresh first, so a book carries
+                // on where another Jellyfin app left it, not where a cached list last saw it.
+                self.clearUpNext()
+                self.player.pause()
+                self.isBuffering = true
+                let latest = await self.latestPlace(of: parts)
+                guard !Task.isCancelled, self.bookID == book.id else { return }
+                let resume = Self.resumePoint(
+                    of: Audiobook(id: book.id, parts: latest ?? parts, folderName: book.folderName))
+                self.load(index: resume.part, at: Ticks.duration(resume.ticks), autoplay: true)
+            }
             let detailed = await self.details(of: parts)
             guard !Task.isCancelled, self.queue.map(\.id) == parts.map(\.id) else { return }
             self.queue = detailed
@@ -1050,6 +1060,39 @@ public enum AudioFailure: Sendable, Hashable {
         let at = position
         let paused = !isPlaying
         Task { await reporter.progress(at: at, isPaused: paused) }
+    }
+
+    /// The parts with the server's latest place in each, in one request, or nil when it doesn't answer within four
+    /// seconds, so a slow server never holds a book back for long.
+    private func latestPlace(of parts: [BaseItemDto]) async -> [BaseItemDto]? {
+        let ids = parts.compactMap(\.id).filter(ItemID.isPlain)
+        guard !ids.isEmpty else { return nil }
+        let client = client
+        var parameters = Paths.GetItemsParameters(userID: userID)
+        parameters.ids = ids
+        parameters.enableUserData = true
+        parameters.enableImages = false
+        let request = Paths.getItems(parameters: parameters)
+        let fresh = await withTaskGroup(of: [BaseItemDto]?.self) { group in
+            group.addTask { try? await client.send(request).value.items }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(4))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let fresh else { return nil }
+        var places: [String: UserItemDataDto] = [:]
+        for item in fresh {
+            if let id = item.id, let data = item.userData { places[id] = data }
+        }
+        return parts.map { part in
+            var part = part
+            if let id = part.id, let data = places[id] { part.userData = data }
+            return part
+        }
     }
 
     private func details(of parts: [BaseItemDto]) async -> [BaseItemDto] {

@@ -4,8 +4,8 @@ import JellyfinAPI
 /// A mix made on the device from the library's songs: an artist's mix, a daily mix around a genre, or a genre to
 /// browse. Jellyfin's own instant mixes match whole genre tags, and tags like "Hip Hop;Uk Drill" match almost
 /// nothing, so Fakeflix splits the tags and makes its own.
-public struct MusicMix: Hashable, Sendable, Identifiable {
-    public enum Kind: Hashable, Sendable { case artist, daily, genre }
+public struct MusicMix: Hashable, Sendable, Identifiable, Codable {
+    public enum Kind: Hashable, Sendable, Codable { case artist, daily, genre }
 
     public let id: String
     public let kind: Kind
