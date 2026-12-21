@@ -41,6 +41,7 @@ swift format --in-place --recursive App AppTests Packages
 python3 scripts/licences.py                             # after any change to the packages, for the Licences screen
 python3 scripts/accents.py                              # after changing an accent colour's hue, for Settings' choices
 python3 scripts/server_check.py http://127.0.0.1:8096 --setup   # a fresh Jellyfin container; see docs/COMPATIBILITY.md
+(cd jam-server && go vet ./... && go test ./...)        # the Jam service, after any change to it or to JamMessages.swift
 xcrun simctl list devices available                     # if the iPhone 17 simulator is not present
 ```
 
@@ -70,6 +71,7 @@ docs/SECURITY.md     threat model (written in Phase 3)
 docs/COMPATIBILITY.md   the Jellyfin versions Serafin is checked against, and how to check the next one
 scripts/             licences.py, accents.py, and server_check.py, which the nightly compatibility job runs
 docs/*.html  docs/privacy/  docs/support/   getserafin.app, which GitHub Pages serves from docs/ (`_config.yml` keeps the .md files off it)
+jam-server/          the Jam service: a Go program beside the Jellyfin server that lets guests control music from a browser
 .github/workflows/ci.yml  .github/workflows/server-compatibility.yml
 ```
 

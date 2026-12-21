@@ -204,6 +204,15 @@ import os
         await accounts.suggestedAddress(for: server, reportedBy: info)
     }
 
+    // MARK: - Jam
+
+    /// Finds the Jam service beside the current account's server, with what it takes to sign in to it.
+    func jamService() async throws -> (service: JamService, authorization: String, pinning: PinningDelegate) {
+        guard let account else { throw SerafinError.notSignedIn }
+        let service = try await JamService.find(at: account.server.addresses, pinning: accounts.pinning)
+        return (service, try await accounts.authorization(for: account), accounts.pinning)
+    }
+
     // MARK: - Signing in
 
     /// The users `server` lists on its sign-in screen, often none.

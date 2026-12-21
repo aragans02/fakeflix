@@ -74,6 +74,7 @@ struct AudioPlayerView: View {
     @State private var showsLyrics = false
     @State private var showsStudio = false
     @State private var showsEqualiser = false
+    @State private var showsJam = false
     @State private var coverOffset: CGFloat = 0
     @State private var coverSwipes = 0
     @State private var addingToPlaylist: [String]?
@@ -123,6 +124,7 @@ struct AudioPlayerView: View {
         .fullScreenCover(isPresented: $showsStudio) {
             StudioModeView(audio: audio)
         }
+        .sheet(isPresented: $showsJam) { JamView() }
         .sheet(isPresented: $showsEqualiser) {
             NavigationStack {
                 EqualiserView()
@@ -241,6 +243,11 @@ struct AudioPlayerView: View {
                 Label(
                     String(localized: "Start Mix", bundle: .module, comment: "Menu item that plays similar songs."),
                     systemImage: "dot.radiowaves.left.and.right")
+            }
+            Button {
+                showsJam = true
+            } label: {
+                Label(Jam.shared.menuTitle, systemImage: "person.2.wave.2")
             }
             Button {
                 showsEqualiser = true

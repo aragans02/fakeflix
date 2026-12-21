@@ -60,6 +60,7 @@ public struct RootView: View {
         .scrollIndicators(.never)
         .modifier(AddressCheck())
         .modifier(BackgroundWarming())
+        .modifier(JamUpkeep())
         .appLock(lock)
         // Here rather than on the tabs, so a result tapped while the app is still starting isn't lost.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -163,6 +164,23 @@ private struct AddressCheck: ViewModifier {
         let connection: NetworkWatcher.Connection
         let isActive: Bool
         let isPlayerIdle: Bool
+    }
+}
+
+/// Ends a Jam when another account is signed in, and checks its connection when the app opens or the network changes.
+private struct JamUpkeep: ViewModifier {
+    @Environment(AppSession.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+            content
+                .onChange(of: session.account?.key) { _, key in Jam.shared.accountChanged(to: key) }
+                .onChange(of: scenePhase) { _, phase in if phase == .active { Jam.shared.check() } }
+                .onChange(of: NetworkWatcher.shared.connection) { Jam.shared.check() }
+        #else
+            content
+        #endif
     }
 }
 

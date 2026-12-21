@@ -447,6 +447,14 @@ public actor Accounts {
         return client
     }
 
+    /// The `Authorization` header that signs in as `account`, for the Jam service beside its server.
+    ///
+    /// - Throws: ``SerafinError/notSignedIn`` when the account has no saved token.
+    public func authorization(for account: Account) async throws -> String {
+        guard let token = try await sessions.token(for: account.key) else { throw SerafinError.notSignedIn }
+        return try await identity.authorizationHeader(accessToken: token)
+    }
+
     /// The library of `account`, shared by every screen that shows it.
     ///
     /// - Throws: ``SerafinError/notSignedIn`` when the account has no saved token.

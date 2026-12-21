@@ -16,6 +16,11 @@ import SwiftUI
         return changed[id] ?? item.userData?.isFavorite ?? false
     }
 
+    /// Takes a change already made on the server, as by a guest in a Jam.
+    func note(_ id: String, _ favourite: Bool) {
+        changed[id] = favourite
+    }
+
     /// Makes `item` a favourite, or stops it being one, on the server too.
     func toggle(_ item: BaseItemDto, library: LibraryRepository?) {
         guard let id = item.id, let library else { return }

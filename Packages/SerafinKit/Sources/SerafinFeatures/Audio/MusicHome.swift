@@ -368,6 +368,8 @@ import SwiftUI
         let views: [BaseItemDto]
         @Binding var viewID: String?
         @State private var showsTheme = false
+        @State private var showsJam = false
+        private let jam = Jam.shared
 
         var body: some View {
             HStack(spacing: 6) {
@@ -382,6 +384,15 @@ import SwiftUI
                                 title: String(localized: "Search", bundle: .module, comment: "Chip opening music search."),
                                 symbol: "magnifyingglass")
                         }
+                        Button {
+                            showsJam = true
+                        } label: {
+                            ChipLabel(title: jam.chipTitle, symbol: "person.2.wave.2.fill", isSelected: jam.isOn)
+                        }
+                        .accessibilityHint(
+                            String(
+                                localized: "Lets friends control the music from their phones.", bundle: .module,
+                                comment: "Spoken hint for the Jam chip."))
                         AudioLink(AudioRoute.imports) {
                             ChipLabel(
                                 title: String(localized: "Import", bundle: .module, comment: "Chip opening playlist import."),
@@ -420,6 +431,7 @@ import SwiftUI
             .padding(.leading, 8)
             .padding(.vertical, 6)
             .background { ThemeTopColour() }
+            .sheet(isPresented: $showsJam) { JamView() }
             .sheet(isPresented: $showsTheme) {
                 NavigationStack {
                     AccentColourView()
