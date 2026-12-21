@@ -457,6 +457,10 @@ struct AudioPlayerView: View {
                 ) { audio.toggleShuffle() }
                 Spacer()
             }
+            if !isBook {
+                toggle("person.2.wave.2.fill", on: Jam.shared.isOn, Jam.shared.menuTitle) { showsJam = true }
+                Spacer()
+            }
             RoutePicker()
                 .frame(width: 44, height: 44)
             Spacer()

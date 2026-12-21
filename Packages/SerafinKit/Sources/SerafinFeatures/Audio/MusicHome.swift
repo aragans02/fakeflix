@@ -374,6 +374,18 @@ import SwiftUI
         var body: some View {
             HStack(spacing: 6) {
                 ProfileButton()
+                // Outside the row that scrolls, so it's always in sight.
+                Button {
+                    showsJam = true
+                } label: {
+                    ChipLabel(title: jam.chipTitle, symbol: "person.2.wave.2.fill", isSelected: jam.isOn)
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityHint(
+                    String(
+                        localized: "Lets friends control the music from their phones.", bundle: .module,
+                        comment: "Spoken hint for the Jam chip."))
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ChipLabel(
@@ -384,15 +396,6 @@ import SwiftUI
                                 title: String(localized: "Search", bundle: .module, comment: "Chip opening music search."),
                                 symbol: "magnifyingglass")
                         }
-                        Button {
-                            showsJam = true
-                        } label: {
-                            ChipLabel(title: jam.chipTitle, symbol: "person.2.wave.2.fill", isSelected: jam.isOn)
-                        }
-                        .accessibilityHint(
-                            String(
-                                localized: "Lets friends control the music from their phones.", bundle: .module,
-                                comment: "Spoken hint for the Jam chip."))
                         AudioLink(AudioRoute.imports) {
                             ChipLabel(
                                 title: String(localized: "Import", bundle: .module, comment: "Chip opening playlist import."),
