@@ -672,7 +672,7 @@ struct BookView: View {
             .readableWidth()
         }
         .navigationBarTitleDisplayMode(.inline)
-        .pageBar(book.title, after: 300, isScrolled: $isScrolled, play: isThisBookPlaying ? nil : playBook)
+        .pageBar(book.title, after: 300, isScrolled: $isScrolled, play: playFromBar)
         .toolbar {
             ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: parts) }
         }
@@ -681,8 +681,10 @@ struct BookView: View {
         .onChange(of: detailed?.count) { listChapters() }
     }
 
-    private func playBook() {
-        audio?.play(book: book)
+    /// Plays the book from the bar, or nil while it's playing, which needs no button.
+    private var playFromBar: (() -> Void)? {
+        guard !isThisBookPlaying else { return nil }
+        return { audio?.play(book: book) }
     }
 
     private var playTitle: String {
