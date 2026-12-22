@@ -15,6 +15,9 @@ def iphones(listing):
         connection = device.get("connectionProperties", {})
         if hardware.get("deviceType") != "iPhone" or connection.get("pairingState") != "paired":
             continue
+        # Xcode 27 lists simulators too.
+        if hardware.get("reality", "physical") != "physical":
+            continue
         name = device.get("deviceProperties", {}).get("name", "iPhone")
         # "disconnected" is an idle iPhone that will answer; "unavailable" is one that is away or off.
         yield device["identifier"], name, connection.get("tunnelState") != "unavailable"
