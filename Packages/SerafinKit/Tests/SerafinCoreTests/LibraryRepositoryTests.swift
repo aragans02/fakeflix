@@ -429,13 +429,17 @@ let moviesView = "f137a2dd21bbc1b99aa5c0f6bf02a805"
         #expect(StubURLProtocol.requests(to: "\(host):443", path: "/Shows/NextUp").count == 2)
     }
 
+    /// An expired answer still shows at once, and the server is asked behind it.
     @Test func cachedAnswersExpire() async throws {
         let host = "expired-cache.example.com"
         StubURLProtocol.stub("\(host):443", path: "/Shows/NextUp", .json(200, try Fixture.json("NextUp")))
         let library = try library(on: host, cacheLifetime: .milliseconds(20))
         _ = try await library.nextUp()
         try await Task.sleep(for: .milliseconds(40))
-        _ = try await library.nextUp()
+        #expect(try await library.nextUp().count == 1)
+        for _ in 0..<100 where StubURLProtocol.requests(to: "\(host):443", path: "/Shows/NextUp").count < 2 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         #expect(StubURLProtocol.requests(to: "\(host):443", path: "/Shows/NextUp").count == 2)
     }
 

@@ -101,7 +101,7 @@
   ],
   "MaxStaticBitrate" : 8000000,
   "MaxStreamingBitrate" : 8000000,
-  "Name" : "Serafin",
+  "Name" : "Fakeflix",
   "SubtitleProfiles" : [
     {
       "Format" : "vtt",

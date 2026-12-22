@@ -270,20 +270,22 @@ struct MainTabs: View {
             ) {
                 TabStack(path: $paths.library) { LibrariesView().themeBackground() }
             }
-            Tab(
-                String(localized: "Music", bundle: .module, comment: "Title of the music tab."),
-                systemImage: "music.note",
-                value: AppTab.music
-            ) {
-                MusicTab()
-            }
-            Tab(
-                String(localized: "Books", bundle: .module, comment: "Title of the books tab."),
-                systemImage: "headphones",
-                value: AppTab.books
-            ) {
-                BooksTab()
-            }
+            #if os(iOS)
+                Tab(
+                    String(localized: "Music", bundle: .module, comment: "Title of the music tab."),
+                    systemImage: "music.note",
+                    value: AppTab.music
+                ) {
+                    MusicTab()
+                }
+                Tab(
+                    String(localized: "Books", bundle: .module, comment: "Title of the books tab."),
+                    systemImage: "headphones",
+                    value: AppTab.books
+                ) {
+                    BooksTab()
+                }
+            #endif
             Tab(value: AppTab.search, role: .search) {
                 TabStack(path: $paths.search) { SearchView().themeBackground() }
             }

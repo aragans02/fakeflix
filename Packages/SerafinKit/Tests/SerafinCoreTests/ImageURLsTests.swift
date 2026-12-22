@@ -32,10 +32,15 @@ private let bareEpisode = BaseItemDto(
 
 @Suite struct ImageURLsTests {
     @Test func postersAskForTheSizeTheTagAndTheQuality() throws {
-        let url = try #require(urls.url(.poster, of: movie, maxWidth: 300))
+        let url = try #require(urls.url(.poster, of: movie, maxWidth: 300, quality: ImageURLs.defaultQuality))
         #expect(
             url.absoluteString
                 == "https://media.example.com/Items/aaaa1111/Images/Primary?maxWidth=300&quality=90&tag=poster-tag")
+    }
+
+    @Test func belowFullQualityPostersAreWebP() throws {
+        let url = try #require(urls.url(.poster, of: movie, maxWidth: 300, quality: 72))
+        #expect(url.query() == "maxWidth=300&quality=72&tag=poster-tag&format=Webp")
     }
 
     @Test func episodesWithoutTheirOwnArtUseTheShows() throws {
@@ -288,7 +293,7 @@ private let bareEpisode = BaseItemDto(
 
         #expect(atHome.url != away.url)
         #expect(atHome.imageID == away.imageID)
-        #expect(atHome.imageID == "server-1/Items/aaaa1111/Images/Primary?maxWidth=400&quality=90&tag=poster-tag")
+        #expect(atHome.imageID == "server-1/Items/aaaa1111/Images/Primary?maxWidth=400&tag=poster-tag")
     }
 
     @Test func anotherServersImageAtTheSamePathIsCachedApart() throws {

@@ -452,9 +452,9 @@ public enum AudioFailure: Sendable, Hashable {
     public func moveInQueue(from source: IndexSet, to destination: Int) {
         guard kind == .music, isActive else { return }
         // Followed by its place rather than its ID, since a song can be in the queue twice.
-        var places = Array(queue.indices)
-        places.move(fromOffsets: source, toOffset: destination)
-        queue.move(fromOffsets: source, toOffset: destination)
+        let staying = queue.indices.filter { !source.contains($0) }
+        let places = staying.filter { $0 < destination } + Array(source) + staying.filter { $0 >= destination }
+        queue = places.map { queue[$0] }
         index = places.firstIndex(of: index) ?? index
         queueChanged()
     }
