@@ -38,6 +38,8 @@ jobs:
         run: |
           /bin/bash scripts/tests/update_test.sh
           xcrun devicectl list devices --quiet --json-output devices.json > /dev/null
+          python3 -c 'import json; [print(d["deviceProperties"].get("name"), d["hardwareProperties"], d["connectionProperties"])
+            for d in json.load(open("devices.json"))["result"]["devices"]]'
           python3 scripts/find_iphone.py devices.json 2>&1 | tee found.txt || true
           grep -q "no paired iPhone" found.txt
 
@@ -87,7 +89,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -scheme Fakeflix -destination "$DESTINATION" build-for-testing | tee build.log \
-            | grep -E "error: |BUILD" || { tail -n 60 build.log; exit 1; }
+            | grep -E "error: |BUILD" | awk '!seen[$0]++' || { tail -n 60 build.log; exit 1; }
 
       - name: Test
         run: |
