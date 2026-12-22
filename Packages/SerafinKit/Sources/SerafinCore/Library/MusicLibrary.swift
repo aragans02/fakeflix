@@ -159,35 +159,36 @@ extension LibraryRepository {
         return false
     }
 
-    /// Playlists of audiobooks, such as a series in reading order: each with the IDs of the book files it holds, in
-    /// order, for matching to the books the Books tab has put together.
-    public func bookPlaylists() async throws -> [(playlist: BaseItemDto, partIDs: [String])] {
+    /// Playlists of audiobooks, such as a series in reading order, by name.
+    public func bookPlaylists() async throws -> [BookPlaylist] {
         var parameters = musicParameters(parent: nil, types: [.playlist])
         parameters.sortBy = [.sortName]
         parameters.sortOrder = [.ascending]
         parameters.fields = Self.musicListFields + [.childCount]
         let playlists = try await musicQuery(parameters)
         // Every playlist is looked at at once, rather than one round trip after another. Only its first entry is read
-        // before it's known to hold books, since music playlists can be hundreds of songs long.
-        let entries = try await withThrowingTaskGroup(of: (Int, [BaseItemDto]).self) { group in
+        // before it's known to hold books, since music playlists can be hundreds of songs long. Each task makes the
+        // whole of its answer, name and books together, so one playlist's name can't end up on another's books.
+        let found = try await withThrowingTaskGroup(of: (Int, BookPlaylist?).self) { group in
             for (index, playlist) in playlists.enumerated() {
                 guard let id = playlist.id else { continue }
-                group.addTask {
-                    do {
-                        guard try await self.firstEntry(of: id)?.type == .audioBook else { return (index, []) }
-                        return (index, try await self.playlistSongs(id))
-                    } catch SerafinError.notFound {
-                        return (index, [])
-                    }
-                }
+                let name = playlist.name ?? ""
+                group.addTask { (index, try await self.bookPlaylist(id: id, name: name)) }
             }
-            var read: [Int: [BaseItemDto]] = [:]
-            for try await (index, songs) in group { read[index] = songs }
+            var read: [Int: BookPlaylist] = [:]
+            for try await (index, playlist) in group { read[index] = playlist }
             return read
         }
-        return playlists.indices.compactMap { index in
-            guard let songs = entries[index], songs.first?.type == .audioBook else { return nil }
-            return (playlists[index], songs.compactMap(\.id))
+        return found.sorted { $0.key < $1.key }.map(\.value)
+    }
+
+    /// The playlist `id` with the book files it holds, or nil when it doesn't start with a book or has gone.
+    private func bookPlaylist(id: String, name: String) async throws -> BookPlaylist? {
+        do {
+            guard try await firstEntry(of: id)?.type == .audioBook else { return nil }
+            return BookPlaylist(id: id, name: name, partIDs: try await playlistSongs(id).compactMap(\.id))
+        } catch SerafinError.notFound {
+            return nil
         }
     }
 
@@ -357,5 +358,53 @@ extension LibraryRepository {
         let request = Paths.getItems(parameters: parameters)
         let result = try await cached(request.url, request.query) { try await self.client.send(request).value }
         return result.items ?? []
+    }
+}
+
+/// A playlist of audiobooks, with the IDs of the book files it holds, in order, for matching to the books the Books
+/// tab has put together.
+public struct BookPlaylist: Hashable, Identifiable, Sendable {
+    /// The playlist's ID on the server.
+    public let id: String
+    /// The playlist's name.
+    public let name: String
+    /// The IDs of the book files it holds, in order.
+    public let partIDs: [String]
+
+    /// Creates a playlist from the files it holds.
+    public init(id: String, name: String, partIDs: [String]) {
+        self.id = id
+        self.name = name
+        self.partIDs = partIDs
+    }
+}
+
+/// A playlist of audiobooks, such as a series, as the books it holds in its order.
+public struct BookSeries: Hashable, Identifiable, Sendable {
+    /// The ID of the playlist the series comes from.
+    public let id: String
+    /// The series' name.
+    public let name: String
+    /// The books, in the playlist's order.
+    public let books: [Audiobook]
+
+    /// Creates a series from its books, in order.
+    public init(id: String, name: String, books: [Audiobook]) {
+        self.id = id
+        self.name = name
+        self.books = books
+    }
+
+    /// The series in `playlists` that hold at least one of `books`, each with its books in playlist order.
+    public static func make(from playlists: [BookPlaylist], books: [Audiobook]) -> [BookSeries] {
+        var bookOfPart: [String: Audiobook] = [:]
+        for book in books {
+            for part in book.parts { if let id = part.id { bookOfPart[id] = book } }
+        }
+        return playlists.compactMap { playlist in
+            var seen = Set<String>()
+            let ordered = playlist.partIDs.compactMap { bookOfPart[$0] }.filter { seen.insert($0.id).inserted }
+            return ordered.isEmpty ? nil : BookSeries(id: playlist.id, name: playlist.name, books: ordered)
+        }
     }
 }

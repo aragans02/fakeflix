@@ -41,7 +41,7 @@ import Testing
         StubURLProtocol.stub("\(host):443", path: "/Playlists/\(Self.gone)/Items", .json(404, "{}"))
 
         let found = try await library(on: host).bookPlaylists()
-        #expect(found.map(\.playlist.id) == [Self.books])
+        #expect(found.map(\.id) == [Self.books])
         #expect(found.first?.partIDs == ["part-1"])
         #expect(StubURLProtocol.requests(to: "\(host):443", path: "/Playlists/\(Self.music)/Items").count == 1)
     }
@@ -64,9 +64,25 @@ import Testing
 
         let found = try await library(on: host).bookPlaylists()
         let books = [0, 1, 2, 4, 5]
-        #expect(found.map(\.playlist.id) == books.map { ids[$0] })
-        #expect(found.map(\.playlist.name) == books.map { "List \($0)" })
+        #expect(found.map(\.id) == books.map { ids[$0] })
+        #expect(found.map(\.name) == books.map { "List \($0)" })
         #expect(found.map(\.partIDs) == books.map { book in (0..<3).map { "part-\(book)-\($0)" } })
+    }
+
+    /// A series has its own name and books in the playlist's order, a book in many files counting once.
+    @Test func seriesPairEachNameWithItsBooks() {
+        let books = ["one", "two", "three"].map { name in
+            Audiobook(id: name, parts: (1...2).map { BaseItemDto(id: "\(name)-\($0)", indexNumber: $0) })
+        }
+        let playlists = [
+            BookPlaylist(id: "a", name: "First", partIDs: ["two-1", "two-2", "one-1", "one-2"]),
+            BookPlaylist(id: "b", name: "Not here", partIDs: ["elsewhere"]),
+            BookPlaylist(id: "c", name: "Second", partIDs: ["three-1", "three-2"]),
+        ]
+        let series = BookSeries.make(from: playlists, books: books)
+        #expect(series.map(\.id) == ["a", "c"])
+        #expect(series.map(\.name) == ["First", "Second"])
+        #expect(series.map { $0.books.map(\.id) } == [["two", "one"], ["three"]])
     }
 
     /// A device that keeps adding to the log still reads it again, so it doesn't drop what others have added.
