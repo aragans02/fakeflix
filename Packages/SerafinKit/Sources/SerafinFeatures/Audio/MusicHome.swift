@@ -23,6 +23,11 @@ import SwiftUI
             }
             .environment(\.musicViewID, viewID)
             .environment(model)
+            // Go to Album or Artist, from the player or a song's menu.
+            .onChange(of: AudioNavigator.shared.pending, initial: true) {
+                guard let route = AudioNavigator.shared.take(), path.last != route else { return }
+                path.append(route)
+            }
         }
     }
 
@@ -376,7 +381,8 @@ import SwiftUI
         }
     }
 
-    /// The bar along the top: the profile picture, then chips for search and each list.
+    /// The bar along the top: the profile picture, then chips for the Jam, search and each list, then for importing
+    /// and the theme, which are opened least.
     private struct MusicHeader: View {
         let views: [BaseItemDto]
         @Binding var viewID: String?
@@ -401,23 +407,20 @@ import SwiftUI
                         comment: "Spoken hint for the Jam chip."))
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        ChipLabel(
-                            title: String(localized: "All", bundle: .module, comment: "Chip for the whole music home."),
-                            isSelected: true)
                         AudioLink(AudioRoute.musicSearch) {
                             ChipLabel(
                                 title: String(localized: "Search", bundle: .module, comment: "Chip opening music search."),
                                 symbol: "magnifyingglass")
                         }
+                        ForEach(MusicSection.chips, id: \.self) { section in
+                            AudioLink(AudioRoute.musicSection(section)) {
+                                ChipLabel(title: section.title)
+                            }
+                        }
                         AudioLink(AudioRoute.imports) {
                             ChipLabel(
                                 title: String(localized: "Import", bundle: .module, comment: "Chip opening playlist import."),
                                 symbol: "square.and.arrow.down")
-                        }
-                        ForEach(MusicSection.allCases, id: \.self) { section in
-                            AudioLink(AudioRoute.musicSection(section)) {
-                                ChipLabel(title: section.title)
-                            }
                         }
                         Button {
                             showsTheme = true
@@ -445,7 +448,7 @@ import SwiftUI
                 .scrollIndicators(.hidden)
             }
             .padding(.leading, 8)
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
             .background { ThemeTopColour() }
             .sheet(isPresented: $showsJam) { JamView() }
             .sheet(isPresented: $showsTheme) {
@@ -478,7 +481,9 @@ import SwiftUI
             .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .background(
                 isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.primary.opacity(0.1)), in: .capsule)
-            .contentShape(.capsule)
+            // The chip looks the same size, but takes taps over the full 44 points.
+            .frame(minHeight: 44)
+            .contentShape(.rect)
         }
     }
 
@@ -512,12 +517,15 @@ import SwiftUI
                         }
                     }
                     if !model.playlists.isEmpty {
-                        CardRow(title: String(localized: "Your Playlists", bundle: .module, comment: "Home row.")) {
+                        CardRow(
+                            title: String(localized: "Your Playlists", bundle: .module, comment: "Home row."),
+                            all: .playlists
+                        ) {
                             ForEach(model.playlists, id: \.id) { playlist in SmallPlaylistCard(playlist: playlist) }
                         }
                     }
                     if !model.recentlyAdded.isEmpty {
-                        CardRow(title: String(localized: "New in Your Library", bundle: .module, comment: "Home row.")) {
+                        CardRow(title: MusicSection.newAlbums.title, all: .newAlbums) {
                             ForEach(model.recentlyAdded, id: \.id) { album in SmallAlbumCard(album: album) }
                         }
                     }
@@ -630,15 +638,16 @@ import SwiftUI
         }
     }
 
-    /// A titled row of cards that scrolls sideways.
+    /// A titled row of cards that scrolls sideways. With `all`, the title opens the whole list, as on the Home tab.
     private struct CardRow<Cards: View>: View {
         let title: String
+        var all: MusicSection? = nil
         @ViewBuilder let cards: Cards
 
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
-                Text(title)
-                    .font(.title2.bold())
+                heading
+                    .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 14) { cards }
@@ -647,6 +656,26 @@ import SwiftUI
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
+            }
+        }
+
+        @ViewBuilder private var heading: some View {
+            if let all {
+                AudioLink(AudioRoute.musicSection(all)) {
+                    HStack(spacing: Spacing.xxSmall) {
+                        Text(title)
+                            .font(.title2.bold())
+                        Image(systemName: "chevron.right")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text(title)
+                    .font(.title2.bold())
             }
         }
     }
@@ -718,11 +747,11 @@ import SwiftUI
             defer { isStarting = false }
             if musicIsOffline || model.isOffline {
                 let songs = Array((downloads?.songs ?? []).shuffled().prefix(100))
-                if !songs.isEmpty { audio.play(songs: songs) }
+                if !songs.isEmpty { audio.play(songs: songs, source: MusicSource.surprise) }
                 return
             }
             if let songs = try? await library.shuffledSongs(in: viewID, limit: 100), !songs.isEmpty {
-                audio.play(songs: songs)
+                audio.play(songs: songs, source: MusicSource.surprise)
             }
         }
     }
@@ -922,6 +951,7 @@ import SwiftUI
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var saved = false
+        @State private var isScrolled = false
 
         /// The mix's songs, or with no connection those of them that are downloaded.
         private var songs: [BaseItemDto] {
@@ -943,7 +973,7 @@ import SwiftUI
                     Text(mix.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                    PlayShuffleButtons(songs: songs)
+                    PlayShuffleButtons(songs: songs, source: mix.title)
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -954,14 +984,20 @@ import SwiftUI
                 }
                 ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                     SongRow(song: song, showsCover: true) {
-                        audio?.play(songs: songs, startingAt: offset)
+                        audio?.play(songs: songs, startingAt: offset, source: mix.title)
                     }
                 }
             }
             .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
+            .pageBar(
+                mix.title, after: 280, isScrolled: $isScrolled,
+                play: songs.isEmpty ? nil : { playAll() }
+            )
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: mix.songs) }
+                if !isScrolled {
+                    ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: mix.songs) }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         Task { await save() }
@@ -975,6 +1011,10 @@ import SwiftUI
                     .disabled(saved || mix.songs.isEmpty)
                 }
             }
+        }
+
+        private func playAll() {
+            audio?.play(songs: songs, source: mix.title)
         }
 
         private func save() async {

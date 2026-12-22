@@ -39,6 +39,16 @@ struct RecentSearches {
         return updated
     }
 
+    /// Forgets one search.
+    ///
+    /// - Returns: The searches left, newest first.
+    @discardableResult func remove(_ term: String) -> [String] {
+        guard let key else { return terms }
+        let updated = terms.filter { $0 != term }
+        defaults.set(updated, forKey: key)
+        return updated
+    }
+
     /// Forgets every search.
     func clear() {
         guard let key else { return }

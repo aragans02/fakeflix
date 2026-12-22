@@ -434,7 +434,8 @@ import SwiftUI
                 if case .library(let item) = hit, item.type == .audio { return item }
                 return nil
             }
-            audio?.play(songs: songs, startingAt: songs.firstIndex { $0.id == song.id } ?? 0)
+            audio?.play(songs: songs, startingAt: songs.firstIndex { $0.id == song.id } ?? 0,
+                source: MusicSource.search)
         }
 
         // MARK: Searching

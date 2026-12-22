@@ -5,29 +5,36 @@ import SerafinDesign
 import SerafinPlayback
 import SwiftUI
 
-/// The Settings tab: servers and accounts, playback, the lock, the cache, and the app's details.
+/// The Settings tab: accounts first, then a page each for the look, video, music, books, downloads and data, and the
+/// lock and the app's details, which are short enough to stay here.
 struct SettingsView: View {
     @Environment(AppSession.self) private var session
+    @AppStorage(Accent.storageKey) private var accent = Accent.standard
 
     var body: some View {
         Form {
-            AppearanceSection()
             AccountsSection()
-            PlaybackSection(server: session.account?.server, isOneOfSeveral: session.servers.count > 1)
-                // Each server keeps its own caps, so another server's section starts afresh.
-                .id(session.account?.server.id)
-            MusicSettingsSection()
-            BooksSection()
-            DeliverySection()
+            Section {
+                NavigationLink(value: Route.accentColour) {
+                    LabeledContent {
+                        Text(accent.name)
+                    } label: {
+                        Label(AccentColourView.title, systemImage: "paintpalette")
+                    }
+                }
+            }
+            Section {
+                ForEach(SettingsPage.allCases) { page in
+                    NavigationLink(value: Route.settings(page)) {
+                        LabeledContent {
+                            Text(value(of: page))
+                        } label: {
+                            Label(page.title, systemImage: page.systemImage)
+                        }
+                    }
+                }
+            }
             LockSection()
-            if let downloads = session.downloads {
-                DownloadsSection(downloads: downloads)
-            }
-            if let audioDownloads = session.audioDownloads {
-                AudioDownloadsSection(downloads: audioDownloads)
-            }
-            DataLoadingSection()
-            StorageSection()
             AboutSection()
             #if DEBUG
                 DesignSection()
@@ -38,6 +45,78 @@ struct SettingsView: View {
         .task {
             await session.refreshServerNames()
         }
+    }
+
+    /// What a page's row says at its end: the room downloads take, and nothing for the others.
+    private func value(of page: SettingsPage) -> String {
+        guard page == .downloads else { return "" }
+        let used = (session.downloads?.usedBytes ?? 0) + (session.audioDownloads?.usedBytes ?? 0)
+        return used > 0 ? used.formatted(.byteCount(style: .file)) : ""
+    }
+}
+
+/// The pages Settings' choices are grouped into.
+enum SettingsPage: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case video, music, books, downloads, data
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .video:
+            String(localized: "Films and Shows", bundle: .module, comment: "Settings page: how video plays.")
+        case .music: String(localized: "Music", bundle: .module, comment: "Settings section header.")
+        case .books: String(localized: "Books", bundle: .module, comment: "Settings section header.")
+        case .downloads: DownloadsView.title
+        case .data:
+            String(
+                localized: "Data and Storage", bundle: .module,
+                comment: "Settings page: loading ahead, diagnostics and the cache.")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .video: "play.rectangle"
+        case .music: "music.note"
+        case .books: "headphones"
+        case .downloads: "arrow.down.circle"
+        case .data: "internaldrive"
+        }
+    }
+}
+
+/// One page of Settings.
+struct SettingsPageView: View {
+    let page: SettingsPage
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        Form {
+            switch page {
+            case .video:
+                PlaybackSection(server: session.account?.server, isOneOfSeveral: session.servers.count > 1)
+                    // Each server keeps its own caps, so another server's section starts afresh.
+                    .id(session.account?.server.id)
+                DeliverySection()
+            case .music:
+                MusicSettingsSection()
+            case .books:
+                BooksSection()
+            case .downloads:
+                if let downloads = session.downloads {
+                    DownloadsSection(downloads: downloads)
+                }
+                if let audioDownloads = session.audioDownloads {
+                    AudioDownloadsSection(downloads: audioDownloads)
+                }
+            case .data:
+                DataLoadingSection()
+                StorageSection()
+            }
+        }
+        .readableWidth()
+        .navigationTitle(page.title)
     }
 }
 
@@ -93,20 +172,6 @@ enum Website {
     static let privacyPolicy: URL? = nil
     /// Help with Fakeflix, and how to reach the developer.
     static let support = URL(string: "https://github.com/timsullivan2019/serafin")
-}
-
-/// The theme colour, first in Settings: every colour as a swatch, with where it applies.
-private struct AppearanceSection: View {
-    @AppStorage(Accent.storageKey) private var accent = Accent.standard
-
-    var body: some View {
-        Section {
-            AccentPicker(selection: $accent)
-            ThemeToggles()
-        } header: {
-            Text(AccentColourView.title)
-        }
-    }
 }
 
 /// Audio and subtitles, which marked stretches skip by themselves, the current server's streaming caps on Wi-Fi and
@@ -639,8 +704,6 @@ private struct MusicSettingsSection: View {
                     }
                 }
             #endif
-        } header: {
-            Text(String(localized: "Music", bundle: .module, comment: "Settings section header."))
         }
     }
 }
@@ -755,8 +818,6 @@ private struct BooksSection: View {
                         .foregroundStyle(.secondary)
                 }
             }
-        } header: {
-            Text(String(localized: "Books", bundle: .module, comment: "Settings section header."))
         }
     }
 

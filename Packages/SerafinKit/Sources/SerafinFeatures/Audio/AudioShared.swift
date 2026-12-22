@@ -94,8 +94,13 @@ struct BookSeries: Hashable, Identifiable {
     }
 }
 
-enum MusicSection: Hashable, CaseIterable {
+enum MusicSection: Hashable {
     case albums, artists, songs, genres, playlists, favourites, downloaded
+    /// The albums, newest first, from the home's New in Your Library.
+    case newAlbums
+
+    /// The sections with a chip on the Music home, the ones opened most first.
+    static let chips: [MusicSection] = [.playlists, .favourites, .albums, .artists, .songs, .genres, .downloaded]
 
     var title: String {
         switch self {
@@ -106,6 +111,7 @@ enum MusicSection: Hashable, CaseIterable {
         case .playlists: String(localized: "Playlists", bundle: .module, comment: "Music section.")
         case .favourites: String(localized: "Favourites", bundle: .module, comment: "Music section.")
         case .downloaded: String(localized: "Downloaded", bundle: .module, comment: "Music section.")
+        case .newAlbums: String(localized: "New in Your Library", bundle: .module, comment: "Home row.")
         }
     }
 
@@ -118,6 +124,7 @@ enum MusicSection: Hashable, CaseIterable {
         case .playlists: "music.note.list"
         case .favourites: "heart"
         case .downloaded: "arrow.down.circle"
+        case .newAlbums: "sparkles"
         }
     }
 }

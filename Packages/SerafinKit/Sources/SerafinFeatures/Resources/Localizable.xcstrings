@@ -94,7 +94,27 @@
 
     },
     "%lld books" : {
-      "comment" : "Books in a series."
+      "comment" : "Books in a series.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld episodes" : {
       "comment" : "How many episodes a season has, under its name in the season menu, such as 10 episodes.",
@@ -189,10 +209,50 @@
       "comment" : "A skip length."
     },
     "%lld songs" : {
-      "comment" : "Number of songs in a list.\nSongs in a playlist."
+      "comment" : "Number of songs in a list.\nSongs in a playlist.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld song"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld songs"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld songs still coming" : {
-      "comment" : "Import progress."
+      "comment" : "Import progress.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld song still coming"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld songs still coming"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "%lld titles" : {
       "comment" : "Spoken count of a genre's movies and shows, such as 18 titles.",
@@ -216,6 +276,9 @@
           }
         }
       }
+    },
+    "%@ Mix" : {
+      "comment" : "The name of a mix made from a song, album or artist, such as Clair de Lune Mix."
     },
     "A" : {
 
@@ -358,6 +421,9 @@
     "Audio Language" : {
       "comment" : "Settings row: the preferred audio language."
     },
+    "Audiobook" : {
+      "comment" : "Over the chapter's number in the player."
+    },
     "Author" : {
       "comment" : "Sort order."
     },
@@ -430,6 +496,17 @@
     "Chapter %lld" : {
       "comment" : "A chapter without a name.\nThe name of a chapter the file doesn't name, such as Chapter 3."
     },
+    "Chapter %lld of %lld" : {
+      "comment" : "Which chapter of a book is playing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Chapter %1$lld of %2$lld"
+          }
+        }
+      }
+    },
     "Chapters" : {
       "comment" : "Button that lists chapters.\nHeading over a book's chapters.\nRow of a movie's or episode's chapters.\nTitle of the chapter list."
     },
@@ -462,6 +539,9 @@
     },
     "Close" : {
       "comment" : "Button that closes the player."
+    },
+    "Close Player" : {
+      "comment" : "Button that puts the audio player away."
     },
     "Code" : {
       "comment" : "VoiceOver label of the Quick Connect code."
@@ -547,6 +627,9 @@
     "Credits" : {
       "comment" : "Settings switch: skip credits by themselves."
     },
+    "Data and Storage" : {
+      "comment" : "Settings page: loading ahead, diagnostics and the cache."
+    },
     "Date Added" : {
       "comment" : "Library sort option: newest additions first."
     },
@@ -555,6 +638,9 @@
     },
     "Delete" : {
       "comment" : "Swipe action that deletes a download."
+    },
+    "Delete %@?" : {
+      "comment" : "Asks before deleting a playlist."
     },
     "Delete All" : {
       "comment" : "Confirmation button."
@@ -570,6 +656,9 @@
     },
     "Delete every downloaded song and book?" : {
       "comment" : "Confirmation title."
+    },
+    "Delete Playlist" : {
+      "comment" : "Button."
     },
     "Delete Watched" : {
       "comment" : "Button on the downloads screen that deletes the downloads of watched episodes, after asking."
@@ -792,6 +881,9 @@
     },
     "Go to Album" : {
       "comment" : "Menu item."
+    },
+    "Go to Artist" : {
+      "comment" : "Menu item that opens a song's artist."
     },
     "Go to Downloads" : {
       "comment" : "Button to the downloads screen."
@@ -1027,8 +1119,14 @@
     "Next Up" : {
       "comment" : "Home row of next episodes.\nQueue section header."
     },
+    "No albums of theirs are in your library yet." : {
+      "comment" : "An artist's page with no albums."
+    },
     "No Audiobooks" : {
       "comment" : "Books tab empty title."
+    },
+    "No Books Here" : {
+      "comment" : "Title when a filter leaves no books."
     },
     "No Collections" : {
       "comment" : "Title when there are no collections."
@@ -1041,6 +1139,9 @@
     },
     "No Favorites" : {
       "comment" : "Title when there are no favorites."
+    },
+    "No Favourites Yet" : {
+      "comment" : "No favourites of a kind."
     },
     "No films or shows in your library match “%@”." : {
       "comment" : "Shown when the library search finds no films or shows."
@@ -1072,6 +1173,12 @@
     "No Results" : {
       "comment" : "Search found nothing."
     },
+    "No Songs Yet" : {
+      "comment" : "An empty playlist."
+    },
+    "None of your books match this filter." : {
+      "comment" : "Explanation when a filter leaves no books."
+    },
     "Not enough space" : {
       "comment" : "A failed download's status."
     },
@@ -1095,6 +1202,9 @@
     },
     "Not Requested" : {
       "comment" : "Seerr status."
+    },
+    "Nothing after this. Swipe left on any song to add it here." : {
+      "comment" : "The queue has no songs after the one playing."
     },
     "Nothing Here Yet" : {
       "comment" : "Title when Home or the Library tab is empty."
@@ -1153,6 +1263,9 @@
     "Open Playlist" : {
       "comment" : "Button."
     },
+    "Opens the artist" : {
+      "comment" : "Hint on the artist in the player."
+    },
     "Order" : {
       "comment" : "Heading of a library's sort directions."
     },
@@ -1203,6 +1316,9 @@
     },
     "Playback Stopped" : {
       "comment" : "Title when the player can't play a stream."
+    },
+    "Playing from" : {
+      "comment" : "In the player, over the name of the album, playlist or mix the songs come from."
     },
     "Playing now." : {
       "comment" : "DJ card while on."
@@ -1453,6 +1569,9 @@
     "Show" : {
       "comment" : "Kind of title.\nMenu of book filters.\nThe kind of a title in Siri, Shortcuts and Spotlight."
     },
+    "Show All Books" : {
+      "comment" : "Button that lifts the books filter."
+    },
     "Show Player" : {
       "comment" : "Keyboard shortcut that opens the full-screen player."
     },
@@ -1630,6 +1749,9 @@
     "Tailscale" : {
       "comment" : "Kind of a server address on the user's tailnet. Tailscale is a product name."
     },
+    "Tap the heart on something you like and it shows here." : {
+      "comment" : "How to add a favourite."
+    },
     "Test Addresses" : {
       "comment" : "Button that checks which of a server's addresses answer."
     },
@@ -1683,6 +1805,9 @@
     },
     "The server's certificate has changed or isn't trusted. Check it before connecting." : {
       "comment" : "Explanation when a certificate isn't trusted."
+    },
+    "The songs stay in your library." : {
+      "comment" : "Delete note."
     },
     "The songs you can't stop playing, updated as you listen." : {
       "comment" : "Description of On Repeat."

@@ -89,6 +89,9 @@ public enum AudioFailure: Sendable, Hashable {
     public private(set) var index = 0
     /// Whether it plays songs or a book.
     public private(set) var kind = AudioKind.music
+    /// What the queue was started from, such as an album's or a playlist's name, for the player's "Playing from". Nil
+    /// for a book, a queue brought back from last time, or songs with no one place they came from.
+    public private(set) var source: String?
     /// The book's title and author while a book plays.
     public private(set) var bookTitle: String?
     public private(set) var bookAuthor: String?
@@ -325,9 +328,13 @@ public enum AudioFailure: Sendable, Hashable {
 
     // MARK: - Starting
 
-    /// Plays songs, starting with the one at `start`, or in a random order when `shuffled`.
-    public func play(songs: [BaseItemDto], startingAt start: Int = 0, shuffled: Bool = false) {
+    /// Plays songs, starting with the one at `start`, or in a random order when `shuffled`. `source` names what they
+    /// were started from, such as an album.
+    public func play(
+        songs: [BaseItemDto], startingAt start: Int = 0, shuffled: Bool = false, source: String? = nil
+    ) {
         guard !songs.isEmpty else { return }
+        self.source = source
         unshuffled = nil
         isShuffled = false
         if shuffled {
@@ -424,6 +431,7 @@ public enum AudioFailure: Sendable, Hashable {
         unshuffled = nil
         isShuffled = false
         kind = .audiobook
+        source = nil
         bookTitle = book.title
         bookAuthor = book.author
         let parts = book.parts

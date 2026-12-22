@@ -78,6 +78,19 @@ private let carol = SessionKey(serverID: "server-b", userID: "carol")
         #expect(model.recents.isEmpty)
     }
 
+    @Test func removingOneRecentKeepsTheOthers() throws {
+        let defaults = try throwawayDefaults()
+        let model = SearchModel()
+        model.showRecents(of: alice, in: defaults)
+        for term in ["Metropolis", "Faust", "Sunrise"] {
+            model.query = term
+            model.remember()
+        }
+        model.removeRecent("Faust")
+        #expect(model.recents == ["Sunrise", "Metropolis"])
+        #expect(RecentSearches(account: alice, defaults: defaults).terms == ["Sunrise", "Metropolis"])
+    }
+
     @Test func eachAccountSeesItsOwnRecents() throws {
         let defaults = try throwawayDefaults()
         RecentSearches(account: alice, defaults: defaults).record("Metropolis")

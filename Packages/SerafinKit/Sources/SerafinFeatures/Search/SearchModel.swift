@@ -74,6 +74,11 @@ import SerafinCore
         remember()
     }
 
+    /// Forgets one recent search.
+    func removeRecent(_ recent: String) {
+        recents = recentSearches.remove(recent)
+    }
+
     /// Forgets every recent search.
     func clearRecents() {
         recentSearches.clear()

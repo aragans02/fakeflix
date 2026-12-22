@@ -26,7 +26,7 @@ import SwiftUI
         var body: some View {
             switch route {
             case .album(let album):
-                musicItems { await songs(ofAlbum: album) }
+                musicItems(album.name) { await songs(ofAlbum: album) }
                 if album.id != nil {
                     Button {
                         favourites?.toggle(album, library: library)
@@ -43,7 +43,7 @@ import SwiftUI
                     }
                 }
             case .playlist(let playlist):
-                musicItems { await songs(ofPlaylist: playlist) }
+                musicItems(playlist.name) { await songs(ofPlaylist: playlist) }
             case .book(let book):
                 Button {
                     audio?.play(book: book)
@@ -58,14 +58,16 @@ import SwiftUI
             }
         }
 
-        @ViewBuilder private func musicItems(_ songs: @escaping @MainActor () async -> [BaseItemDto]) -> some View {
+        @ViewBuilder private func musicItems(
+            _ source: String?, _ songs: @escaping @MainActor () async -> [BaseItemDto]
+        ) -> some View {
             Button {
-                Task { if let audio { audio.play(songs: await songs()) } }
+                Task { if let audio { audio.play(songs: await songs(), source: source) } }
             } label: {
                 Label(String(localized: "Play", bundle: .module, comment: "Button that plays."), systemImage: "play.fill")
             }
             Button {
-                Task { if let audio { audio.play(songs: await songs(), shuffled: true) } }
+                Task { if let audio { audio.play(songs: await songs(), shuffled: true, source: source) } }
             } label: {
                 Label(String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."), systemImage: "shuffle")
             }

@@ -65,7 +65,7 @@ import SwiftUI
             remember(sets)
             isOn = true
             run += 1
-            audio.play(songs: songs)
+            audio.play(songs: songs, source: String(localized: "DJ", bundle: .module, comment: "The DJ card's title."))
             watch(run)
             speakIfDue()
         }

@@ -110,10 +110,7 @@ struct SearchView: View {
                             comment: "Shown when the library search finds no films or shows."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    SeerrSection(term: model.term)
-                    #if os(iOS)
-                        SearchMusicSection(term: model.term)
-                    #endif
+                    MusicAndDiscover(term: model.term)
                 }
                 .padding(Spacing.medium)
             }
@@ -193,7 +190,8 @@ private struct SearchStart: View {
     }
 }
 
-/// The recent searches, newest first, each running again when tapped, with a button that clears them.
+/// The recent searches, newest first, each running again when tapped, with a button beside each that forgets it and
+/// one that clears them all.
 private struct RecentSearchesList: View {
     let model: SearchModel
 
@@ -216,32 +214,61 @@ private struct RecentSearchesList: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(model.recents, id: \.self) { recent in
-                    Button {
-                        model.searchAgain(recent)
-                    } label: {
-                        Label {
-                            Text(recent)
-                                .foregroundStyle(.textPrimary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        } icon: {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundStyle(.textSecondary)
+                    HStack(spacing: 0) {
+                        Button {
+                            model.searchAgain(recent)
+                        } label: {
+                            Label {
+                                Text(recent)
+                                    .foregroundStyle(.textPrimary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } icon: {
+                                Image(systemName: "magnifyingglass")
+                                    .foregroundStyle(.textSecondary)
+                            }
+                            .padding(.vertical, Spacing.small)
+                            .contentShape(.rect)
                         }
-                        .padding(.vertical, Spacing.small)
-                        .contentShape(.rect)
+                        .accessibilityHint(
+                            String(
+                                localized: "Searches for this again", bundle: .module,
+                                comment: "Hint on a recent search.")
+                        )
+                        Button {
+                            withAnimation(.snappy) { model.removeRecent(recent) }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.textSecondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .accessibilityLabel(
+                            String(
+                                localized: "Remove \(recent)", bundle: .module,
+                                comment: "Spoken label of the button that forgets one recent search.")
+                        )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint(
-                        String(
-                            localized: "Searches for this again", bundle: .module,
-                            comment: "Hint on a recent search.")
-                    )
                     if recent != model.recents.last {
                         Divider()
                     }
                 }
             }
         }
+    }
+}
+
+/// Music in the library first, since it can play now, then the films, shows and music that could be requested.
+private struct MusicAndDiscover: View {
+    let term: String
+
+    var body: some View {
+        #if os(iOS)
+            SearchMusicSection(term: term) { SeerrSection(term: term) }
+        #else
+            SeerrSection(term: term)
+        #endif
     }
 }
 
@@ -282,10 +309,7 @@ private struct SearchResultsView: View {
                     results.collections,
                     width: posterWidth
                 ) { PosterLink(item: $0) }
-                SeerrSection(term: term)
-                #if os(iOS)
-                    SearchMusicSection(term: term)
-                #endif
+                MusicAndDiscover(term: term)
             }
             .padding(Spacing.medium)
         }
