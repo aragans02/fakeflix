@@ -240,9 +240,29 @@ struct MediaSearchResults: Sendable {
     var episodes: [MediaItem] = []
     var people: [CastMember] = []
     var collections: [MediaItem] = []
+    /// Artists, albums, songs and playlists together, the closest first.
+    var music: [BaseItemDto] = []
+    var books: [Audiobook] = []
+    /// The search as it was probably meant, when nothing matches it as typed.
+    var correction: String?
+    /// Whether music matches better than anything to watch or read, and so comes first.
+    var leadsWithMusic = false
+    /// Whether a book matches better than anything to watch.
+    var leadsWithBooks = false
 
-    var isEmpty: Bool {
+    var isEmpty: Bool { hasNothingToWatch && music.isEmpty && books.isEmpty }
+
+    /// Whether no film, show, episode, person or collection matches.
+    var hasNothingToWatch: Bool {
         movies.isEmpty && shows.isEmpty && episodes.isEmpty && people.isEmpty && collections.isEmpty
+    }
+
+    /// The names of what was found, for predicting what's being typed.
+    var names: [String] {
+        let watch = (shows + movies + collections).map(\.card.title) + people.map(\.name)
+        let read = books.flatMap { [$0.title, $0.author].compactMap(\.self) }
+        let listen = music.flatMap { [$0.name, $0.albumArtist].compactMap(\.self) }
+        return (leadsWithMusic ? listen + watch : watch + listen) + read + episodes.map(\.card.title)
     }
 }
 
@@ -281,6 +301,13 @@ protocol MediaSource: Sendable {
     func episodes(inSeason seasonID: String, of seriesID: String) async throws -> [MediaItem]
     /// Movies, shows, episodes, people and collections matching `term`.
     func search(_ term: String) async throws -> MediaSearchResults
+    /// What matches `term` just as it's typed, for when the user turns a correction down.
+    func search(exactly term: String) async throws -> MediaSearchResults
+    /// What's known on the device to match `term`, at once and without asking the server, or nil when nothing is
+    /// known yet.
+    func searchNow(_ term: String) async -> MediaSearchResults?
+    /// Gets the library ready to search on the device, and returns whether anything new became searchable.
+    func prepareSearch() async -> Bool
     /// A few movies and shows the user hasn't watched, for the search tab to suggest before anything is typed.
     func suggestions() async throws -> [MediaItem]
     /// Whether the signed-in user may ask the server to refresh an item's metadata, which administrators can.
@@ -294,6 +321,12 @@ protocol MediaSource: Sendable {
     func setFavourite(_ isFavourite: Bool, for item: MediaItem) async throws
     /// Forgets cached answers, so the next loads are fresh. Pull to refresh calls this.
     func refresh() async
+}
+
+extension MediaSource {
+    func search(exactly term: String) async throws -> MediaSearchResults { try await search(term) }
+    func searchNow(_ term: String) async -> MediaSearchResults? { nil }
+    func prepareSearch() async -> Bool { false }
 }
 
 extension EnvironmentValues {

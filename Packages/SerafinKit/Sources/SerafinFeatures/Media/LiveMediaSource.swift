@@ -159,13 +159,35 @@ struct LiveMediaSource: MediaSource {
     }
 
     func search(_ term: String) async throws -> MediaSearchResults {
-        let results = try await library.search(term: term)
-        return MediaSearchResults(
-            movies: MediaItem.from(results.movies),
-            shows: MediaItem.from(results.series),
-            episodes: MediaItem.from(results.episodes),
-            people: results.people.compactMap(Self.person),
-            collections: MediaItem.from(results.collections)
+        Self.results(try await library.find(term))
+    }
+
+    func search(exactly term: String) async throws -> MediaSearchResults {
+        Self.results(try await library.find(term, exactly: true))
+    }
+
+    func searchNow(_ term: String) async -> MediaSearchResults? {
+        await library.findNow(term).map(Self.results)
+    }
+
+    func prepareSearch() async -> Bool {
+        await library.prepareSearch()
+    }
+
+    /// What the library found, as the search screen shows it.
+    static func results(_ findings: LibraryFindings) -> MediaSearchResults {
+        MediaSearchResults(
+            movies: MediaItem.from(findings.video.movies),
+            shows: MediaItem.from(findings.video.series),
+            episodes: MediaItem.from(findings.video.episodes),
+            people: findings.video.people.compactMap(Self.person),
+            collections: MediaItem.from(findings.video.collections),
+            music: findings.music,
+            books: findings.books,
+            correction: findings.correction,
+            // Something to watch goes first when it matches as well as a song does.
+            leadsWithMusic: findings.bestMusic > findings.bestVideo + 0.1 && findings.bestMusic >= findings.bestBook,
+            leadsWithBooks: findings.bestBook > findings.bestVideo + 0.1
         )
     }
 

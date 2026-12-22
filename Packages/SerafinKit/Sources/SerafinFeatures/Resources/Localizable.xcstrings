@@ -831,9 +831,6 @@
     "Films, shows, music and people" : {
       "comment" : "Placeholder in the search field."
     },
-    "Find movies, shows, episodes, people and collections by name." : {
-      "comment" : "Explanation before anything is searched."
-    },
     "Fingerprint" : {
       "comment" : "VoiceOver label of a fingerprint."
     },
@@ -1142,9 +1139,6 @@
     },
     "No Favourites Yet" : {
       "comment" : "No favourites of a kind."
-    },
-    "No films or shows in your library match “%@”." : {
-      "comment" : "Shown when the library search finds no films or shows."
     },
     "No Genres" : {
       "comment" : "No genres in the library.\nTitle when the server lists no genres."
@@ -2051,6 +2045,27 @@
     },
     "Z to A" : {
       "comment" : "Library sort direction for names."
+    },
+    "Find films, shows, people, music and audiobooks, even if you're not sure of the spelling." : {
+      "comment" : "Explanation before anything is searched."
+    },
+    "Nothing in your library matches “%@”." : {
+      "comment" : "Shown when the library search finds nothing."
+    },
+    "Searches for this" : {
+      "comment" : "Hint on a predicted search."
+    },
+    "Showing only “%@”, just as typed." : {
+      "comment" : "Shown when the user turned down a search's correction."
+    },
+    "Showing results for “%@”" : {
+      "comment" : "Shown when a search's spelling was corrected."
+    },
+    "Search for “%@” instead" : {
+      "comment" : "Button that searches for just what was typed."
+    },
+    "Audiobooks" : {
+      "comment" : "Search results section."
     }
   },
   "version" : "1.0"

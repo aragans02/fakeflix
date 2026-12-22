@@ -124,6 +124,102 @@ private let carol = SessionKey(serverID: "server-b", userID: "carol")
     }
 }
 
+/// A library that knows some answers at once and gives others, or none, when the server is asked.
+private struct AnsweringMediaSource: MediaSource {
+    var now: MediaSearchResults?
+    var server: MediaSearchResults?
+    var exact = MediaSearchResults()
+    private let samples = SampleMediaSource()
+
+    func searchNow(_ term: String) async -> MediaSearchResults? { now }
+    func search(_ term: String) async throws -> MediaSearchResults {
+        guard let server else { throw URLError(.timedOut) }
+        return server
+    }
+    func search(exactly term: String) async throws -> MediaSearchResults { exact }
+    func prepareSearch() async -> Bool { true }
+
+    func home() async throws -> HomeContent { try await samples.home() }
+    func savedHome() async -> HomeContent? { nil }
+    func nextToWatch() async throws -> [MediaItem] { [] }
+    func playable(ofSeries id: String) async throws -> MediaItem? { nil }
+    func item(_ id: String) async throws -> MediaItem { film(id) }
+    func libraries() async throws -> [MediaLibrary] { [] }
+    func page(of scope: GridScope, options: GridOptions, start: Int, limit: Int) async throws -> MediaPage {
+        MediaPage(items: [], total: 0)
+    }
+    func filters(in scope: GridScope) async throws -> LibraryFilters { LibraryFilters(genres: [], years: []) }
+    func count(in scope: GridScope, options: GridOptions, before name: String) async throws -> Int { 0 }
+    func genres() async throws -> [Genre] { [] }
+    func details(of id: String) async throws -> ItemDetails { try await samples.details(of: id) }
+    func savedDetails(of id: String) async -> ItemDetails? { nil }
+    func episodes(inSeason seasonID: String, of seriesID: String) async throws -> [MediaItem] { [] }
+    func suggestions() async throws -> [MediaItem] { [] }
+    func canRefreshMetadata() async -> Bool { false }
+    func refreshMetadata(of item: MediaItem) async throws {}
+    func setPlayed(_ isPlayed: Bool, for item: MediaItem) async throws {}
+    func setFavourite(_ isFavourite: Bool, for item: MediaItem) async throws {}
+    func refresh() async {}
+}
+
+private func film(_ title: String) -> MediaItem {
+    MediaItem(card: MediaCard(id: title, kind: .movie, title: title), source: nil)
+}
+
+@MainActor @Suite struct SearchAsYouTypeTests {
+    @Test func whatTheDeviceKnowsStaysWhenTheServerFails() async {
+        let model = SearchModel()
+        model.query = "metro"
+        await model.search(in: AnsweringMediaSource(now: MediaSearchResults(movies: [film("Metropolis")])))
+        guard case .results(let results) = model.phase else {
+            Issue.record("No results")
+            return
+        }
+        #expect(results.movies.map(\.id) == ["Metropolis"])
+        #expect(model.predictions == ["Metropolis"])
+    }
+
+    @Test func aCorrectionIsShownUntilItsTurnedDown() async {
+        let model = SearchModel()
+        let media = AnsweringMediaSource(
+            server: MediaSearchResults(movies: [film("Metropolis")], correction: "metropolis"))
+        model.query = "metropilis"
+        await model.search(in: media)
+        #expect(model.correction == "metropolis")
+        #expect(model.meantTerm == "metropolis")
+        model.searchExactly()
+        await model.search(in: media)
+        #expect(model.correction == nil)
+        #expect(model.meantTerm == "metropilis")
+        #expect(!model.isShowingResults)
+        // The next thing typed is corrected again, and an old correction doesn't stand for it.
+        model.query = "nosfartu"
+        #expect(!model.searchesExactly)
+        #expect(model.correction == nil)
+    }
+
+    @Test func aFilmHeldUnderAnotherNameJoinsTheResults() async {
+        let model = SearchModel()
+        let media = AnsweringMediaSource(server: MediaSearchResults(movies: [film("Metropolis")]))
+        model.query = "Caligari"
+        await model.search(in: media)
+        await model.include(["The Cabinet of Dr. Caligari", "Metropolis"], from: media)
+        guard case .results(let results) = model.phase else {
+            Issue.record("No results")
+            return
+        }
+        #expect(results.movies.map(\.id) == ["Metropolis", "The Cabinet of Dr. Caligari"])
+    }
+
+    @Test func beingReadyToSearchIsWorthSearchingAgain() async {
+        let model = SearchModel()
+        await model.prepare(AnsweringMediaSource())
+        #expect(model.preparations == 1)
+        await model.prepare(SampleMediaSource())
+        #expect(model.preparations == 1)
+    }
+}
+
 @Suite struct PersonPageTests {
     private let keaton = CastMember(
         id: "3-person-1", name: "Buster Keaton", role: "Johnnie Gray",

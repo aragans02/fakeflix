@@ -9,34 +9,28 @@ import SwiftUI
 
 #if os(iOS)
 
-    /// The music a search finds, in the library and beyond it, with anything else to discover between the two.
-    struct SearchMusicSection<Discover: View>: View {
-        let term: String
-        @ViewBuilder let discover: Discover
-        @Environment(\.audioLibrary) private var library
+    /// A heading over some of the music a search found.
+    private struct MusicHeading: View {
+        let title: String
+
+        var body: some View {
+            Text(title)
+                .typography(.title)
+                .foregroundStyle(.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// The music a search finds in the library: artists, albums, songs and playlists.
+    struct LibraryMusicSection: View {
+        /// The best first.
+        let found: [BaseItemDto]
         @Environment(AudioEngine.self) private var audio: AudioEngine?
-        @State private var found: [BaseItemDto] = []
-        @State private var releases: [MusicRelease] = []
-        @State private var tracks: [MusicTrack] = []
-        @State private var requested: Set<String> = []
-        @State private var requestedSongs: Set<String> = []
-        @State private var chosen: MusicRequestItem?
 
         private var artists: [BaseItemDto] { found.filter { $0.type == .musicArtist } }
         private var albums: [BaseItemDto] { found.filter { $0.type == .musicAlbum } }
         private var songs: [BaseItemDto] { found.filter { $0.type == .audio } }
-
-        /// Songs not in the library: none there by the same name and artist.
-        private var missingSongs: [MusicTrack] {
-            let here = Set(songs.map { PlaylistMatcher.normalised(($0.name ?? "") + " " + ($0.albumArtist ?? $0.artists?.first ?? "")) })
-            return tracks.filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
-        }
-
-        /// Releases not in the library: no album there by the same name and artist.
-        private var missing: [MusicRelease] {
-            let here = Set(albums.map { PlaylistMatcher.normalised(($0.name ?? "") + " " + ($0.albumArtist ?? "")) })
-            return releases.filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
-        }
+        private var playlists: [BaseItemDto] { found.filter { $0.type == .playlist } }
 
         var body: some View {
             VStack(alignment: .leading, spacing: Spacing.xLarge) {
@@ -54,16 +48,9 @@ import SwiftUI
                         }
                     }
                 }
-                if !albums.isEmpty {
-                    row(String(localized: "Albums", bundle: .module, comment: "Search results section.")) {
-                        ForEach(Array(albums.prefix(12)), id: \.id) { album in
-                            AlbumCard(album: album).frame(width: 130)
-                        }
-                    }
-                }
                 if !songs.isEmpty {
                     VStack(alignment: .leading, spacing: Spacing.small) {
-                        heading(String(localized: "Songs", bundle: .module, comment: "Search results section."))
+                        MusicHeading(title: String(localized: "Songs", bundle: .module, comment: "Search results section."))
                         let shown = Array(songs.prefix(6))
                         ForEach(Array(shown.enumerated()), id: \.offset) { offset, song in
                             SongRow(song: song, showsCover: true) {
@@ -72,52 +59,73 @@ import SwiftUI
                         }
                     }
                 }
-                discover
-                if !missingSongs.isEmpty {
-                    VStack(alignment: .leading, spacing: Spacing.small) {
-                        heading(String(localized: "Discover Songs", bundle: .module, comment: "Heading over songs found beyond the library."))
-                        Text(
-                            String(
-                                localized: "Not in your library. Request a song and it's added when it's downloaded.",
-                                bundle: .module, comment: "Explanation under Discover Songs."))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        ForEach(Array(missingSongs.prefix(8))) { song in
-                            Button {
-                                chosen = .song(song)
-                            } label: {
-                                TrackRow(song: song, isRequested: requestedSongs.contains(song.link))
-                            }
-                            .buttonStyle(.plain)
+                if !albums.isEmpty {
+                    row(String(localized: "Albums", bundle: .module, comment: "Search results section.")) {
+                        ForEach(Array(albums.prefix(12)), id: \.id) { album in
+                            AlbumCard(album: album).frame(width: 130)
                         }
                     }
                 }
-                if !missing.isEmpty {
+                if !playlists.isEmpty {
                     VStack(alignment: .leading, spacing: Spacing.small) {
-                        heading(String(localized: "Discover Music", bundle: .module, comment: "Heading over releases found beyond the library."))
-                        Text(
-                            String(
-                                localized: "Not in your library. Request one and it's added when it's downloaded.",
-                                bundle: .module, comment: "Explanation under Discover Music."))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        ScrollView(.horizontal) {
-                            LazyHStack(alignment: .top, spacing: 14) {
-                                ForEach(missing) { release in
-                                    Button {
-                                        chosen = .release(release)
-                                    } label: {
-                                        ReleaseCard(release: release, isRequested: requested.contains(release.id))
-                                            .frame(width: 130)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
+                        MusicHeading(title: MusicSection.playlists.title)
+                        ForEach(Array(playlists.prefix(4)), id: \.id) { playlist in
+                            AudioLink(AudioRoute.playlist(playlist)) { PlaylistRowLabel(playlist: playlist) }
+                                .buttonStyle(.plain)
                         }
-                        .scrollIndicators(.hidden)
-                        .scrollClipDisabled()
                     }
                 }
+            }
+        }
+
+        private func row<Cards: View>(_ title: String, @ViewBuilder cards: () -> Cards) -> some View {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                MusicHeading(title: title)
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 14) { cards() }
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
+        }
+    }
+
+    /// The music a search finds beyond the library, which can be requested.
+    struct DiscoverMusicSection: View {
+        let term: String
+        /// What the library has, which isn't offered again.
+        let inLibrary: [BaseItemDto]
+        /// Told the names of what was found.
+        let foundNames: ([String]) -> Void
+        @Environment(\.audioLibrary) private var library
+        @State private var found = MusicCatalogue.Findings()
+        @State private var requested: Set<String> = []
+        @State private var requestedSongs: Set<String> = []
+        @State private var chosen: MusicRequestItem?
+
+        /// Songs not in the library: none there by the same name and artist.
+        private var missingSongs: [MusicTrack] {
+            let here = names(of: .audio)
+            return found.songs.filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
+        }
+
+        /// Releases not in the library: no album there by the same name and artist.
+        private var missing: [MusicRelease] {
+            let here = names(of: .musicAlbum)
+            return found.releases.filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
+        }
+
+        private func names(of kind: BaseItemKind) -> Set<String> {
+            Set(
+                inLibrary.filter { $0.type == kind }.map {
+                    PlaylistMatcher.normalised(($0.name ?? "") + " " + ($0.albumArtist ?? $0.artists?.first ?? ""))
+                })
+        }
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                if !missingSongs.isEmpty { songs }
+                if !missing.isEmpty { releases }
             }
             .task(id: term) { await load() }
             .sheet(item: $chosen) { item in
@@ -134,18 +142,47 @@ import SwiftUI
             }
         }
 
-        private func heading(_ title: String) -> some View {
-            Text(title)
-                .typography(.title)
-                .foregroundStyle(.textPrimary)
-                .accessibilityAddTraits(.isHeader)
+        private var songs: some View {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                MusicHeading(title: String(localized: "Discover Songs", bundle: .module, comment: "Heading over songs found beyond the library."))
+                Text(
+                    String(
+                        localized: "Not in your library. Request a song and it's added when it's downloaded.",
+                        bundle: .module, comment: "Explanation under Discover Songs."))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                ForEach(Array(missingSongs.prefix(8))) { song in
+                    Button {
+                        chosen = .song(song)
+                    } label: {
+                        TrackRow(song: song, isRequested: requestedSongs.contains(song.link))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
 
-        private func row<Cards: View>(_ title: String, @ViewBuilder cards: () -> Cards) -> some View {
+        private var releases: some View {
             VStack(alignment: .leading, spacing: Spacing.small) {
-                heading(title)
+                MusicHeading(title: String(localized: "Discover Music", bundle: .module, comment: "Heading over releases found beyond the library."))
+                Text(
+                    String(
+                        localized: "Not in your library. Request one and it's added when it's downloaded.",
+                        bundle: .module, comment: "Explanation under Discover Music."))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 14) { cards() }
+                    LazyHStack(alignment: .top, spacing: 14) {
+                        ForEach(missing) { release in
+                            Button {
+                                chosen = .release(release)
+                            } label: {
+                                ReleaseCard(release: release, isRequested: requested.contains(release.id))
+                                    .frame(width: 130)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
@@ -154,18 +191,23 @@ import SwiftUI
 
         private func load() async {
             guard let library else { return }
-            try? await Task.sleep(for: .milliseconds(600))
+            // The library's results come first; these can wait until typing has stopped.
+            try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
-            async let inLibrary = try? library.searchMusic(term, scope: .all)
-            async let online = try? MusicCatalogue.search(term)
-            async let songsOnline = try? MusicCatalogue.searchSongs(term)
             async let asked = library.requestedReleaseIDs()
             async let askedSongs = library.requestedSongLinks()
-            found = (await inLibrary ?? []).filter { $0.type != .playlist }
-            tracks = await songsOnline ?? []
-            requestedSongs = await askedSongs
-            releases = await online ?? []
-            requested = await asked
+            var answer = await MusicCatalogue.searchEverything(term, artists: false)
+            guard !Task.isCancelled else { return }
+            let order = SearchSuggestions.ranked(
+                answer.songs.map { SearchSuggestions.Candidate(title: $0.title, maker: $0.artist) }, for: term,
+                correction: answer.correction)
+            answer.songs = order.map { answer.songs[$0] }
+            found = answer
+            foundNames(
+                (answer.songs.prefix(12).flatMap { [$0.artist, $0.title] })
+                    + answer.releases.prefix(8).flatMap { [$0.artist, $0.title] })
+            requestedSongs.formUnion(await askedSongs)
+            requested.formUnion(await asked)
         }
     }
 

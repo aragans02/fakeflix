@@ -19,6 +19,8 @@ public struct SeerrResult: Decodable, Hashable, Sendable, Identifiable {
     public let overview: String?
     public let voteAverage: Double?
     public let mediaInfo: SeerrMediaInfo?
+    /// For a person, the films and shows they're best known for.
+    public let knownFor: [SeerrResult]?
 
     /// The film's title or the show's name.
     public var displayTitle: String { title ?? name ?? "" }
@@ -191,10 +193,16 @@ extension LibraryRepository {
         try? await seerr("/user-status", as: SeerrUserStatus.self)
     }
 
-    /// Films and shows Seerr finds for `term`, whether or not they're in the library.
+    /// Films and shows Seerr finds for `term`, whether or not they're in the library. It knows titles in every
+    /// language, and a person's name brings up what they're best known for.
     public func seerrSearch(_ term: String) async throws -> [SeerrResult] {
-        let page = try await seerr("/search", query: [("query", term), ("page", "1")], as: SeerrSearchPage.self)
-        return (page.results ?? []).filter(\.isRequestable)
+        let query: [(String, String?)] = [("query", term), ("page", "1")]
+        let page = try await cached(URL(string: "/seerr/search"), query) {
+            try await self.seerr("/search", query: query, as: SeerrSearchPage.self)
+        }
+        var seen: Set<String> = []
+        return (page.results ?? []).flatMap { $0.isRequestable ? [$0] : $0.knownFor ?? [] }
+            .filter { $0.isRequestable && seen.insert("\($0.mediaType)\($0.id)").inserted }
     }
 
     /// Asks Seerr for a film, or every season of a show.
@@ -202,6 +210,8 @@ extension LibraryRepository {
         let body = SeerrRequestBody(
             mediaType: result.mediaType, mediaId: result.id, seasons: result.mediaType == "tv" ? "all" : nil)
         _ = try await seerr("/request", method: "POST", body: body, as: SeerrRequest.self)
+        // The next search says it's been asked for.
+        clearCache()
     }
 
     /// The user's requests, newest first.

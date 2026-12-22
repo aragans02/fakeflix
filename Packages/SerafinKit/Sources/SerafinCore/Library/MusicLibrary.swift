@@ -292,9 +292,9 @@ extension LibraryRepository {
 
     // MARK: - Search and lyrics
 
-    /// Artists, albums, songs and playlists whose names match `term`, from the music libraries only, so authors and
-    /// audiobooks don't turn up.
-    public func searchMusic(_ term: String, scope: MusicSearchScope) async throws -> [BaseItemDto] {
+    /// Artists, albums, songs and playlists whose names hold `term` as the server matches them, from the music
+    /// libraries only. ``searchMusic(_:scope:)`` allows for typos too.
+    func serverMusic(_ term: String, scope: MusicSearchScope) async throws -> [BaseItemDto] {
         var found: [BaseItemDto] = []
         let kinds = scope.kinds.filter { $0 != .playlist }
         if !kinds.isEmpty {

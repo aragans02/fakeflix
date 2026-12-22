@@ -39,6 +39,10 @@ public actor LibraryRepository {
     private let disk: DiskResponseCache?
     /// The keys being fetched again behind an answer already shown.
     private var refreshing: Set<String> = []
+    /// The library's names, ready to search on the device. See ``prepareSearch(musicOnly:)``.
+    var searchShelves: [SearchShelf.Kind: SearchShelf] = [:]
+    /// The shelves being read.
+    var searchBuilds: [SearchShelf.Kind: Task<Void, Never>] = [:]
 
     init(
         client: JellyfinClient,
@@ -605,6 +609,12 @@ public actor LibraryRepository {
         return try await cachedInMemory(url, query, statuses: statuses, load) { value in disk?.store(value, for: key) }
     }
 
+    /// The last answer to a read, however old, from memory or the device, without asking the server.
+    func savedAnswer<Value: Codable & Sendable>(_ url: URL?, _ query: [(String, String?)]?) -> Value? {
+        let key = ResponseCache.key(url, query)
+        return cache.staleValue(for: key) ?? disk?.value(for: key)
+    }
+
     private func cachedInMemory<Value: Sendable>(
         _ url: URL?,
         _ query: [(String, String?)]?,
@@ -737,6 +747,7 @@ public actor LibraryRepository {
     public func removeEverything() {
         cache.removeAll()
         disk?.removeAll()
+        searchShelves.removeAll()
         cacheGeneration += 1
     }
 

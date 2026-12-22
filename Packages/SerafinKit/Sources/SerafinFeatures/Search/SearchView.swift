@@ -1,3 +1,4 @@
+import JellyfinAPI
 import SerafinCore
 import SerafinDesign
 import SwiftUI
@@ -22,7 +23,8 @@ struct SearchView: View {
             .searchable(
                 text: $model.query, isPresented: $isSearchPresented, placement: fieldPlacement,
                 prompt: String(
-                    localized: "Films, shows, music and people", bundle: .module, comment: "Placeholder in the search field.")
+                    localized: "Films, shows, music and people", bundle: .module,
+                    comment: "Placeholder in the search field.")
             )
             .onSubmit(of: .search) { model.remember() }
             // A task rather than onChange, so the request that first opens this tab isn't missed.
@@ -37,7 +39,8 @@ struct SearchView: View {
                     isSearchPresented = true
                 }
             }
-            .task(id: SearchKey(term: model.term, revision: actions.revision)) { await model.search(in: media) }
+            .task(id: searchKey) { await model.search(in: media) }
+            .task(id: session?.account?.key) { await model.prepare(media) }
             .task(id: SuggestionsKey(account: session?.account?.key, revision: actions.revision)) {
                 model.showRecents(of: session?.account?.key)
                 await model.loadSuggestions(from: media)
@@ -69,7 +72,8 @@ struct SearchView: View {
             } actions: {
                 NavigationLink(value: Route.downloads) {
                     Text(
-                        String(localized: "Go to Downloads", bundle: .module, comment: "Button to the downloads screen."))
+                        String(
+                            localized: "Go to Downloads", bundle: .module, comment: "Button to the downloads screen."))
                 }
                 .buttonStyle(.borderedProminent)
             }
@@ -90,7 +94,8 @@ struct SearchView: View {
                 String(
                     localized: "Search Your Library", bundle: .module, comment: "Title before anything is searched."),
                 message: String(
-                    localized: "Find movies, shows, episodes, people and collections by name.",
+                    localized:
+                        "Find films, shows, people, music and audiobooks, even if you're not sure of the spelling.",
                     bundle: .module,
                     comment: "Explanation before anything is searched."
                 ),
@@ -100,23 +105,8 @@ struct SearchView: View {
             LoadingState()
         case .failed(let message):
             FailureState(message: message) { Task { await model.search(in: media) } }
-        case .results(let results) where results.isEmpty:
-            // No films or shows here: music that matches, and what Seerr could fetch.
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                    Text(
-                        String(
-                            localized: "No films or shows in your library match “\(model.term)”.", bundle: .module,
-                            comment: "Shown when the library search finds no films or shows."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    MusicAndDiscover(term: model.term)
-                }
-                .padding(Spacing.medium)
-            }
-            .scrollDismissesKeyboard(.immediately)
         case .results(let results):
-            SearchResultsView(results: results, term: model.term)
+            SearchResultsView(model: model, results: results)
                 // Opening a result covers the results, which is when a search has found what it was for.
                 .onDisappear {
                     if model.isShowingResults { model.remember() }
@@ -124,9 +114,18 @@ struct SearchView: View {
         }
     }
 
-    /// What starts a search: a new term, or a change to played marks or favourites shown in the results.
+    private var searchKey: SearchKey {
+        SearchKey(
+            term: model.term, isExact: model.searchesExactly, preparations: model.preparations,
+            revision: actions.revision)
+    }
+
+    /// What starts a search: a new term, turning a correction down, more of the library being ready to search, or a
+    /// change to played marks or favourites shown in the results.
     private struct SearchKey: Hashable {
         let term: String
+        let isExact: Bool
+        let preparations: Int
         let revision: Int
     }
 
@@ -154,14 +153,19 @@ private struct SearchStart: View {
                             .foregroundStyle(.tint)
                             .frame(width: 32)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(String(localized: "Your Requests", bundle: .module, comment: "Link to the requests screen."))
-                                .font(.headline)
+                            Text(
+                                String(
+                                    localized: "Your Requests", bundle: .module, comment: "Link to the requests screen."
+                                )
+                            )
+                            .font(.headline)
                             Text(
                                 String(
                                     localized: "Films, shows and music you've asked for, and how far each has got.",
-                                    bundle: .module, comment: "Under the Your Requests link."))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                    bundle: .module, comment: "Under the Your Requests link.")
+                            )
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -259,61 +263,196 @@ private struct RecentSearchesList: View {
     }
 }
 
-/// Music in the library first, since it can play now, then the films, shows and music that could be requested.
-private struct MusicAndDiscover: View {
-    let term: String
+/// Results: ways to finish or correct what's typed, then what's in the library with the kind that matches best first,
+/// then the films, shows and music that could be requested.
+private struct SearchResultsView: View {
+    let model: SearchModel
+    let results: MediaSearchResults
+    @Environment(\.media) private var media
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.xLarge) {
+                SearchPredictions(model: model)
+                if model.correction != nil || model.searchesExactly {
+                    SearchCorrection(model: model)
+                }
+                if results.isEmpty, model.answeredTerm == model.term {
+                    Text(
+                        String(
+                            localized: "Nothing in your library matches “\(model.term)”.", bundle: .module,
+                            comment: "Shown when the library search finds nothing.")
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                // The library's own things first, since they can play now.
+                if results.leadsWithMusic { LibraryMusicResults(found: results.music) }
+                if results.leadsWithBooks { LibraryBookResults(books: results.books) }
+                WatchResults(results: results)
+                if !results.leadsWithMusic { LibraryMusicResults(found: results.music) }
+                if !results.leadsWithBooks { LibraryBookResults(books: results.books) }
+                SeerrSection(term: model.meantTerm) { ids in
+                    Task { await model.include(ids, from: media) }
+                }
+                #if os(iOS)
+                    DiscoverMusicSection(term: model.meantTerm, inLibrary: results.music) { model.noteNamesBeyond($0) }
+                #endif
+            }
+            .padding(Spacing.medium)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+}
+
+/// Ways to finish or correct what's typed, as a row of chips that each fill the field.
+private struct SearchPredictions: View {
+    let model: SearchModel
+
+    var body: some View {
+        let predictions = model.predictions
+        if !predictions.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: Spacing.xSmall) {
+                    ForEach(predictions, id: \.self) { prediction in
+                        Button {
+                            model.query = prediction
+                        } label: {
+                            Label(prediction, systemImage: "magnifyingglass")
+                                .font(.subheadline)
+                                .lineLimit(1)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 44)
+                                .background(Color.primary.opacity(0.08), in: .capsule)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(
+                            String(
+                                localized: "Searches for this", bundle: .module, comment: "Hint on a predicted search.")
+                        )
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+        }
+    }
+}
+
+/// Says that the results are for what was probably meant, with a way back to exactly what was typed.
+private struct SearchCorrection: View {
+    let model: SearchModel
+
+    var body: some View {
+        if let correction = model.correction {
+            CorrectionNote(correction: correction, typed: model.term) { model.searchExactly() }
+        } else {
+            Text(
+                String(
+                    localized: "Showing only “\(model.term)”, just as typed.", bundle: .module,
+                    comment: "Shown when the user turned down a search's correction.")
+            )
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// "Showing results for beethoven", with a button to search for what was typed instead.
+struct CorrectionNote: View {
+    let correction: String
+    let typed: String
+    let searchExactly: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(
+                String(
+                    localized: "Showing results for “\(correction)”", bundle: .module,
+                    comment: "Shown when a search's spelling was corrected.")
+            )
+            .font(.subheadline.weight(.semibold))
+            Button(action: searchExactly) {
+                Text(
+                    String(
+                        localized: "Search for “\(typed)” instead", bundle: .module,
+                        comment: "Button that searches for just what was typed.")
+                )
+                .font(.subheadline)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.tint)
+        }
+    }
+}
+
+/// The library's artists, albums, songs and playlists.
+private struct LibraryMusicResults: View {
+    let found: [BaseItemDto]
 
     var body: some View {
         #if os(iOS)
-            SearchMusicSection(term: term) { SeerrSection(term: term) }
-        #else
-            SeerrSection(term: term)
+            if !found.isEmpty { LibraryMusicSection(found: found) }
         #endif
     }
 }
 
-/// Results grouped into shows, movies, episodes, people and collections, in that order.
-private struct SearchResultsView: View {
+/// The library's audiobooks.
+private struct LibraryBookResults: View {
+    let books: [Audiobook]
+
+    var body: some View {
+        #if os(iOS)
+            if !books.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    Text(String(localized: "Audiobooks", bundle: .module, comment: "Search results section."))
+                        .typography(.title)
+                        .foregroundStyle(.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(books.prefix(6)) { BookRow(book: $0) }
+                }
+            }
+        #endif
+    }
+}
+
+/// Shows, movies, episodes, people and collections, in that order.
+private struct WatchResults: View {
     let results: MediaSearchResults
-    let term: String
     @ScaledMetric(relativeTo: .subheadline) private var posterWidth = 104.0
     @ScaledMetric(relativeTo: .subheadline) private var thumbnailWidth = 220.0
     @ScaledMetric(relativeTo: .subheadline) private var personWidth = 96.0
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.xLarge) {
-                SearchSection(
-                    String(localized: "Shows", bundle: .module, comment: "Search results section."),
-                    results.shows,
-                    width: posterWidth
-                ) { PosterLink(item: $0) }
-                SearchSection(
-                    String(localized: "Movies", bundle: .module, comment: "Heading over a list of movies."),
-                    results.movies,
-                    width: posterWidth
-                ) { PosterLink(item: $0) }
-                SearchSection(
-                    String(localized: "Episodes", bundle: .module, comment: "Heading over a list of episodes."),
-                    results.episodes,
-                    width: thumbnailWidth
-                ) { LandscapeLink(item: $0) }
-                SearchSection(
-                    String(localized: "People", bundle: .module, comment: "Search results section."),
-                    results.people,
-                    width: personWidth
-                ) { PersonLink(person: $0) }
-                SearchSection(
-                    String(
-                        localized: "Collections", bundle: .module, comment: "Collections, as a heading or a label."),
-                    results.collections,
-                    width: posterWidth
-                ) { PosterLink(item: $0) }
-                MusicAndDiscover(term: term)
-            }
-            .padding(Spacing.medium)
-        }
-        .scrollDismissesKeyboard(.immediately)
+        SearchSection(
+            String(localized: "Shows", bundle: .module, comment: "Search results section."),
+            results.shows,
+            width: posterWidth
+        ) { PosterLink(item: $0) }
+        SearchSection(
+            String(localized: "Movies", bundle: .module, comment: "Heading over a list of movies."),
+            results.movies,
+            width: posterWidth
+        ) { PosterLink(item: $0) }
+        SearchSection(
+            String(localized: "Episodes", bundle: .module, comment: "Heading over a list of episodes."),
+            results.episodes,
+            width: thumbnailWidth
+        ) { LandscapeLink(item: $0) }
+        SearchSection(
+            String(localized: "People", bundle: .module, comment: "Search results section."),
+            results.people,
+            width: personWidth
+        ) { PersonLink(person: $0) }
+        SearchSection(
+            String(localized: "Collections", bundle: .module, comment: "Collections, as a heading or a label."),
+            results.collections,
+            width: posterWidth
+        ) { PosterLink(item: $0) }
     }
 }
 

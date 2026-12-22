@@ -87,12 +87,56 @@ public enum MusicCatalogue {
         return releases
     }
 
-    /// Songs matching `term`, from Apple's public catalogue: MusicBrainz, which has songs too, turns the phone away.
-    /// Only the search term is sent.
+    /// Songs matching `term` from Apple's and Deezer's public catalogues together, which between them hold most of
+    /// what's been released in any language. MusicBrainz, which has songs too, turns the phone away. Deezer allows for
+    /// typos. Only the search term is sent.
     public static func searchSongs(_ term: String) async throws -> [MusicTrack] {
         let key = "song:" + term.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard key.count > 5 else { return [] }
         if let saved = await songAnswers.saved(key) { return saved }
+        async let apple = try? appleSongs(term)
+        async let deezer = try? deezerSongs(term)
+        let answers = [await apple, await deezer]
+        try Task.checkCancellation()
+        var seen = Set<String>()
+        let tracks = answers.flatMap { $0 ?? [] }.filter { track in
+            seen.insert(PlaylistMatcher.normalised(track.title) + "|" + SearchText.folded(track.artist)).inserted
+        }
+        // Only a whole answer is kept, so one that failed is asked for again.
+        if answers.allSatisfy({ $0 != nil }) { await songAnswers.save(tracks, for: key) }
+        return tracks
+    }
+
+    /// Songs from Deezer's public catalogue, which needs no account.
+    private static func deezerSongs(_ term: String) async throws -> [MusicTrack] {
+        var components = URLComponents(string: "https://api.deezer.com/search")
+        components?.queryItems = [URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: "25")]
+        guard let url = components?.url else { return [] }
+        let (data, response) = try await session.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return deezerTracks(from: data)
+    }
+
+    /// The songs in Deezer's answer.
+    static func deezerTracks(from data: Data) -> [MusicTrack] {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let results = root["data"] as? [[String: Any]]
+        else { return [] }
+        return results.compactMap { result in
+            guard let id = result["id"] as? Int, let title = result["title"] as? String,
+                let artist = (result["artist"] as? [String: Any])?["name"] as? String
+            else { return nil }
+            let album = result["album"] as? [String: Any]
+            return MusicTrack(
+                id: "deezer-\(id)", title: title, artist: artist, album: album?["title"] as? String, year: nil,
+                durationMs: (result["duration"] as? Int).map { $0 * 1000 },
+                coverURL: (album?["cover_medium"] as? String).flatMap(URL.init(string:)),
+                link: "https://www.deezer.com/track/\(id)")
+        }
+    }
+
+    /// Songs from Apple's public catalogue.
+    private static func appleSongs(_ term: String) async throws -> [MusicTrack] {
         var components = URLComponents(string: "https://itunes.apple.com/search")
         components?.queryItems = [
             URLQueryItem(name: "term", value: term), URLQueryItem(name: "entity", value: "song"),
@@ -104,9 +148,9 @@ public enum MusicCatalogue {
         guard (response as? HTTPURLResponse)?.statusCode == 200,
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let results = root["results"] as? [[String: Any]]
-        else { return [] }
+        else { throw URLError(.badServerResponse) }
         var seen = Set<String>()
-        let tracks: [MusicTrack] = results.compactMap { result in
+        return results.compactMap { result in
             guard let id = result["trackId"] as? Int, let title = result["trackName"] as? String,
                 let artist = result["artistName"] as? String
             else { return nil }
@@ -120,8 +164,44 @@ public enum MusicCatalogue {
                 durationMs: result["trackTimeMillis"] as? Int, coverURL: art.flatMap(URL.init(string:)),
                 link: result["trackViewUrl"] as? String ?? "https://music.apple.com/song/\(id)")
         }
-        await songAnswers.save(tracks, for: key)
-        return tracks
+    }
+
+    /// Everything the catalogues have for a search.
+    public struct Findings: Sendable {
+        public var songs: [MusicTrack] = []
+        public var releases: [MusicRelease] = []
+        public var artists: [MusicArtist] = []
+        /// The search with its misspelt words put right, when the catalogues say it needs that.
+        public var correction: String?
+
+        /// Creates findings with nothing in them.
+        public init() {}
+    }
+
+    /// Songs and releases for `term`, and artists if wanted. Lidarr's service needs names spelt right, so when the
+    /// songs show that `term` isn't, it's asked again with the words put right.
+    public static func searchEverything(_ term: String, artists wantsArtists: Bool) async -> Findings {
+        async let foundSongs = try? searchSongs(term)
+        async let foundReleases = try? search(term)
+        async let foundArtists = wantsArtists ? artistsOrNone(term) : []
+        var findings = Findings()
+        findings.songs = await foundSongs ?? []
+        findings.correction = SearchSuggestions.correction(
+            of: term, among: findings.songs.map { SearchSuggestions.Candidate(title: $0.title, maker: $0.artist) })
+        findings.releases = await foundReleases ?? []
+        findings.artists = await foundArtists
+        guard let correction = findings.correction, !Task.isCancelled else { return findings }
+        async let moreReleases = try? search(correction)
+        async let moreArtists = wantsArtists ? artistsOrNone(correction) : []
+        let releases = await moreReleases ?? []
+        findings.releases = releases + findings.releases.filter { old in !releases.contains { $0.id == old.id } }
+        let artists = await moreArtists
+        findings.artists = artists + findings.artists.filter { old in !artists.contains { $0.id == old.id } }
+        return findings
+    }
+
+    private static func artistsOrNone(_ term: String) async -> [MusicArtist] {
+        (try? await searchArtists(term)) ?? []
     }
 
     private static let songAnswers = Answers<MusicTrack>()

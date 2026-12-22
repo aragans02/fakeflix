@@ -93,29 +93,18 @@ import SwiftUI
             }
         }
 
-        /// How well the hit matches `term`: the whole name, then the start of it, then the start of a word, then
-        /// anywhere; the library's before what can be requested, and artists before the rest when equal.
-        func score(_ term: String) -> Double {
-            let name = PlaylistMatcher.normalised(title)
-            let artistName = PlaylistMatcher.normalised(artist)
-            let term = PlaylistMatcher.normalised(term)
-            var score = 0.0
-            if name == term {
-                score = 10
-            } else if name.hasPrefix(term) {
-                score = 7
-            } else if name.split(separator: " ").contains(where: { $0.hasPrefix(term) }) {
-                score = 5
-            } else if name.contains(term) {
-                score = 3
-            } else if artistName.contains(term) || term.contains(artistName) && !artistName.isEmpty {
-                score = 2
+        /// The hit as search puts it in order: the library's before what can be requested, artists before the rest,
+        /// as Spotify puts the artist on top, and what was opened from search before ahead of what wasn't.
+        func candidate(isRecent: Bool) -> SearchSuggestions.Candidate {
+            var boost = (isArtist ? 0.12 : 0) + (isRecent ? 0.1 : 0)
+            var floor = 0.0
+            if case .library(let item) = self {
+                boost += 0.35 + (item.userData?.isFavorite == true ? 0.05 : 0)
+                // The library's index found it for a reason, such as its album or genre.
+                floor = 0.5
             }
-            // What's already here comes first, an artist above all, as Spotify puts the artist on top.
-            guard score > 0 else { return 0 }
-            if case .library = self { score += 4 }
-            if isArtist { score += 1.5 }
-            return score
+            return SearchSuggestions.Candidate(
+                title: title, maker: isArtist ? nil : artist, boost: boost, floor: floor)
         }
     }
 
@@ -194,10 +183,22 @@ import SwiftUI
         @State private var recents = MusicRecents()
         @State private var query = ""
         @State private var hits: [MusicHit] = []
+        /// The search as it was probably meant, when nothing matches it as typed.
+        @State private var correction: String?
+        /// The term the user wants just as typed.
+        @State private var exactTerm: String?
         @State private var isSearching = false
         @State private var requested: Set<String> = []
         @State private var chosen: MusicRequestItem?
+        /// Goes up when the library becomes searchable on the device, which is worth searching again for.
+        @State private var preparations = 0
         @FocusState private var fieldFocused: Bool
+
+        private struct SearchKey: Hashable {
+            let term: String
+            let isExact: Bool
+            let preparations: Int
+        }
 
         private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -209,6 +210,11 @@ import SwiftUI
                         start
                     } else {
                         suggestions
+                        if let correction, exactTerm != term {
+                            CorrectionNote(correction: correction, typed: term) { exactTerm = term }
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                        }
                         results
                     }
                 }
@@ -222,7 +228,12 @@ import SwiftUI
                 if let id = library?.userID { recents.load(userID: id) }
                 fieldFocused = true
             }
-            .task(id: term) { await search() }
+            .task(id: SearchKey(term: term, isExact: exactTerm == term && !term.isEmpty, preparations: preparations)) {
+                await search()
+            }
+            .task {
+                if await library?.prepareSearch(musicOnly: true) == true { preparations += 1 }
+            }
             .sheet(item: $chosen) { item in
                 MusicRequestSheet(item: item, isRequested: requested.contains(item.id)) {
                     requested.insert(item.id)
@@ -305,33 +316,46 @@ import SwiftUI
 
         // MARK: While typing
 
-        /// Up to four ways to finish what's typed, from the names found.
+        /// Up to four ways to finish or correct what's typed, from earlier searches and the names found.
         @ViewBuilder private var suggestions: some View {
-            let lowered = term.lowercased()
-            let names = hits.flatMap { [$0.title, $0.isArtist ? "" : $0.artist] }
-                .map { $0.lowercased() }
-                .filter { $0.hasPrefix(lowered) && $0 != lowered }
-            let unique = names.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            ForEach(unique.prefix(4), id: \.self) { suggestion in
+            let names = (recents.hits + hits.prefix(60)).flatMap { [$0.title, $0.isArtist ? "" : $0.artist] }
+            ForEach(SearchSuggestions.completions(of: term, from: names, limit: 4), id: \.self) { suggestion in
                 HStack(spacing: 14) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    let typed = Text(String(suggestion.prefix(lowered.count))).foregroundStyle(.secondary)
-                    let rest = Text(String(suggestion.dropFirst(lowered.count))).foregroundStyle(.primary)
-                    Text("\(typed)\(rest)").lineLimit(1)
-                    Spacer()
+                    Button {
+                        query = suggestion
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                            suggestionText(suggestion).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 32)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
                     Button {
                         query = suggestion + " "
+                        fieldFocused = true
                     } label: {
-                        Image(systemName: "arrow.up.left").foregroundStyle(.secondary)
+                        Image(systemName: "arrow.up.left")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 36, height: 32)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Fill In", bundle: .module, comment: "Puts a suggestion in the field."))
                 }
-                .contentShape(.rect)
-                .onTapGesture { query = suggestion }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             }
+        }
+
+        /// A suggestion with the part already typed dimmed, so what it adds stands out.
+        private func suggestionText(_ suggestion: String) -> Text {
+            guard let typed = suggestion.range(of: term, options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+            else { return Text(suggestion) }
+            let start = Text(String(suggestion[typed])).foregroundStyle(.secondary)
+            return Text("\(start)\(Text(String(suggestion[typed.upperBound...])))")
         }
 
         @ViewBuilder private var results: some View {
@@ -444,69 +468,80 @@ import SwiftUI
             let term = term
             guard !term.isEmpty else {
                 isSearching = false
+                correction = nil
                 return hits = []
             }
             isSearching = true
             // Typing on cancels this search, and the next one is still going then.
             defer { if !Task.isCancelled { isSearching = false } }
+            if musicIsOffline || library == nil {
+                correction = nil
+                return hits = offlineHits(term)
+            }
+            let isExact = exactTerm == term
+            // What's on the device shows at once, on every letter.
+            var known: [BaseItemDto] = []
+            var meant: String?
+            if !isExact, let now = await library?.findMusicNow(term), !Task.isCancelled {
+                known = now.items
+                meant = now.correction
+                correction = meant
+                if !known.isEmpty { hits = ranked(known.prefix(60).map(MusicHit.library), term: term, correction: meant) }
+            }
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
 
-            if musicIsOffline || library == nil {
-                hits = offlineHits(term)
-                return
-            }
-            async let inLibrary = try? library?.searchMusic(term, scope: .all)
-            async let songs = try? MusicCatalogue.searchSongs(term)
-            async let releases = try? MusicCatalogue.search(term)
-            async let artists = try? MusicCatalogue.searchArtists(term)
+            // The server knows what's been added since; it joins what the device found.
+            async let onServer = try? library?.searchMusic(term, scope: .all)
+            async let beyond = MusicCatalogue.searchEverything(meant ?? term, artists: true)
             async let askedSongs = library?.requestedSongLinks()
             async let askedReleases = library?.requestedReleaseIDs()
-            let found = await inLibrary ?? []
+            let found = await onServer ?? known
             guard !Task.isCancelled else { return }
-            // The library's results show at once; what can be requested joins them.
-            hits = Self.ranked(found.map(MusicHit.library), term: term)
+            hits = ranked(found.prefix(60).map(MusicHit.library), term: term, correction: meant)
 
-            let here = Set(found.map { PlaylistMatcher.normalised(($0.name ?? "") + " " + ($0.albumArtist ?? $0.artists?.first ?? "")) })
-            let remoteSongs = (await songs ?? [])
-                .filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
-                .prefix(10)
-                .map(MusicHit.song)
-            let remoteReleases = (await releases ?? [])
-                .filter { !here.contains(PlaylistMatcher.normalised($0.title + " " + $0.artist)) }
-                .prefix(8)
-                .map(MusicHit.release)
+            let catalogue = await beyond
+            guard !Task.isCancelled else { return }
+            if found.isEmpty, !isExact { meant = catalogue.correction }
+            func plain(_ title: String?, _ artist: String?) -> String {
+                PlaylistMatcher.normalised((title ?? "") + " " + (artist ?? ""))
+            }
+            let here = Set(found.map { plain($0.name, $0.albumArtist ?? $0.artists?.first) })
             // Artists not in the library, to open their page and request their music.
-            let libraryArtists = Set(found.filter { $0.type == .musicArtist }.map { PlaylistMatcher.normalised($0.name ?? "") })
-            let remoteArtists = (await artists ?? [])
-                .filter { !libraryArtists.contains(PlaylistMatcher.normalised($0.name)) }
-                .prefix(3)
-                .map(MusicHit.artist)
+            let libraryArtists = Set(found.filter { $0.type == .musicArtist }.map { plain($0.name, nil) })
+            let artists = catalogue.artists.filter { !libraryArtists.contains(plain($0.name, nil)) }.prefix(3)
+            let songs = catalogue.songs.filter { !here.contains(plain($0.title, $0.artist)) }.prefix(20)
+            let releases = catalogue.releases.filter { !here.contains(plain($0.title, $0.artist)) }.prefix(10)
+            correction = meant
+            hits = ranked(
+                found.prefix(60).map(MusicHit.library) + artists.map(MusicHit.artist) + songs.map(MusicHit.song)
+                    + releases.map(MusicHit.release),
+                term: term, correction: meant ?? catalogue.correction)
             requested.formUnion(await askedSongs ?? [])
             requested.formUnion(await askedReleases ?? [])
-            guard !Task.isCancelled else { return }
-            hits = Self.ranked(found.map(MusicHit.library) + remoteArtists + remoteSongs + remoteReleases, term: term)
         }
 
         /// With no connection, what's downloaded that matches.
         private func offlineHits(_ term: String) -> [MusicHit] {
             guard let downloads else { return [] }
             let items = downloads.offlineArtists + downloads.offlineAlbums + downloads.offlinePlaylists + downloads.songs
-            let matching = items.filter {
-                ($0.name ?? "").localizedCaseInsensitiveContains(term)
-                    || ($0.albumArtist ?? "").localizedCaseInsensitiveContains(term)
+            var seen = Set<String>()
+            let all = items.map(MusicHit.library).filter { seen.insert($0.id).inserted }
+            let candidates = all.map {
+                SearchSuggestions.Candidate(title: $0.title, maker: $0.isArtist ? nil : $0.artist, boost: $0.isArtist ? 0.12 : 0)
             }
-            return Self.ranked(matching.map(MusicHit.library), term: term)
+            return SearchSuggestions.matching(candidates, for: term).map { all[$0] }
         }
 
         /// Best match first, keeping the order found among equals.
-        private static func ranked(_ hits: [MusicHit], term: String) -> [MusicHit] {
+        private func ranked(_ hits: [MusicHit], term: String, correction: String?) -> [MusicHit] {
             var seen = Set<String>()
-            return hits.enumerated()
-                .filter { seen.insert($0.element.id).inserted }
-                .map { (offset: $0.offset, hit: $0.element, score: $0.element.score(term)) }
-                .sorted { $0.score != $1.score ? $0.score > $1.score : $0.offset < $1.offset }
-                .map(\.hit)
+            let hits = hits.filter { seen.insert($0.id).inserted }
+            let opened = Set(recents.hits.map(\.id))
+            return SearchSuggestions.ranked(
+                hits.map { $0.candidate(isRecent: opened.contains($0.id)) }, for: term, correction: correction
+            )
+            .map { hits[$0] }
         }
     }
 

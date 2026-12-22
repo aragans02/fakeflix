@@ -9,6 +9,8 @@ import SwiftUI
 /// Jellyfin Enhanced plugin's Discover on Seerr.
 struct SeerrSection: View {
     let term: String
+    /// Told the Jellyfin IDs of what Seerr found that's in the library after all, perhaps under another name.
+    var foundInLibrary: ([String]) -> Void = { _ in }
     @Environment(\.audioLibrary) private var library
     @State private var results: [SeerrResult] = []
     @State private var status: SeerrUserStatus?
@@ -84,7 +86,12 @@ struct SeerrSection: View {
             checked = true
         }
         guard status?.isUsable == true else { return }
-        results = (try? await library.seerrSearch(term)) ?? []
+        let found = (try? await library.seerrSearch(term)) ?? []
+        guard !Task.isCancelled else { return }
+        results = found
+        let here = found.filter { $0.status == .available || $0.status == .partlyAvailable }
+            .compactMap { $0.mediaInfo?.jellyfinMediaId }
+        if !here.isEmpty { foundInLibrary(here) }
     }
 }
 

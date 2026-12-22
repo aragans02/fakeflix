@@ -218,6 +218,13 @@ extension LibraryRepository {
 
     /// A music library's album artists, by name: all of them, or the first `limit`.
     public func artists(in viewID: String?, limit: Int? = nil) async throws -> [BaseItemDto] {
+        let request = Paths.getArtists(parameters: artistParameters(in: viewID, limit: limit))
+        let result = try await cached(request.url, request.query) { try await self.client.send(request).value }
+        return result.items ?? []
+    }
+
+    /// What ``artists(in:limit:)`` asks for.
+    func artistParameters(in viewID: String?, limit: Int? = nil) -> Paths.GetArtistsParameters {
         var parameters = Paths.GetArtistsParameters()
         parameters.limit = limit
         parameters.parentID = viewID
@@ -228,9 +235,7 @@ extension LibraryRepository {
         parameters.enableUserData = true
         parameters.imageTypeLimit = 1
         parameters.enableImageTypes = [.primary]
-        let request = Paths.getArtists(parameters: parameters)
-        let result = try await cached(request.url, request.query) { try await self.client.send(request).value }
-        return result.items ?? []
+        return parameters
     }
 
     /// An album's songs in play order: disc, then track.

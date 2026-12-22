@@ -217,11 +217,19 @@ extension String {
 extension LibraryRepository {
     /// Every song in a music library with its genres and play counts, for making mixes.
     public func mixSongs(in viewID: String?) async throws -> [BaseItemDto] {
+        try await musicQuery(mixSongParameters(in: viewID))
+    }
+
+    /// The most songs ``mixSongs(in:)`` reads.
+    static let mixSongLimit = 3000
+
+    /// What ``mixSongs(in:)`` asks for.
+    func mixSongParameters(in viewID: String?) -> Paths.GetItemsParameters {
         var parameters = musicParameters(parent: viewID, types: [.audio])
         parameters.fields = Self.musicListFields + [.genres]
         parameters.enableImageTypes = [.primary]
-        parameters.limit = 3000
-        return try await musicQuery(parameters)
+        parameters.limit = Self.mixSongLimit
+        return parameters
     }
 
     /// A mix starting from a song, album or artist. Jellyfin's instant mix when it finds enough, otherwise one made
