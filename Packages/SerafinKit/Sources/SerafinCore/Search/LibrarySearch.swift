@@ -353,24 +353,38 @@ extension LibraryRepository {
     }
 
     private func videoFinds() async -> [LibraryFind] {
-        var titles = Paths.GetItemsParameters(userID: userID)
-        titles.includeItemTypes = [.movie, .series, .boxSet]
-        titles.isRecursive = true
-        titles.sortBy = [.sortName]
-        titles.fields = [.primaryImageAspectRatio, .sortName, .originalTitle, .genres]
-        titles.enableUserData = true
-        titles.imageTypeLimit = 1
-        titles.enableImageTypes = Self.cardImages
-        titles.enableTotalRecordCount = false
-        // Every episode is a long list, so it's read only at home. Elsewhere the server finds episodes by name.
-        var episodes = titles
-        episodes.includeItemTypes = [.episode]
-        episodes.fields = [.primaryImageAspectRatio]
-        episodes.enableImageTypes = [.primary, .thumb]
-        episodes.isMissing = false
-        async let foundTitles = wholeList(titles)
-        async let foundEpisodes = wholeList(episodes, only: NetworkConditions.shared.isHome)
-        return ((await foundTitles ?? []) + (await foundEpisodes ?? [])).map(LibraryFind.item)
+        async let titles = everyTitle()
+        async let episodes = everyEpisode()
+        return (await titles + episodes).map(LibraryFind.item)
+    }
+
+    /// Every film, show and collection.
+    private func everyTitle() async -> [BaseItemDto] {
+        var parameters = searchedVideo([.movie, .series, .boxSet])
+        parameters.fields = [.primaryImageAspectRatio, .sortName, .originalTitle, .genres]
+        parameters.enableImageTypes = Self.cardImages
+        return await wholeList(parameters) ?? []
+    }
+
+    /// Every episode. That's a long list, so it's read only at home. Elsewhere the server finds episodes by name.
+    private func everyEpisode() async -> [BaseItemDto] {
+        var parameters = searchedVideo([.episode])
+        parameters.fields = [.primaryImageAspectRatio]
+        parameters.enableImageTypes = [.primary, .thumb]
+        parameters.isMissing = false
+        return await wholeList(parameters, only: NetworkConditions.shared.isHome) ?? []
+    }
+
+    /// What every whole list of films or shows asks for.
+    private func searchedVideo(_ types: [BaseItemKind]) -> Paths.GetItemsParameters {
+        var parameters = Paths.GetItemsParameters(userID: userID)
+        parameters.includeItemTypes = types
+        parameters.isRecursive = true
+        parameters.sortBy = [.sortName]
+        parameters.enableUserData = true
+        parameters.imageTypeLimit = 1
+        parameters.enableTotalRecordCount = false
+        return parameters
     }
 
     private func musicFinds() async -> [LibraryFind] {
