@@ -8,14 +8,17 @@ options:
   xcodeVersion: "26.0"
   createIntermediateGroups: true
 
+# Reads the signing team from Config/Local.xcconfig, which scripts/generate.sh writes and git ignores.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+
 settings:
   base:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "7"
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
-    # Your own team: pick your Apple ID under Signing & Capabilities in Xcode, or set it here.
-    DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 
 packages:
