@@ -69,6 +69,26 @@ import Testing
         #expect(found.map(\.partIDs) == books.map { book in (0..<3).map { "part-\(book)-\($0)" } })
     }
 
+    /// The Music tab lists every music playlist, in order, and leaves out the ones of books.
+    @Test func musicPlaylistsKeepTheirOrderAndLeaveOutBooks() async throws {
+        let host = "music-playlist-names.example.com"
+        let ids = (0..<5).map { String(repeating: String($0), count: 32) }
+        let lists = ids.map { #"{"Id":"\#($0)","Type":"Playlist","Name":"List \#($0.prefix(1))"}"# }
+        StubURLProtocol.stub(
+            "\(host):443", path: "/Items", .json(200, #"{"Items":[\#(lists.joined(separator: ","))]}"#))
+        StubURLProtocol.stub(
+            "\(host):443", path: "/UserViews",
+            .json(200, #"{"Items":[{"Id":"\#(Self.music)","CollectionType":"music"}]}"#))
+        for (index, id) in ids.enumerated() {
+            let type = index == 0 || index == 3 ? "AudioBook" : "Audio"
+            StubURLProtocol.stub(
+                "\(host):443", path: "/Playlists/\(id)/Items",
+                .json(200, #"{"Items":[{"Id":"song-\#(index)","Type":"\#(type)"}]}"#))
+        }
+        let found = try await library(on: host).musicPlaylists()
+        #expect(found.map(\.name) == ["List 1", "List 2", "List 4"])
+    }
+
     /// A series has its own name and books in the playlist's order, a book in many files counting once.
     @Test func seriesPairEachNameWithItsBooks() {
         let books = ["one", "two", "three"].map { name in

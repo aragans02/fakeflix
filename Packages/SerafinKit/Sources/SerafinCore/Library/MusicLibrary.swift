@@ -113,15 +113,16 @@ extension LibraryRepository {
         let all = try await musicQuery(parameters).filter { $0.mediaType == nil || $0.mediaType == .audio }
         let musicFolders = Set(try await audioViews(.music).compactMap(\.id))
         // Every playlist is checked at once: one after another, each costs a round trip to the server.
-        let isMusic = try await withThrowingTaskGroup(of: (Int, Bool).self) { group in
-            for (index, playlist) in all.enumerated() {
-                group.addTask { (index, try await self.isMusic(playlist, folders: musicFolders)) }
+        // Answers go by the playlist's ID, not its place in the list: see ``bookPlaylists()``.
+        let music = try await withThrowingTaskGroup(of: String?.self) { group in
+            for id in all.compactMap(\.id) {
+                group.addTask { try await self.isMusic(id, folders: musicFolders) ? id : nil }
             }
-            var found = [Bool](repeating: false, count: all.count)
-            for try await (index, music) in group { found[index] = music }
+            var found = Set<String>()
+            for try await id in group { if let id { found.insert(id) } }
             return found
         }
-        return all.indices.filter { isMusic[$0] }.map { all[$0] }
+        return all.filter { $0.id.map(music.contains) ?? false }
     }
 
     /// A playlist's first entry, which says what kind of playlist it is, or nil for an empty one.
@@ -139,8 +140,7 @@ extension LibraryRepository {
     }
 
     /// Whether a playlist holds music: empty, or starting with a song (not an audiobook) inside a music library.
-    private func isMusic(_ playlist: BaseItemDto, folders: Set<String>) async throws -> Bool {
-        guard let id = playlist.id else { return false }
+    private func isMusic(_ id: String, folders: Set<String>) async throws -> Bool {
         let first: BaseItemDto?
         do {
             first = try await firstEntry(of: id)
@@ -167,19 +167,22 @@ extension LibraryRepository {
         parameters.fields = Self.musicListFields + [.childCount]
         let playlists = try await musicQuery(parameters)
         // Every playlist is looked at at once, rather than one round trip after another. Only its first entry is read
-        // before it's known to hold books, since music playlists can be hundreds of songs long. Each task makes the
-        // whole of its answer, name and books together, so one playlist's name can't end up on another's books.
-        let found = try await withThrowingTaskGroup(of: (Int, BookPlaylist?).self) { group in
-            for (index, playlist) in playlists.enumerated() {
+        // before it's known to hold books, since music playlists can be hundreds of songs long.
+        //
+        // Answers go by the playlist's ID, not its place in the list. Optimised builds with Xcode 27 gave every task
+        // the place of the first playlist when it came from `enumerated()` over these large items, which left one
+        // series, with the first one's name on another's books.
+        let found = try await withThrowingTaskGroup(of: BookPlaylist?.self) { group in
+            for playlist in playlists {
                 guard let id = playlist.id else { continue }
                 let name = playlist.name ?? ""
-                group.addTask { (index, try await self.bookPlaylist(id: id, name: name)) }
+                group.addTask { try await self.bookPlaylist(id: id, name: name) }
             }
-            var read: [Int: BookPlaylist] = [:]
-            for try await (index, playlist) in group { read[index] = playlist }
+            var read: [String: BookPlaylist] = [:]
+            for try await playlist in group { if let playlist { read[playlist.id] = playlist } }
             return read
         }
-        return found.sorted { $0.key < $1.key }.map(\.value)
+        return playlists.compactMap(\.id).compactMap { found[$0] }
     }
 
     /// The playlist `id` with the book files it holds, or nil when it doesn't start with a book or has gone.

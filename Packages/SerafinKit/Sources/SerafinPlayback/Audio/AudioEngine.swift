@@ -1374,36 +1374,28 @@ public enum AudioFailure: Sendable, Hashable {
         }
     }
 
-    private func details(of parts: [BaseItemDto]) async -> [BaseItemDto] {
+    func details(of parts: [BaseItemDto]) async -> [BaseItemDto] {
         let client = client
         let userID = userID
-        return await withTaskGroup(of: (Int, BaseItemDto?).self) { group in
-            var detailed = parts
-            var answered = Set<Int>()
+        // Answers go by the part's ID, not its place in the book: optimised builds with Xcode 27 can give every task
+        // the first part's place, which would put another part's audio there.
+        return await withTaskGroup(of: BaseItemDto?.self) { group in
+            var answered: [String: BaseItemDto] = [:]
             var asked = 0
-            for (offset, part) in parts.enumerated() {
-                guard let id = part.id, ItemID.isPlain(id) else { continue }
+            for id in parts.compactMap(\.id) where ItemID.isPlain(id) {
                 // Four at a time, so a book in many parts leaves room for its own stream.
-                if asked >= 4, let (done, item) = await group.next(), let item {
-                    detailed[done] = item
-                    answered.insert(done)
-                }
+                if asked >= 4, let item = await group.next() ?? nil, let done = item.id { answered[done] = item }
                 if Task.isCancelled { break }
                 asked += 1
-                group.addTask {
-                    (offset, try? await client.send(Paths.getItem(itemID: id, userID: userID)).value)
-                }
+                group.addTask { try? await client.send(Paths.getItem(itemID: id, userID: userID)).value }
             }
-            for await (offset, item) in group {
-                if let item {
-                    detailed[offset] = item
-                    answered.insert(offset)
-                }
+            for await item in group {
+                if let item, let done = item.id { answered[done] = item }
             }
-            for offset in detailed.indices where !answered.contains(offset) {
-                if let id = detailed[offset].id, let saved = savedDetails?(id) { detailed[offset] = saved }
+            return parts.map { part in
+                guard let id = part.id else { return part }
+                return answered[id] ?? savedDetails?(id) ?? part
             }
-            return detailed
         }
     }
 
