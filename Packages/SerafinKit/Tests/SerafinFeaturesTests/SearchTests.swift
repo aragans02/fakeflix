@@ -1,6 +1,7 @@
 import Foundation
 import JellyfinAPI
 import SerafinCore
+import SerafinDesign
 import Testing
 
 @testable import SerafinFeatures
