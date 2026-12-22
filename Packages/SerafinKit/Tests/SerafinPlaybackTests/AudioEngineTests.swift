@@ -64,6 +64,42 @@ import Testing
         #expect(audio.canGoNext)
     }
 
+    @Test func theCarSetsShuffleAndRepeatRatherThanFlippingThem() throws {
+        let audio = try engine()
+        defer { audio.stop() }
+        audio.play(songs: songs(1...4))
+        audio.setShuffled(true)
+        audio.setShuffled(true)
+        #expect(audio.isShuffled)
+        audio.setShuffled(false)
+        #expect(audio.queue.map(\.id) == [1, 2, 3, 4].map(id))
+        audio.setRepeat(.one)
+        #expect(audio.repeatMode == .one)
+        audio.setRepeat(.off)
+        #expect(audio.canGoNext)
+    }
+
+    @Test func newDetailsFromTheServerReplaceTheOnesASongWasQueuedWith() throws {
+        let audio = try engine()
+        defer { audio.stop() }
+        audio.play(songs: songs(1...3))
+        audio.setShuffled(true)
+        var renamed = song(2)
+        renamed.name = "Renamed"
+        audio.take(renamed)
+        #expect(audio.queue.first { $0.id == id(2) }?.name == "Renamed")
+        #expect(audio.current?.id == id(1))
+        audio.setShuffled(false)
+        #expect(audio.queue.map(\.name) == ["Song 1", "Renamed", "Song 3"])
+    }
+
+    @Test func aSongOnACompilationNamesItsOwnArtists() {
+        #expect(
+            AudioEngine.artists(of: BaseItemDto(albumArtist: "Various Artists", artists: ["Holst", "Elgar"]))
+                == "Holst, Elgar")
+        #expect(AudioEngine.artists(of: BaseItemDto(albumArtist: "Holst", artists: [])) == "Holst")
+    }
+
     @Test func aCallPausesAndTheMusicCarriesOnAfterwards() throws {
         let audio = try engine()
         defer { audio.stop() }

@@ -46,6 +46,12 @@ public struct Artwork: Sendable {
         return components.string ?? path
     }
 
+    /// What tells the picture `item` shows in `role` from any other: whose it is and its tag, which changes when the
+    /// picture is changed on the server. Songs of one album share it. Nil when there's no such picture.
+    public static func pictureID(_ role: ImageRole, of item: BaseItemDto) -> String? {
+        ImageURLs.source(role, of: item).map { "\($0.itemID)/\($0.type.rawValue)/\($0.tag)" }
+    }
+
     /// The request for `item`'s image in `role`, drawn `width` points wide on a screen of `scale`, or nil when the
     /// item and its show have no such image.
     ///

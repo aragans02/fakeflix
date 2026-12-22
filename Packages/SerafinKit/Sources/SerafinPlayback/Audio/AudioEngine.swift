@@ -138,6 +138,12 @@ public enum AudioFailure: Sendable, Hashable {
     /// Looks for the address the server answers at now, when a stream has stopped coming, as after leaving home with
     /// music on. A server that has moved comes back through ``reconnect(client:artwork:)`` before this returns.
     public var findServer: (@MainActor () async -> Void)?
+    /// Whether a song is one of the listener's favourites, and what makes it one or stops it being one: for the like
+    /// button that the car's Now Playing screen can offer.
+    public var isFavourite: (@MainActor (BaseItemDto) -> Bool)?
+    public var toggleFavourite: (@MainActor (BaseItemDto) -> Void)?
+    /// What that button is called, in the listener's language.
+    public var favouriteTitle = ""
     /// Whether the current item's listen has been counted.
     private var listenCounted = false
 
@@ -235,7 +241,9 @@ public enum AudioFailure: Sendable, Hashable {
     @ObservationIgnored private var systemWatches: [any NSObjectProtocol] = []
     #if canImport(UIKit)
         @ObservationIgnored private var nowPlaying: MPNowPlayingSession?
-        @ObservationIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
+        /// The covers of what's playing and what follows, by ``Artwork/pictureID(_:of:)``.
+        @ObservationIgnored private var covers: [String: MPMediaItemArtwork] = [:]
+        @ObservationIgnored private var coverTasks: [String: Task<Void, Never>] = [:]
     #endif
 
     /// Creates the player for one signed-in account.
@@ -272,6 +280,8 @@ public enum AudioFailure: Sendable, Hashable {
         movedSinceLoad = true
         // The song waiting to follow was asked for at the last address.
         if fadeTask == nil { clearUpNext() }
+        // So was a cover that hasn't come.
+        if let current { loadArtwork(for: current, again: true) }
         if let reporter { Task { await reporter.move(to: client) } }
         // A queue that couldn't be read at the last address may be readable here.
         if !isActive { Task { await restoreMusicSession() } }
@@ -310,6 +320,13 @@ public enum AudioFailure: Sendable, Hashable {
                         guard let self, self.isPlaying else { return }
                         self.pause()
                     }
+                })
+            // The song's name or cover may have changed on the server while the app was away.
+            systemWatches.append(
+                centre.addObserver(
+                    forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refreshDetails() }
                 })
         #endif
     }
@@ -386,18 +403,36 @@ public enum AudioFailure: Sendable, Hashable {
             index = 0
             isShuffled = true
         }
-        saveMusicSession()
+        queueChanged()
+    }
+
+    /// Turns shuffle on or off, as from the car. Nothing changes when it's already that way.
+    public func setShuffled(_ shuffled: Bool) {
+        if shuffled != isShuffled { toggleShuffle() }
     }
 
     /// Off, then the whole queue, then one song, then off again.
     public func cycleRepeat() {
-        repeatMode =
+        let next: AudioRepeat =
             switch repeatMode {
             case .off: .all
             case .all: .one
             case .one: .off
             }
+        setRepeat(next)
+    }
+
+    /// Sets what happens at the end of the queue, as from the car.
+    public func setRepeat(_ mode: AudioRepeat) {
+        guard kind == .music else { return }
+        repeatMode = mode
+        queueChanged()
+    }
+
+    /// Saves the queue after a change to it, and shows its new length and place in Now Playing.
+    private func queueChanged() {
         saveMusicSession()
+        updateNowPlaying()
     }
 
     /// Takes a song out of the queue. The one playing stays.
@@ -410,7 +445,7 @@ public enum AudioFailure: Sendable, Hashable {
             if let place = unshuffled?.firstIndex(where: { $0.id == removed.id }) { unshuffled?.remove(at: place) }
         }
         index -= before
-        saveMusicSession()
+        queueChanged()
     }
 
     /// Moves songs in the queue, keeping the one playing playing.
@@ -421,7 +456,7 @@ public enum AudioFailure: Sendable, Hashable {
         places.move(fromOffsets: source, toOffset: destination)
         queue.move(fromOffsets: source, toOffset: destination)
         index = places.firstIndex(of: index) ?? index
-        saveMusicSession()
+        queueChanged()
     }
 
     /// Plays a book where the listener left off, or from `chapter` when one is given.
@@ -543,7 +578,7 @@ public enum AudioFailure: Sendable, Hashable {
             let place = original.firstIndex { $0.id == current?.id }.map { $0 + 1 } ?? original.count
             unshuffled?.insert(contentsOf: songs, at: place)
         }
-        saveMusicSession()
+        queueChanged()
     }
 
     /// Adds songs to the end of the queue.
@@ -551,7 +586,7 @@ public enum AudioFailure: Sendable, Hashable {
         guard kind == .music, isActive else { return play(songs: songs) }
         queue.append(contentsOf: songs)
         unshuffled?.append(contentsOf: songs)
-        saveMusicSession()
+        queueChanged()
     }
 
     // MARK: - Controls
@@ -789,6 +824,8 @@ public enum AudioFailure: Sendable, Hashable {
         wasInterrupted = false
         failure = nil
         quality = nil
+        source = nil
+        forgetCovers(except: [])
         position = .zero
         duration = .zero
         bookID = nil
@@ -837,6 +874,8 @@ public enum AudioFailure: Sendable, Hashable {
         }
         let (item, session) = made
         player.volume = volumeLevel
+        // Named before it's on, so Now Playing never shows the last song's name or cover for this one.
+        describe(item, as: newIndex)
         player.replaceCurrentItem(with: item)
         attachEqualiser(to: item)
         watchEnd(of: item)
@@ -862,7 +901,7 @@ public enum AudioFailure: Sendable, Hashable {
         }
         updateNowPlaying()
         loadArtwork(for: queue[newIndex])
-        loadQuality(of: id, converting: converting)
+        loadDetails(of: id, converting: converting)
     }
 
     /// Waits for `item` to be ready, since a jump before that is dropped, moves it to `start`, then plays it unless
@@ -962,6 +1001,8 @@ public enum AudioFailure: Sendable, Hashable {
         standby.replaceCurrentItem(with: item)
         attachEqualiser(to: item)
         upNext = UpNext(index: following, id: id, item: item, session: session)
+        describe(item, as: following)
+        loadArtwork(for: queue[following])
     }
 
     /// Starts the crossfade once the song is within its length of the end, with the next song ready.
@@ -993,14 +1034,16 @@ public enum AudioFailure: Sendable, Hashable {
         pendingStart = nil
         readinessWatch?.cancel()
         active = 1 - active
-        #if canImport(UIKit)
-            if let nowPlaying {
-                nowPlaying.removePlayer(outgoing)
-                nowPlaying.addPlayer(player)
-            }
-        #endif
         failure = nil
         index = upNext.index
+        describe(upNext.item, as: index)
+        #if canImport(UIKit)
+            if let nowPlaying {
+                // In this order, so the session always has a player: without one, Now Playing can blink or close.
+                nowPlaying.addPlayer(player)
+                nowPlaying.removePlayer(outgoing)
+            }
+        #endif
         listenCounted = false
         position = .zero
         duration = Self.runTime(of: queue[index])
@@ -1018,7 +1061,7 @@ public enum AudioFailure: Sendable, Hashable {
         lastReport = .now
         updateNowPlaying()
         loadArtwork(for: queue[index])
-        loadQuality(of: upNext.id, converting: false)
+        loadDetails(of: upNext.id, converting: false)
         saveMusicSession()
         if seconds > 0 {
             fade(from: outgoing, over: seconds)
@@ -1386,10 +1429,22 @@ public enum AudioFailure: Sendable, Hashable {
         return chapters
     }
 
-    // MARK: - Quality
+    // MARK: - Details from the server
 
-    private func loadQuality(of itemID: String, converting: Bool) {
+    /// Reads the item that has just started afresh, for its quality and in case its name, artists or cover have
+    /// changed on the server since the list it was played from was loaded.
+    private func loadDetails(of itemID: String, converting: Bool) {
         quality = nil
+        fetchDetails(of: itemID, converting: converting)
+    }
+
+    /// Reads the current item again, as when the app comes back to the screen.
+    private func refreshDetails() {
+        guard let id = current?.id else { return }
+        fetchDetails(of: id, converting: isConverting)
+    }
+
+    private func fetchDetails(of itemID: String, converting: Bool) {
         let client = client
         let userID = userID
         Task { [weak self] in
@@ -1397,7 +1452,21 @@ public enum AudioFailure: Sendable, Hashable {
                 let self, self.current?.id == itemID
             else { return }
             self.quality = Self.quality(of: item, converting: converting || self.isConverting)
+            self.take(item)
         }
+    }
+
+    /// Puts the server's latest details of an item in the queue in place of the ones it was queued with, and shows
+    /// them wherever it's playing.
+    func take(_ item: BaseItemDto) {
+        guard let id = item.id else { return }
+        for place in queue.indices where queue[place].id == id { queue[place] = item }
+        if let places = unshuffled?.indices {
+            for place in places where unshuffled?[place].id == id { unshuffled?[place] = item }
+        }
+        guard current?.id == id else { return }
+        updateNowPlaying()
+        loadArtwork(for: item)
     }
 
     static func quality(of item: BaseItemDto, converting: Bool) -> AudioQuality? {
@@ -1505,42 +1574,105 @@ public enum AudioFailure: Sendable, Hashable {
 
     // MARK: - Now Playing
 
-    private func loadArtwork(for item: BaseItemDto) {
+    /// Loads an item's cover for Now Playing, unless it's here already, as between two songs of one album. A cover
+    /// that doesn't come is asked for a few more times, since a car often starts out on a poor connection. `again`
+    /// gives up on a request already made, as when the server has moved.
+    private func loadArtwork(for item: BaseItemDto, again: Bool = false) {
         #if canImport(UIKit)
-            nowPlayingArtwork = nil
-            guard let artwork else { return }
-            Task { [weak self] in
-                guard let data = try? await artwork.data(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1),
-                    let image = UIImage(data: data), let self, self.current?.id == item.id
-                else { return }
-                self.nowPlayingArtwork = Self.artwork(of: image)
-                self.updateNowPlaying()
+            let wanted = [current, upNext.flatMap { queue[safe: $0.index] }].compactMap { $0.flatMap(Self.coverID) }
+            forgetCovers(except: Set(wanted))
+            guard let id = Self.coverID(item), covers[id] == nil else { return }
+            if again { coverTasks.removeValue(forKey: id)?.cancel() }
+            guard coverTasks[id] == nil else { return }
+            // A book's cover keeps its own shape; a song's is square, as it is in the app.
+            let isSquare = kind == .music
+            coverTasks[id] = Task { [weak self] in
+                for wait in [0, 2, 8, 30, 60] {
+                    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                    guard !Task.isCancelled, let artwork = self?.artwork else { break }
+                    let data = try? await artwork.data(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1)
+                    guard let data, let image = await Self.cover(from: data, square: isSquare) else { continue }
+                    guard !Task.isCancelled, let self else { return }
+                    self.covers[id] = Self.artwork(of: image)
+                    self.coverTasks[id] = nil
+                    self.updateNowPlaying()
+                    if let upNext = self.upNext { self.describe(upNext.item, as: upNext.index) }
+                    return
+                }
+                if !Task.isCancelled { self?.coverTasks[id] = nil }
             }
         #endif
     }
 
+    /// Lets go of every cover, loaded or on its way, but the ones in `kept`.
+    private func forgetCovers(except kept: Set<String>) {
+        #if canImport(UIKit)
+            covers = covers.filter { kept.contains($0.key) }
+            for (id, task) in coverTasks where !kept.contains(id) {
+                task.cancel()
+                coverTasks[id] = nil
+            }
+        #endif
+    }
+
+    /// Tells Now Playing what's on, on the Lock Screen, in Control Center and in the car.
     private func updateNowPlaying() {
         #if canImport(UIKit)
-            guard let item = current, let playerItem = player.currentItem else { return }
-            var info: [String: Any] = [MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue]
+            guard isActive, let playerItem = player.currentItem else { return }
+            describe(playerItem, as: index)
+            configureCommands()
+        #endif
+    }
+
+    /// Gives a player item the details that Now Playing shows while it's on: those of the queue's item at `place`.
+    private func describe(_ playerItem: AVPlayerItem, as place: Int) {
+        #if canImport(UIKit)
+            guard let item = queue[safe: place] else { return }
+            var info: [String: Any] = [
+                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
+            ]
+            // What tells one item from the next, so a new song is never taken for a change to the last one.
+            if let id = item.id {
+                info[MPNowPlayingInfoPropertyExternalContentIdentifier] = id
+                if let number = UInt64(id.filter { $0 != "-" }.prefix(16), radix: 16) {
+                    info[MPMediaItemPropertyPersistentID] = NSNumber(value: number)
+                }
+            }
             switch kind {
             case .music:
                 info[MPMediaItemPropertyTitle] = item.name ?? ""
-                info[MPMediaItemPropertyArtist] = item.albumArtist ?? item.artists?.first ?? ""
+                info[MPMediaItemPropertyArtist] = Self.artists(of: item)
                 info[MPMediaItemPropertyAlbumTitle] = item.album ?? ""
+                info[MPNowPlayingInfoPropertyPlaybackQueueIndex] = place
+                info[MPNowPlayingInfoPropertyPlaybackQueueCount] = queue.count
             case .audiobook:
                 info[MPMediaItemPropertyTitle] = currentChapter?.title ?? bookTitle ?? item.name ?? ""
                 info[MPMediaItemPropertyArtist] = bookAuthor ?? ""
                 info[MPMediaItemPropertyAlbumTitle] = bookTitle ?? ""
                 info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate
+                if let chapter = currentChapter, let number = chapters.firstIndex(of: chapter) {
+                    info[MPNowPlayingInfoPropertyChapterNumber] = number
+                    info[MPNowPlayingInfoPropertyChapterCount] = chapters.count
+                }
             }
-            if duration > .zero {
-                info[MPMediaItemPropertyPlaybackDuration] = Double(Ticks.from(duration)) / Double(Ticks.perSecond)
+            let length = place == index && duration > .zero ? duration : Self.runTime(of: item)
+            if length > .zero {
+                info[MPMediaItemPropertyPlaybackDuration] = Double(Ticks.from(length)) / Double(Ticks.perSecond)
             }
-            info[MPMediaItemPropertyArtwork] = nowPlayingArtwork
+            info[MPMediaItemPropertyArtwork] = Self.coverID(item).flatMap { covers[$0] }
             playerItem.nowPlayingInfo = info
-            configureCommands()
         #endif
+    }
+
+    /// Who sings a song: everyone the song itself names, or else its album's artist. A song on a compilation has its
+    /// own artists rather than "Various Artists".
+    public static func artists(of song: BaseItemDto) -> String {
+        let names = (song.artists ?? []).filter { !$0.isEmpty }
+        return names.isEmpty ? song.albumArtist ?? "" : names.joined(separator: ", ")
+    }
+
+    private static func coverID(_ item: BaseItemDto) -> String? {
+        Artwork.pictureID(.poster, of: item)
     }
 
     #if canImport(UIKit)
@@ -1548,6 +1680,23 @@ public enum AudioFailure: Sendable, Hashable {
         /// main actor: a handler made on the main actor would trap when called from there.
         nonisolated private static func artwork(of image: UIImage) -> MPMediaItemArtwork {
             MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        }
+
+        /// The picture in `data`, away from the main actor. When `square`, the middle of a picture of another shape,
+        /// which the car would otherwise show with bars beside it.
+        nonisolated private static func cover(from data: Data, square: Bool) async -> UIImage? {
+            await Task.detached(priority: .userInitiated) {
+                guard let image = UIImage(data: data) else { return nil }
+                let side = min(image.size.width, image.size.height)
+                guard square, side > 0, max(image.size.width, image.size.height) > side * 1.01 else { return image }
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+                    image.draw(
+                        at: CGPoint(x: (side - image.size.width) / 2, y: (side - image.size.height) / 2))
+                }
+            }.value
         }
 
         /// Makes the session the one the Lock Screen shows. Its completion runs on a system queue, so it's set up
@@ -1604,6 +1753,31 @@ public enum AudioFailure: Sendable, Hashable {
                 Task { @MainActor in self?.setRate(rate) }
                 return .success
             }
+            commands.changeShuffleModeCommand.addTarget { @Sendable [weak self] event in
+                guard let event = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+                let isOn = event.shuffleType != .off
+                Task { @MainActor in self?.setShuffled(isOn) }
+                return .success
+            }
+            commands.changeRepeatModeCommand.addTarget { @Sendable [weak self] event in
+                guard let event = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+                let mode: AudioRepeat =
+                    switch event.repeatType {
+                    case .one: .one
+                    case .all: .all
+                    default: .off
+                    }
+                Task { @MainActor in self?.setRepeat(mode) }
+                return .success
+            }
+            commands.likeCommand.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.kind == .music, let song = self.current else { return }
+                    self.toggleFavourite?(song)
+                    self.favouritesChanged()
+                }
+                return .success
+            }
             nowPlaying = session
             return session
         }
@@ -1611,7 +1785,7 @@ public enum AudioFailure: Sendable, Hashable {
         private func configureCommands() {
             let commands = nowPlayingSession().remoteCommandCenter
             let isBook = kind == .audiobook
-            commands.nextTrackCommand.isEnabled = !isBook
+            commands.nextTrackCommand.isEnabled = !isBook && canGoNext
             commands.previousTrackCommand.isEnabled = !isBook
             commands.skipForwardCommand.isEnabled = isBook
             commands.skipBackwardCommand.isEnabled = isBook
@@ -1619,8 +1793,26 @@ public enum AudioFailure: Sendable, Hashable {
             commands.skipForwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipForwardSeconds)]
             commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipBackSeconds)]
             commands.changePlaybackRateCommand.isEnabled = isBook
+            // Shown as on or off, wherever they were changed.
+            commands.changeShuffleModeCommand.isEnabled = !isBook
+            commands.changeShuffleModeCommand.currentShuffleType = isShuffled ? .items : .off
+            commands.changeRepeatModeCommand.isEnabled = !isBook
+            commands.changeRepeatModeCommand.currentRepeatType =
+                switch repeatMode {
+                case .off: .off
+                case .all: .all
+                case .one: .one
+                }
+            commands.likeCommand.isEnabled = !isBook && toggleFavourite != nil
+            commands.likeCommand.localizedTitle = favouriteTitle
+            commands.likeCommand.isActive = current.flatMap { isFavourite?($0) } ?? false
         }
     #endif
+
+    /// Shows whether the song is a favourite after that has changed anywhere in the app.
+    public func favouritesChanged() {
+        updateNowPlaying()
+    }
 }
 
 /// Tells the server where one item's playback is, one report at a time and in order, so a progress report can't
