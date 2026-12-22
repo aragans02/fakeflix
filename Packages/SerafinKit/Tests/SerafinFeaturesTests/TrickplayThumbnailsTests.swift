@@ -192,7 +192,7 @@ private actor TileServer {
         scrubber.prepare(.seconds(150))
 
         try await waitUntil { scrubber.image(.seconds(150)) != nil }
-        #expect(thumbnails.tiles.keys.sorted() == [0, 1])
+        try await waitUntil { thumbnails.tiles.keys.sorted() == [0, 1] }
     }
 
     @Test func thumbnailsComeFromWhatsSavedOrNothing() throws {
