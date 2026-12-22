@@ -289,6 +289,32 @@ const hue = text => {
 };
 const imageURL = (item, width) => item?.img && `${base}/img/${item.img}?w=${width}${item.tag ? `&tag=${encodeURIComponent(item.tag)}` : ''}`;
 
+/** How much to enlarge a picture that is a square cover with plain bars around it, or 0 when it has none. As CoverTrim
+ * does in the app: pictures from video sites have the bars in the file. */
+function withoutBars(image, ratio) {
+  const side = 96, canvas = el('canvas', { width: side, height: side });
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.drawImage(image, 0, 0, side, side);
+  let data;
+  try { ({ data } = context.getImageData(0, 0, side, side)); } catch { return 0; }
+  const wide = ratio > 1, long = wide ? ratio : 1 / ratio;
+  const colour = (line, across) => { const at = (wide ? across * side + line : line * side + across) * 4; return [data[at], data[at + 1], data[at + 2]]; };
+  const plain = colours => {
+    const mean = [0, 1, 2].map(i => colours.reduce((sum, c) => sum + c[i], 0) / colours.length);
+    return colours.filter(c => c.some((v, i) => Math.abs(v - mean[i]) > 18)).length * 50 <= colours.length;
+  };
+  const all = Array.from({ length: side }, (_, i) => i);
+  let edge = 0;
+  while (edge < side / 4 && plain(all.map(l => colour(l, edge))) && plain(all.map(l => colour(l, side - 1 - edge)))) edge++;
+  for (const inset of edge ? [edge, 0] : [0]) {
+    const short = 1 - 2 * inset / side, bar = Math.floor((1 - short / long) / 2 * side) - 1;
+    if (bar < 2) continue;
+    const across = all.slice(inset, side - inset);
+    if ([all.slice(0, bar), all.slice(side - bar)].every(lines => plain(lines.flatMap(l => across.map(a => colour(l, a)))))) return 1.01 / short;
+  }
+  return 0;
+}
+
 function cover(item, width = 160, symbol = 'music') {
   const box = el('div.cover', icon(item?.type === 'artist' ? 'mic-vocal' : item?.type === 'playlist' ? 'list-music' : symbol));
   if (item?.type === 'artist') box.classList.add('artist');
@@ -298,10 +324,9 @@ function cover(item, width = 160, symbol = 'music') {
     image.onload = () => {
       // A cover that isn't square, such as a book's, shows whole; an artist's photo is cropped to its circle.
       const ratio = image.naturalWidth / image.naturalHeight;
-      if (item.type !== 'artist' && (ratio < .92 || ratio > 1.09)) {
-        box.classList.add('whole', ratio > 1 ? 'wide' : 'tall');
-        box.style.setProperty('--ratio', ratio);
-      }
+      // One with bars on every side is enlarged until they're outside too.
+      const bars = item.type !== 'artist' && (ratio < .92 || ratio > 1.09) && withoutBars(image, ratio);
+      if (bars) image.style.transform = `scale(${bars})`;
       image.classList.add('in');
     };
     image.onerror = () => image.remove();

@@ -197,9 +197,13 @@ struct AudioPlayerView: View {
                     topBar
                         .padding(.top, 8)
                     Spacer(minLength: 0)
+                    // First call on the space, which the stack would otherwise share out evenly with the spacers,
+                    // leaving the cover smaller than the screen has room for.
                     centrePiece
+                        .layoutPriority(1)
                     Spacer(minLength: 0)
                     titles
+                        .fixedSize(horizontal: false, vertical: true)
                     scrubber
                     controls
                     bottomRow

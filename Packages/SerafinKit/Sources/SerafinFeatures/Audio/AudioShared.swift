@@ -142,13 +142,24 @@ extension MusicSearchScope {
 }
 
 /// How a cover that isn't square, such as a book's, sits in its square place. Covers near enough to square fill it.
+///
+/// Only a book's cover has a shape of its own. Music's is always a square, as it is on the Lock Screen and in the car, so
+/// a picture of another shape, such as a video's thumbnail, is cropped to its middle.
 enum CoverShape {
     /// Whole, over a blurred preview of itself that fills the square, so rows and grids stay even.
     case square
     /// Whole and in its own shape, with nothing around it, for the big cover in the player.
     case own
-    /// Cropped to fill the square: a backdrop, or a person's photo.
+    /// Cropped to fill the square: music, a backdrop, or a person's photo.
     case filled
+
+    /// The shape for `item`, whose view asked for this one.
+    func fitting(_ item: BaseItemDto?) -> CoverShape {
+        switch item?.type {
+        case .audioBook, .book: self
+        default: .filled
+        }
+    }
 
     /// Whether a picture this wide for its height is shown whole rather than cropped to the square. A few per cent off
     /// square is a scan's rough edge, which is better trimmed than framed.
@@ -171,8 +182,10 @@ struct AudioCover: View {
     @Environment(\.displayScale) private var scale
     @State private var width: CGFloat = 0
 
-    /// An artist's photo is cropped to its circle or tile; a cover isn't.
-    private var fitting: CoverShape { item?.type == .musicArtist ? .filled : shape }
+    /// Books keep their covers' shape, and music fills the square.
+    private var fitting: CoverShape { isBook ? shape : shape.fitting(item) }
+    /// A library can file a book as plain audio, so the view's symbol counts as well as the item's type.
+    private var isBook: Bool { symbol == "book.closed" }
 
     var body: some View {
         Color.clear
@@ -183,7 +196,9 @@ struct AudioCover: View {
                         .poster, of: item, width: pixels ?? width, scale: pixels == nil ? scale : 1)
                 {
                     LazyImage(request: request) { state in
-                        if let image = state.image {
+                        if let trimmed = state.imageContainer?.image.withoutBars(of: item, isBook: isBook) {
+                            trimmed.resizable().scaledToFill()
+                        } else if let image = state.image {
                             picture(image, size: state.imageContainer?.image.size ?? .zero, of: item)
                         } else if let blurred = BlurHash.image(.poster, of: item) {
                             // The server's blurred preview stands in until the cover arrives.
@@ -239,6 +254,21 @@ struct AudioCover: View {
     }
 }
 
+extension PlatformImage {
+    /// The square cover in this picture of `item` when the file has plain bars around it, or nil when it has none.
+    /// A tall book's cover is left as it is: a plain band at its top and bottom is its design.
+    fileprivate func withoutBars(of item: BaseItemDto, isBook: Bool = false) -> Image? {
+        #if canImport(UIKit)
+            guard item.type != .musicArtist, imageOrientation == .up, let cgImage else { return nil }
+            if isBook || item.type == .audioBook || item.type == .book, size.height > size.width { return nil }
+            return CoverTrim.trimmed(cgImage, id: Artwork.pictureID(.poster, of: item))
+                .map { Image(decorative: $0, scale: 1) }
+        #else
+            return nil
+        #endif
+    }
+}
+
 /// The cover of what's playing, as a SwiftUI image, for the mini player, with which picture it is.
 struct NowPlayingThumbnail {
     let id: String
@@ -251,7 +281,7 @@ struct NowPlayingThumbnail {
             let image = try? await artwork.pipeline.image(for: request)
         else { return nil }
         #if canImport(UIKit)
-            return NowPlayingThumbnail(id: id, image: Image(uiImage: image))
+            return NowPlayingThumbnail(id: id, image: image.withoutBars(of: item) ?? Image(uiImage: image))
         #else
             return NowPlayingThumbnail(id: id, image: Image(nsImage: image))
         #endif
