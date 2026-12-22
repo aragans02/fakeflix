@@ -31,9 +31,15 @@ class FindIPhone(unittest.TestCase):
     def test_prefers_the_one_it_can_reach(self):
         self.assertEqual(pick(device("Away", tunnel="unavailable"), device("Mine", tunnel="connected")), "Mine")
 
+    def test_prefers_the_only_connected_one(self):
+        self.assertEqual(pick(device("Old"), device("Mine", tunnel="connected")), "Mine")
+        self.assertEqual(pick(device("Old"), device("Mine", tunnel="connected"), wanted="Old"), "Old")
+
     def test_asks_when_there_are_two(self):
         with self.assertRaisesRegex(ValueError, "One, Two"):
             pick(device("One"), device("Two"))
+        with self.assertRaisesRegex(ValueError, "One, Two"):
+            pick(device("One", tunnel="connected"), device("Two", tunnel="connected"), device("Three"))
         self.assertEqual(pick(device("One"), device("Two"), wanted="Two"), "Two")
 
     def test_says_what_to_do_when_there_is_none(self):

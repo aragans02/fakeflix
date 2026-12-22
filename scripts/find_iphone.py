@@ -9,7 +9,7 @@ import sys
 
 
 def iphones(listing):
-    """Each paired iPhone as (identifier, name, reachable)."""
+    """Each paired iPhone as (identifier, name, tunnel state)."""
     for device in listing.get("result", {}).get("devices", []):
         hardware = device.get("hardwareProperties", {})
         connection = device.get("connectionProperties", {})
@@ -19,8 +19,7 @@ def iphones(listing):
         if hardware.get("reality", "physical") != "physical":
             continue
         name = device.get("deviceProperties", {}).get("name", "iPhone")
-        # "disconnected" is an idle iPhone that will answer; "unavailable" is one that is away or off.
-        yield device["identifier"], name, connection.get("tunnelState") != "unavailable"
+        yield device["identifier"], name, connection.get("tunnelState")
 
 
 def choose(found, wanted=None):
@@ -29,7 +28,10 @@ def choose(found, wanted=None):
         found = [phone for phone in found if phone[1] == wanted]
     if not found:
         raise ValueError("no paired iPhone found. Plug it in, unlock it and tap Trust, then try again.")
-    ready = [phone for phone in found if phone[2]]
+    # "connected" is in touch with the Mac now, "disconnected" may answer, and "unavailable" is away or off.
+    ready = [phone for phone in found if phone[2] == "connected"] or [
+        phone for phone in found if phone[2] != "unavailable"
+    ]
     if not ready:
         raise ValueError(f"can't reach {found[0][1]}. Unlock it, and plug it in or join the Mac's Wi-Fi.")
     if len(ready) > 1:
