@@ -30,6 +30,8 @@ enum WebSpelling {
         components?.queryItems = [
             URLQueryItem(name: "action", value: "opensearch"), URLQueryItem(name: "format", value: "json"),
             URLQueryItem(name: "profile", value: "fuzzy"), URLQueryItem(name: "limit", value: "8"),
+            // An article's own title, not a misspelling that leads to it.
+            URLQueryItem(name: "redirects", value: "resolve"),
             URLQueryItem(name: "search", value: term),
         ]
         return components?.url
