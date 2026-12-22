@@ -111,15 +111,19 @@ private struct CarFavourites: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: session.audio.map(ObjectIdentifier.init), initial: true) {
-                session.audio?.favouriteTitle = String(
-                    localized: "Favourite", bundle: .module, comment: "Button that makes a song a favourite.")
-                session.audio?.isFavourite = { [favourites] in favourites.isFavourite($0) }
-                session.audio?.toggleFavourite = { [favourites, weak session] song in
-                    favourites.toggle(song, library: session?.library)
-                }
-            }
+            .onChange(of: session.audio.map(ObjectIdentifier.init), initial: true) { connect(session) }
             .onChange(of: favourites.isFavourite(session.audio?.current)) { session.audio?.favouritesChanged() }
+    }
+
+    /// Gives a new player its like button. The player belongs to the session, so it holds the session weakly.
+    private func connect(_ session: AppSession) {
+        guard let audio = session.audio else { return }
+        audio.favouriteTitle = String(
+            localized: "Favourite", bundle: .module, comment: "Button that makes a song a favourite.")
+        audio.isFavourite = { [favourites] in favourites.isFavourite($0) }
+        audio.toggleFavourite = { [favourites, weak session] song in
+            favourites.toggle(song, library: session?.library)
+        }
     }
 }
 
