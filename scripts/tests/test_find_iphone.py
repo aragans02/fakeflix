@@ -17,8 +17,8 @@ def device(name, kind="iPhone", pairing="paired", tunnel="disconnected", reality
     }
 
 
-def pick(*devices, wanted=None):
-    return choose(list(iphones({"result": {"devices": list(devices)}})), wanted)[1]
+def pick(*devices, **options):
+    return choose(list(iphones({"result": {"devices": list(devices)}})), **options)[1]
 
 
 class FindIPhone(unittest.TestCase):
@@ -41,6 +41,28 @@ class FindIPhone(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "One, Two"):
             pick(device("One", tunnel="connected"), device("Two", tunnel="connected"), device("Three"))
         self.assertEqual(pick(device("One"), device("Two"), wanted="Two"), "Two")
+
+    def test_matches_either_apostrophe(self):
+        phones = device("Sam\u2019s iPhone"), device("iPhone")
+        self.assertEqual(pick(*phones, wanted="Sam\u2019s iPhone"), "Sam\u2019s iPhone")
+        self.assertEqual(pick(*phones, wanted="Sam's iPhone"), "Sam\u2019s iPhone")
+        self.assertEqual(pick(*phones, wanted="iPhone"), "iPhone")
+        with self.assertRaisesRegex(ValueError, "no iPhone called Nobody's"):
+            pick(*phones, wanted="Nobody's")
+
+    def test_uses_the_remembered_one(self):
+        self.assertEqual(pick(device("One", tunnel="connected"), device("Two"), remembered="id-Two"), "Two")
+        self.assertEqual(pick(device("One"), device("Two"), remembered="id-Two", wanted="One"), "One")
+        with self.assertRaisesRegex(ValueError, "can't reach Two"):
+            pick(device("One"), device("Two", tunnel="unavailable"), remembered="id-Two")
+        self.assertEqual(pick(device("One"), remembered="id-Sold"), "One")
+
+    def test_asks_only_when_nothing_settles_it(self):
+        def last(phones):
+            return phones[-1]
+
+        self.assertEqual(pick(device("One"), device("Two"), ask=last), "Two")
+        self.assertEqual(pick(device("One", tunnel="connected"), device("Two"), ask=last), "One")
 
     def test_says_what_to_do_when_there_is_none(self):
         with self.assertRaisesRegex(ValueError, "Plug it in"):
