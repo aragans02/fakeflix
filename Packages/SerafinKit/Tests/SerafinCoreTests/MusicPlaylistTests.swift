@@ -46,6 +46,29 @@ import Testing
         #expect(StubURLProtocol.requests(to: "\(host):443", path: "/Playlists/\(Self.music)/Items").count == 1)
     }
 
+    /// Each playlist keeps its own name and books, however many there are and whichever answers first.
+    @Test func bookPlaylistsKeepTheirOwnNamesAndBooks() async throws {
+        let host = "book-playlist-names.example.com"
+        let ids = (0..<6).map { String(repeating: String($0), count: 32) }
+        let lists = ids.map { #"{"Id":"\#($0)","Type":"Playlist","Name":"List \#($0.prefix(1))"}"# }
+        StubURLProtocol.stub(
+            "\(host):443", path: "/Items", .json(200, #"{"Items":[\#(lists.joined(separator: ","))]}"#))
+        for (index, id) in ids.enumerated() {
+            // The fourth is music, between two series.
+            let type = index == 3 ? "Audio" : "AudioBook"
+            let parts = (0..<3).map { #"{"Id":"part-\#(index)-\#($0)","Type":"\#(type)"}"# }
+            StubURLProtocol.stub(
+                "\(host):443", path: "/Playlists/\(id)/Items",
+                .json(200, #"{"Items":[\#(parts.joined(separator: ","))]}"#))
+        }
+
+        let found = try await library(on: host).bookPlaylists()
+        let books = [0, 1, 2, 4, 5]
+        #expect(found.map(\.playlist.id) == books.map { ids[$0] })
+        #expect(found.map(\.playlist.name) == books.map { "List \($0)" })
+        #expect(found.map(\.partIDs) == books.map { book in (0..<3).map { "part-\(book)-\($0)" } })
+    }
+
     /// A device that keeps adding to the log still reads it again, so it doesn't drop what others have added.
     @Test func addingToTheListenLogDoesNotKeepItLonger() {
         let cache = ListenLogCache()
