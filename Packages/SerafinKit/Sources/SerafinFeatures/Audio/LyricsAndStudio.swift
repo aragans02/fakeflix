@@ -126,7 +126,7 @@ import SwiftUI
                 .animation(.easeInOut(duration: 1.2), value: palette)
                 VStack(spacing: 28) {
                     Spacer(minLength: 0)
-                    AudioCover(item: audio.current, cornerRadius: 24)
+                    AudioCover(item: audio.current, cornerRadius: 24, pixels: Artwork.nowPlayingPixels, shape: .own)
                         .frame(maxWidth: 380)
                         .shadow(color: .black.opacity(0.45), radius: 40, y: 20)
                         .scaleEffect(audio.isPlaying ? 1 : 0.9)
@@ -134,7 +134,7 @@ import SwiftUI
                     VStack(alignment: .leading, spacing: 6) {
                         Text(audio.current?.name ?? "")
                             .font(.largeTitle.bold())
-                        Text(audio.current?.albumArtist ?? audio.current?.artists?.first ?? "")
+                        Text(audio.current.map(AudioEngine.artists(of:)) ?? "")
                             .font(.title3)
                             .opacity(0.8)
                     }
@@ -230,9 +230,14 @@ import SwiftUI
             guard let artwork, let item = audio.current,
                 let request = artwork.request(.poster, of: item, width: 120, scale: 1),
                 let image = try? await artwork.pipeline.image(for: request), let cgImage = image.cgImage
-            else { return }
+            else {
+                // No cover to take them from: the plain colours, not the last song's.
+                if !Task.isCancelled { palette = Self.fallbackPalette }
+                return
+            }
             let colours = await Task.detached(priority: .utility) { ArtworkPalette.colours(of: cgImage) }.value
-            if !colours.isEmpty { palette = colours }
+            guard !Task.isCancelled else { return }
+            palette = colours.isEmpty ? Self.fallbackPalette : colours
         }
     }
 

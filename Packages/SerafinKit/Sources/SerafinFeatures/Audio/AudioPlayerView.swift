@@ -13,14 +13,25 @@ struct AudioMiniPlayer: View {
     @Bindable var audio: AudioEngine
     @Binding var showsPlayer: Bool
     @Environment(\.artwork) private var artwork
-    @State private var thumbnail: Image?
+    @State private var thumbnail: NowPlayingThumbnail?
     @State private var swipes = 0
+
+    /// Which picture belongs to what's playing now.
+    private var pictureID: String? {
+        audio.current.flatMap { Artwork.pictureID(.poster, of: $0) }
+    }
+
+    /// The current song's cover, or its blurred preview until that loads. Never the last song's.
+    private var cover: Image? {
+        if let thumbnail, thumbnail.id == pictureID { return thumbnail.image }
+        return audio.current.flatMap { BlurHash.image(.poster, of: $0) }.map { Image(decorative: $0, scale: 1) }
+    }
 
     var body: some View {
         MiniPlayer(
             title: title,
             subtitle: subtitle,
-            artwork: thumbnail,
+            artwork: cover,
             artworkAspectRatio: 1,
             isPlaying: audio.isPlaying,
             playPause: { audio.togglePlayPause() },
@@ -40,9 +51,15 @@ struct AudioMiniPlayer: View {
         )
         .sensoryFeedback(.impact(weight: .light), trigger: swipes)
         .overlay(alignment: .bottom) { MiniPlayerProgress(audio: audio) }
-        .task(id: audio.current?.albumID ?? audio.current?.id) {
+        .task(id: pictureID) {
             guard let item = audio.current else { return }
-            thumbnail = await NowPlayingThumbnail.image(of: item, artwork: artwork)
+            let loaded = await NowPlayingThumbnail.load(item, artwork: artwork)
+            guard !Task.isCancelled else { return }
+            thumbnail = loaded
+        }
+        .task(id: audio.current?.id) {
+            guard audio.queue.indices.contains(audio.index + 1) else { return }
+            NowPlayingThumbnail.loadAhead(audio.queue[audio.index + 1], artwork: artwork)
         }
     }
 
@@ -56,7 +73,7 @@ struct AudioMiniPlayer: View {
     private var subtitle: String? {
         if let failure = audio.failure { return failure.message }
         switch audio.kind {
-        case .music: return audio.current?.albumArtist ?? audio.current?.artists?.first
+        case .music: return audio.current.map(AudioEngine.artists(of:))
         case .audiobook: return audio.currentChapter?.displayTitle ?? audio.bookAuthor
         }
     }
@@ -89,6 +106,48 @@ private struct MiniPlayerProgress: View {
                 .padding(.horizontal, 24)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A drag that only begins sideways. A SwiftUI drag on the cover would claim every direction and keep a pull down from
+/// reaching the sheet, which then couldn't be put away from there.
+private struct SidewaysPan: UIGestureRecognizerRepresentable {
+    let isEnabled: Bool
+    /// How far across the finger has moved.
+    let moved: (CGFloat) -> Void
+    /// How far across the finger moved in the end, and how fast it was going. Zero for both when interrupted.
+    let ended: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        // In the window, since the cover itself moves and turns under the finger.
+        let window = recognizer.view?.window
+        switch recognizer.state {
+        case .began, .changed: moved(recognizer.translation(in: window).x)
+        case .ended: ended(recognizer.translation(in: window).x, recognizer.velocity(in: window).x)
+        case .cancelled, .failed: ended(0, 0)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            let velocity = pan.velocity(in: pan.view?.window)
+            return abs(velocity.x) > abs(velocity.y)
         }
     }
 }
@@ -201,49 +260,42 @@ struct AudioPlayerView: View {
         } else {
             AudioCover(
                 item: audio.current, cornerRadius: 16, symbol: isBook ? "book.closed" : "music.note",
-                pixels: Artwork.nowPlayingPixels)
+                pixels: Artwork.nowPlayingPixels, shape: .own)
                 .frame(maxWidth: 340)
                 .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
                 .scaleEffect(audio.isPlaying || isBook ? 1 : 0.86)
                 .animation(.spring(.bouncy), value: audio.isPlaying)
                 .offset(x: coverOffset)
                 .rotationEffect(.degrees(Double(coverOffset / 40)))
-                .gesture(coverSwipe)
+                .gesture(
+                    SidewaysPan(isEnabled: !isBook, moved: { coverOffset = $0 }, ended: finishCoverSwipe))
                 .sensoryFeedback(.impact(weight: .light), trigger: coverSwipes)
                 .transition(.opacity)
         }
     }
 
     /// Dragging the cover sideways follows the finger; let go far enough and the next or previous song comes in from
-    /// the other side.
-    private var coverSwipe: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                guard !isBook, abs(value.translation.width) > abs(value.translation.height) else { return }
-                coverOffset = value.translation.width
-            }
-            .onEnded { value in
-                guard !isBook else { return }
-                let width = value.translation.width
-                let flung = abs(value.predictedEndTranslation.width) > 220
-                guard abs(width) > 90 || flung else {
-                    withAnimation(.spring(.snappy)) { coverOffset = 0 }
-                    return
-                }
-                let forward = width < 0
-                withAnimation(.easeIn(duration: 0.15)) { coverOffset = forward ? -420 : 420 } completion: {
-                    if forward { audio.next() } else { audio.previous() }
-                    coverSwipes += 1
-                    coverOffset = forward ? 420 : -420
-                    withAnimation(.spring(.snappy)) { coverOffset = 0 }
-                }
-            }
+    /// the other side. A drag down is the sheet's own, which puts the player away.
+    private func finishCoverSwipe(_ width: CGFloat, _ velocity: CGFloat) {
+        // A quick flick counts too, in the direction the cover was going.
+        let flung = abs(velocity) > 700 && velocity * width > 0
+        guard abs(width) > 90 || flung else {
+            withAnimation(.spring(.snappy)) { coverOffset = 0 }
+            return
+        }
+        let forward = width < 0
+        withAnimation(.easeIn(duration: 0.15)) { coverOffset = forward ? -420 : 420 } completion: {
+            if forward { audio.next() } else { audio.previous() }
+            coverSwipes += 1
+            coverOffset = forward ? 420 : -420
+            withAnimation(.spring(.snappy)) { coverOffset = 0 }
+        }
     }
 
     /// The cover, blurred over black and darker towards the controls, so white text reads over any cover, a white one
     /// included.
     private var backdrop: some View {
-        AudioCover(item: audio.current, cornerRadius: 0, pixels: Artwork.nowPlayingPixels)
+        AudioCover(item: audio.current, cornerRadius: 0, pixels: Artwork.nowPlayingPixels, shape: .filled)
             .scaledToFill()
             .blur(radius: 60)
             .opacity(0.65)
@@ -436,8 +488,8 @@ struct AudioPlayerView: View {
     private var byline: some View {
         let song = audio.current
         let parts: [String?] =
-            isBook ? [audio.bookTitle, audio.bookAuthor] : [song?.albumArtist ?? song?.artists?.first, song?.album]
-        return Text(parts.compactMap { $0 }.joined(separator: " · "))
+            isBook ? [audio.bookTitle, audio.bookAuthor] : [song.map(AudioEngine.artists(of:)), song?.album]
+        return Text(parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
             .font(.body)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -874,7 +926,7 @@ private struct QueueRow: View {
                 Text(song.name ?? "")
                     .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                     .lineLimit(1)
-                Text((song.artists ?? []).isEmpty ? (song.albumArtist ?? "") : (song.artists ?? []).joined(separator: ", "))
+                Text(AudioEngine.artists(of: song))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

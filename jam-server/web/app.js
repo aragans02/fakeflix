@@ -295,7 +295,15 @@ function cover(item, width = 160, symbol = 'music') {
   const source = imageURL(item, width);
   if (source) {
     const image = el('img', { alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
-    image.onload = () => image.classList.add('in');
+    image.onload = () => {
+      // A cover that isn't square, such as a book's, shows whole; an artist's photo is cropped to its circle.
+      const ratio = image.naturalWidth / image.naturalHeight;
+      if (item.type !== 'artist' && (ratio < .92 || ratio > 1.09)) {
+        box.classList.add('whole', ratio > 1 ? 'wide' : 'tall');
+        box.style.setProperty('--ratio', ratio);
+      }
+      image.classList.add('in');
+    };
     image.onerror = () => image.remove();
     image.src = source;
     box.append(image);
@@ -477,17 +485,21 @@ function openSheet(title, build, { tall = false, left, onclose, name = 'sheet' }
 }
 /** Drags a sheet by its top: down to close it, up to make it full height. */
 function dragSheet(node, grip, handle, grow) {
-  let from = null, moved = 0, began = 0;
+  let from = null, across = 0, moved = 0, began = 0;
   grip.addEventListener('pointerdown', event => {
     if (event.target.closest('button, input, .lyrics')) return;
-    from = event.clientY; moved = 0; began = event.timeStamp;
-    grip.setPointerCapture(event.pointerId);
+    from = event.clientY; across = event.clientX; moved = 0; began = event.timeStamp;
   });
   grip.addEventListener('pointermove', event => {
     if (from === null) return;
-    moved = event.clientY - from;
-    if (Math.abs(moved) < 6) return;
-    node.classList.add('drag');
+    const y = event.clientY - from;
+    if (!node.classList.contains('drag')) {
+      // A sideways drag is the cover's own, for changing song. Taking the pointer sooner would keep it from the cover.
+      if (Math.abs(y) < 6 || Math.abs(event.clientX - across) > Math.abs(y)) return;
+      grip.setPointerCapture(event.pointerId);
+      node.classList.add('drag');
+    }
+    moved = y;
     node.style.transform = `translateY(${Math.max(moved, -12)}px)`;
   });
   const done = event => {

@@ -141,7 +141,24 @@ extension MusicSearchScope {
     }
 }
 
-/// A square cover: an album's, a book's, or a song's album's, loaded through the shared pipeline.
+/// How a cover that isn't square, such as a book's, sits in its square place. Covers near enough to square fill it.
+enum CoverShape {
+    /// Whole, over a blurred preview of itself that fills the square, so rows and grids stay even.
+    case square
+    /// Whole and in its own shape, with nothing around it, for the big cover in the player.
+    case own
+    /// Cropped to fill the square: a backdrop, or a person's photo.
+    case filled
+
+    /// Whether a picture this wide for its height is shown whole rather than cropped to the square. A few per cent off
+    /// square is a scan's rough edge, which is better trimmed than framed.
+    func showsWhole(aspectRatio: CGFloat) -> Bool {
+        self != .filled && !(0.92...1.09).contains(aspectRatio)
+    }
+}
+
+/// An album's cover, a book's, or a song's album's, in a square, loaded through the shared pipeline. Never stretched,
+/// and never another item's: a new item starts from its own preview rather than the last one's picture.
 struct AudioCover: View {
     let item: BaseItemDto?
     var cornerRadius: CGFloat = 10
@@ -149,9 +166,13 @@ struct AudioCover: View {
     /// A fixed width in pixels to load the cover at, instead of the view's own, so views of the same item share one
     /// download, as the player's do.
     var pixels: CGFloat? = nil
+    var shape = CoverShape.square
     @Environment(\.artwork) private var artwork
     @Environment(\.displayScale) private var scale
     @State private var width: CGFloat = 0
+
+    /// An artist's photo is cropped to its circle or tile; a cover isn't.
+    private var fitting: CoverShape { item?.type == .musicArtist ? .filled : shape }
 
     var body: some View {
         Color.clear
@@ -163,7 +184,7 @@ struct AudioCover: View {
                 {
                     LazyImage(request: request) { state in
                         if let image = state.image {
-                            image.resizable().scaledToFill()
+                            picture(image, size: state.imageContainer?.image.size ?? .zero, of: item)
                         } else if let blurred = BlurHash.image(.poster, of: item) {
                             // The server's blurred preview stands in until the cover arrives.
                             Image(decorative: blurred, scale: 1).resizable().scaledToFill()
@@ -172,6 +193,8 @@ struct AudioCover: View {
                         }
                     }
                     .pipeline(artwork.pipeline)
+                    // Another picture is another view, so the last one can't show for even a moment.
+                    .id(Artwork.pictureID(.poster, of: item))
                 } else {
                     placeholder
                 }
@@ -179,6 +202,30 @@ struct AudioCover: View {
             .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityHidden(true)
+    }
+
+    /// The loaded cover in its proportions.
+    @ViewBuilder private func picture(_ image: Image, size: CGSize, of item: BaseItemDto) -> some View {
+        if size.height > 0, fitting.showsWhole(aspectRatio: size.width / size.height) {
+            let whole = image.resizable().scaledToFit()
+            if fitting == .own {
+                whole.clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+            } else {
+                whole.background {
+                    // The tiny preview rather than a live blur, which would slow a long list.
+                    Group {
+                        if let blurred = BlurHash.image(.poster, of: item) {
+                            Image(decorative: blurred, scale: 1).resizable()
+                        } else {
+                            Rectangle().fill(.surface)
+                        }
+                    }
+                    .frame(width: width, height: width)
+                }
+            }
+        } else {
+            image.resizable().scaledToFill()
+        }
     }
 
     private var placeholder: some View {
@@ -192,18 +239,31 @@ struct AudioCover: View {
     }
 }
 
-/// The cover of what's playing, as a SwiftUI image, for the mini player.
+/// The cover of what's playing, as a SwiftUI image, for the mini player, with which picture it is.
 struct NowPlayingThumbnail {
-    /// Loads a small cover for `item`.
-    @MainActor static func image(of item: BaseItemDto, artwork: Artwork?) async -> Image? {
-        guard let artwork, let request = artwork.request(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1),
+    let id: String
+    let image: Image
+
+    /// Loads a small cover for `item`, or gives nil when it has none or can't load.
+    @MainActor static func load(_ item: BaseItemDto, artwork: Artwork?) async -> NowPlayingThumbnail? {
+        guard let artwork, let id = Artwork.pictureID(.poster, of: item),
+            let request = artwork.request(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1),
             let image = try? await artwork.pipeline.image(for: request)
         else { return nil }
         #if canImport(UIKit)
-            return Image(uiImage: image)
+            return NowPlayingThumbnail(id: id, image: Image(uiImage: image))
         #else
-            return Image(nsImage: image)
+            return NowPlayingThumbnail(id: id, image: Image(nsImage: image))
         #endif
+    }
+
+    /// Loads the next song's cover while the connection is spare, so it's there when the song changes.
+    @MainActor static func loadAhead(_ item: BaseItemDto, artwork: Artwork?) {
+        guard let artwork, let id = Artwork.pictureID(.poster, of: item),
+            let request = artwork.request(
+                .poster, of: item, width: Artwork.nowPlayingPixels, scale: 1, allowsConstrainedNetwork: false)
+        else { return }
+        LoadScheduler.shared.schedule(.next, key: "next-cover-\(id)") { await artwork.prefetch([request]) }
     }
 }
 
