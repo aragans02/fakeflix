@@ -122,7 +122,7 @@ public enum AudioFailure: Sendable, Hashable {
     public private(set) var diagnostics = ""
     /// Whether the current item is being converted by the server because playing the file as it is stalled.
     public private(set) var isConverting = false
-    /// Goes up whenever the listener's place changes on the server, so screens showing progress can reload.
+    /// Goes up whenever the listener's place in a book changes on the server, so screens showing progress can reload.
     public private(set) var progressGeneration = 0
 
     /// Called with a song's ID once it has played for 30 seconds or half its length, whichever comes first, for the
@@ -132,6 +132,9 @@ public enum AudioFailure: Sendable, Hashable {
     public var localFile: (@MainActor (String) -> URL?)?
     /// A downloaded item's saved details, such as a book part's chapters, for when the server can't be asked.
     public var savedDetails: (@MainActor (String) -> BaseItemDto?)?
+    /// Looks for the address the server answers at now, when a stream has stopped coming, as after leaving home with
+    /// music on. A server that has moved comes back through ``reconnect(client:artwork:)`` before this returns.
+    public var findServer: (@MainActor () async -> Void)?
     /// Whether the current item's listen has been counted.
     private var listenCounted = false
 
@@ -141,6 +144,11 @@ public enum AudioFailure: Sendable, Hashable {
     public var isActive: Bool { current != nil }
     /// Whether there's an item after this one.
     public var hasNext: Bool { index + 1 < queue.count }
+    /// Whether ``next()`` has somewhere to go in the music queue, which starts again at its end when it repeats.
+    public var canGoNext: Bool { hasNext || (kind == .music && repeatMode != .off) }
+    /// From now until the sleep timer ends, for a countdown. Never backwards, which would crash the screen: a timer
+    /// can run out while the app is suspended, before it's had the chance to clear itself.
+    public var sleepCountdown: ClosedRange<Date>? { sleepDeadline.map { min(.now, $0)...$0 } }
 
     /// The chapter playing, in a book.
     public var currentChapter: AudioChapter? {
@@ -211,6 +219,17 @@ public enum AudioFailure: Sendable, Hashable {
     /// Counts jumps, so a slow one that lands after a newer one started is ignored.
     @ObservationIgnored private var seekNumber = 0
     @ObservationIgnored private var landedSeek = 0
+    /// Whether the last item played to its end with nothing after it.
+    @ObservationIgnored private var hasEnded = false
+    /// Whether the server is being asked where a book was left, before anything of it loads.
+    @ObservationIgnored private var isFindingPlace = false
+    /// Whether the server moved to another address after the current item was loaded from the last one.
+    @ObservationIgnored private var movedSinceLoad = false
+    /// Looks for the server again after a stream stopped coming, before trying anything else.
+    @ObservationIgnored private var recovery: Task<Void, Never>?
+    /// Whether a call or another app paused what was playing.
+    @ObservationIgnored private var wasInterrupted = false
+    @ObservationIgnored private var systemWatches: [any NSObjectProtocol] = []
     #if canImport(UIKit)
         @ObservationIgnored private var nowPlaying: MPNowPlayingSession?
         @ObservationIgnored private var nowPlayingArtwork: MPMediaItemArtwork?
@@ -239,12 +258,69 @@ public enum AudioFailure: Sendable, Hashable {
             }
             timeObservers.append(observer)
         }
+        watchSystemAudio()
     }
 
-    /// Takes the account's new connection after its server moved to another address. What plays carries on.
+    /// Takes the account's new connection after its server moved to another address. What plays carries on for as
+    /// long as its stream does, and is loaded again from the new address if that stops.
     public func reconnect(client: JellyfinClient, artwork: Artwork?) {
         self.client = client
         self.artwork = artwork
+        movedSinceLoad = true
+        // The song waiting to follow was asked for at the last address.
+        if fadeTask == nil { clearUpNext() }
+        if let reporter { Task { await reporter.move(to: client) } }
+        // A queue that couldn't be read at the last address may be readable here.
+        if !isActive { Task { await restoreMusicSession() } }
+    }
+
+    // MARK: - Calls, other apps and headphones
+
+    /// Pauses for a call or another app's audio, and carries on afterwards when iOS suggests it. Unplugged or
+    /// disconnected headphones pause too, rather than leave the player saying it plays.
+    private func watchSystemAudio() {
+        #if canImport(UIKit)
+            let centre = NotificationCenter.default
+            systemWatches.append(
+                centre.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) {
+                    [weak self] note in
+                    let kind = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                        .flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
+                    let options = AVAudioSession.InterruptionOptions(
+                        rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+                    let resumes = options.contains(.shouldResume)
+                    MainActor.assumeIsolated {
+                        switch kind {
+                        case .began: self?.interruptionBegan()
+                        case .ended: self?.interruptionEnded(resumes: resumes)
+                        default: break
+                        }
+                    }
+                })
+            systemWatches.append(
+                centre.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) {
+                    [weak self] note in
+                    let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                        .flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
+                    guard reason == .oldDeviceUnavailable else { return }
+                    MainActor.assumeIsolated {
+                        guard let self, self.isPlaying else { return }
+                        self.pause()
+                    }
+                })
+        #endif
+    }
+
+    func interruptionBegan() {
+        guard isPlaying else { return }
+        pause()
+        wasInterrupted = true
+    }
+
+    func interruptionEnded(resumes: Bool) {
+        let carriesOn = wasInterrupted && resumes
+        wasInterrupted = false
+        if carriesOn { play() }
     }
 
     // MARK: - Starting
@@ -264,6 +340,11 @@ public enum AudioFailure: Sendable, Hashable {
 
     private func playQueue(_ songs: [BaseItemDto], at start: Int) {
         loadTask?.cancel()
+        // A book's place is saved before the queue stops being the book.
+        savePlace()
+        endReport(at: position)
+        isFindingPlace = false
+        sleepsAtChapterEnd = false
         kind = .music
         bookID = nil
         bookTitle = nil
@@ -281,8 +362,13 @@ public enum AudioFailure: Sendable, Hashable {
     public func toggleShuffle() {
         guard kind == .music, let current else { return }
         if isShuffled, let original = unshuffled {
-            queue = original
-            index = original.firstIndex { $0.id == current.id } ?? 0
+            if let place = original.firstIndex(where: { $0.id == current.id }) {
+                queue = original
+                index = place
+            } else {
+                queue = [current] + original
+                index = 0
+            }
             unshuffled = nil
             isShuffled = false
         } else {
@@ -312,23 +398,29 @@ public enum AudioFailure: Sendable, Hashable {
         guard kind == .music else { return }
         let removing = offsets.filter { $0 != index }
         let before = removing.filter { $0 < index }.count
-        for offset in removing.sorted(by: >) { queue.remove(at: offset) }
+        for offset in removing.sorted(by: >) {
+            let removed = queue.remove(at: offset)
+            if let place = unshuffled?.firstIndex(where: { $0.id == removed.id }) { unshuffled?.remove(at: place) }
+        }
         index -= before
-        unshuffled = nil
         saveMusicSession()
     }
 
     /// Moves songs in the queue, keeping the one playing playing.
     public func moveInQueue(from source: IndexSet, to destination: Int) {
-        guard kind == .music, let currentID = current?.id else { return }
+        guard kind == .music, isActive else { return }
+        // Followed by its place rather than its ID, since a song can be in the queue twice.
+        var places = Array(queue.indices)
+        places.move(fromOffsets: source, toOffset: destination)
         queue.move(fromOffsets: source, toOffset: destination)
-        index = queue.firstIndex { $0.id == currentID } ?? index
+        index = places.firstIndex(of: index) ?? index
         saveMusicSession()
     }
 
     /// Plays a book where the listener left off, or from `chapter` when one is given.
     public func play(book: Audiobook, from chapter: AudioChapter? = nil) {
         loadTask?.cancel()
+        setAside()
         unshuffled = nil
         isShuffled = false
         kind = .audiobook
@@ -339,6 +431,14 @@ public enum AudioFailure: Sendable, Hashable {
         chapters = Self.chapters(of: parts)
         rate = UserDefaults.standard.object(forKey: Self.rateKey) as? Float ?? 1
         bookID = book.id
+        // The place known on this device shows at once; the server's may move it.
+        let known = Self.resumePoint(of: book)
+        index = queue.indices.contains(known.part) ? known.part : 0
+        position = Ticks.duration(known.ticks)
+        duration = Self.runTime(of: current)
+        isPlaying = true
+        isBuffering = true
+        isFindingPlace = chapter == nil
         // The parts' chapters come with each part's details, which lists don't carry.
         loadTask = Task { [weak self] in
             guard let self else { return }
@@ -347,21 +447,52 @@ public enum AudioFailure: Sendable, Hashable {
             } else {
                 // Where the book was left on any device: the server's place is read fresh first, so a book carries
                 // on where another Jellyfin app left it, not where a cached list last saw it.
-                self.clearUpNext()
-                self.player.pause()
-                self.isBuffering = true
                 let latest = await self.latestPlace(of: parts)
                 guard !Task.isCancelled, self.bookID == book.id else { return }
-                let resume = Self.resumePoint(
-                    of: Audiobook(id: book.id, parts: latest ?? parts, folderName: book.folderName))
-                self.load(index: resume.part, at: Ticks.duration(resume.ticks), autoplay: true)
+                // Not if a chapter or another place was picked meanwhile. Paused meanwhile, it waits there paused.
+                if self.isFindingPlace {
+                    let resume = Self.resumePoint(
+                        of: Audiobook(id: book.id, parts: latest ?? parts, folderName: book.folderName))
+                    self.load(index: resume.part, at: Ticks.duration(resume.ticks), autoplay: self.isPlaying)
+                }
             }
             let detailed = await self.details(of: parts)
             guard !Task.isCancelled, self.queue.map(\.id) == parts.map(\.id) else { return }
             self.queue = detailed
             self.chapters = Self.chapters(of: detailed)
+            // The chapters are numbered afresh, so the last one's number says nothing about these.
+            self.lastChapterID = nil
             self.updateNowPlaying()
         }
+    }
+
+    /// Ends what's playing before a book takes the player over, saving a book's place or the music queue, so nothing
+    /// is reported or saved about the last one under the new one's name.
+    private func setAside() {
+        savePlace()
+        saveMusicSession()
+        endReport(at: position)
+        clearUpNext()
+        recovery?.cancel()
+        recovery = nil
+        pendingStart?.cancel()
+        pendingStart = nil
+        readinessWatch?.cancel()
+        settleSeeks()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        failure = nil
+        hasEnded = false
+        isConverting = false
+        lastChapterID = nil
+    }
+
+    /// Tells the server the item that's on has stopped at `place`.
+    private func endReport(at place: Duration) {
+        guard let ending = reporter else { return }
+        reporter = nil
+        Task { await ending.stop(at: place) }
+        if kind == .audiobook { progressGeneration += 1 }
     }
 
     /// Where a book carries on: the place saved on the device, unless the server's is newer, as after listening on
@@ -387,7 +518,7 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// Plays from a chapter's start.
     public func jump(to chapter: AudioChapter) {
-        if chapter.part == index {
+        if chapter.part == index, !hasEnded, pendingStart == nil, failure == nil, player.currentItem != nil {
             Task { await seek(to: chapter.start) }
             play()
         } else {
@@ -399,6 +530,11 @@ public enum AudioFailure: Sendable, Hashable {
     public func playNext(_ songs: [BaseItemDto]) {
         guard kind == .music, isActive else { return play(songs: songs) }
         queue.insert(contentsOf: songs, at: index + 1)
+        // They stay in the queue when shuffle is turned off, after the same song.
+        if let original = unshuffled {
+            let place = original.firstIndex { $0.id == current?.id }.map { $0 + 1 } ?? original.count
+            unshuffled?.insert(contentsOf: songs, at: place)
+        }
         saveMusicSession()
     }
 
@@ -406,6 +542,7 @@ public enum AudioFailure: Sendable, Hashable {
     public func addToQueue(_ songs: [BaseItemDto]) {
         guard kind == .music, isActive else { return play(songs: songs) }
         queue.append(contentsOf: songs)
+        unshuffled?.append(contentsOf: songs)
         saveMusicSession()
     }
 
@@ -413,8 +550,17 @@ public enum AudioFailure: Sendable, Hashable {
 
     public func play() {
         guard isActive else { return }
-        // A queue brought back from last time has no stream yet: it starts where it was left.
-        if player.currentItem == nil {
+        wasInterrupted = false
+        // Still on its way to where it starts: it plays once it's there.
+        if isFindingPlace || pendingStart != nil {
+            isPlaying = true
+            return
+        }
+        // Played to the end: it carries on with anything queued since, or starts again.
+        if hasEnded { return load(index: hasNext ? index + 1 : 0, at: .zero, autoplay: true) }
+        // A queue brought back from last time has no stream yet, and one that failed needs a new one: it starts where
+        // it was left.
+        if player.currentItem == nil || player.currentItem?.status == .failed || failure != nil {
             return load(index: index, at: position, autoplay: true)
         }
         Task { await activateSession() }
@@ -428,6 +574,9 @@ public enum AudioFailure: Sendable, Hashable {
         finishFade()
         player.pause()
         isPlaying = false
+        wasInterrupted = false
+        // The clock that says whether it's waiting stops while paused.
+        if !isFindingPlace, pendingStart == nil { isBuffering = false }
         report(force: true)
     }
 
@@ -492,7 +641,7 @@ public enum AudioFailure: Sendable, Hashable {
         } else if target > duration, duration > .zero, hasNext, kind == .audiobook {
             load(index: index + 1, at: target - duration, autoplay: isPlaying)
         } else {
-            await seek(to: min(max(.zero, target), duration))
+            await seek(to: duration > .zero ? min(max(.zero, target), duration) : max(.zero, target))
         }
     }
 
@@ -505,7 +654,14 @@ public enum AudioFailure: Sendable, Hashable {
         position = target
         let seconds = Double(Ticks.from(target)) / Double(Ticks.perSecond)
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
-        guard let item = player.currentItem else { return }
+        // Jumping past a chapter's end isn't the end the sleep timer waits for.
+        lastChapterID = nil
+        // Ended, or still on its way to another start: it loads again from here.
+        if hasEnded || isFindingPlace || pendingStart != nil {
+            return load(index: index, at: target, autoplay: isPlaying, converting: isConverting)
+        }
+        // With nothing loaded, or a stream that failed, pressing play starts here.
+        guard failure == nil, let item = player.currentItem else { return }
         if !isConverting, !Self.canReach(seconds, in: item) {
             Self.logger.error("Seek to \(seconds, privacy: .public)s is outside the seekable ranges; converting")
             load(index: index, at: target, autoplay: isPlaying, converting: true)
@@ -518,7 +674,7 @@ public enum AudioFailure: Sendable, Hashable {
             _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
             if let self, self.seekNumber == number { self.landedSeek = number }
         }
-        for _ in 0..<40 where landedSeek != number {
+        for _ in 0..<40 where landedSeek != number && seekNumber == number {
             try? await Task.sleep(for: .milliseconds(100))
         }
         guard seekNumber == number else { return }
@@ -532,6 +688,15 @@ public enum AudioFailure: Sendable, Hashable {
         }
         lastMovement = .now
         report(force: true)
+    }
+
+    /// Whether a jump is still on its way, while the player's own clock shows where it was before.
+    private var isSeeking: Bool { landedSeek != seekNumber }
+
+    /// Forgets any jump on its way, as when another item takes over.
+    private func settleSeeks() {
+        seekNumber += 1
+        landedSeek = seekNumber
     }
 
     /// Whether the player can jump to `seconds` in `item` now. An item that doesn't know yet says yes.
@@ -565,7 +730,7 @@ public enum AudioFailure: Sendable, Hashable {
         self.rate = rate
         if remember { UserDefaults.standard.set(rate, forKey: Self.rateKey) }
         player.defaultRate = kind == .audiobook ? rate : 1
-        if isPlaying { player.rate = kind == .audiobook ? rate : 1 }
+        if isPlaying, pendingStart == nil { player.rate = kind == .audiobook ? rate : 1 }
         updateNowPlaying()
     }
 
@@ -590,12 +755,15 @@ public enum AudioFailure: Sendable, Hashable {
         savePlace()
         if kind == .music { UserDefaults.standard.removeObject(forKey: sessionKey) }
         loadTask?.cancel()
-        let ending = reporter
-        let at = position
-        reporter = nil
-        Task { await ending?.stop(at: at) }
+        endReport(at: position)
+        recovery?.cancel()
+        recovery = nil
         pendingStart?.cancel()
+        pendingStart = nil
+        readinessWatch?.cancel()
+        settleSeeks()
         clearUpNext()
+        player.pause()
         player.replaceCurrentItem(with: nil)
         if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
         endWatch = nil
@@ -603,13 +771,21 @@ public enum AudioFailure: Sendable, Hashable {
         queue = []
         chapters = []
         index = 0
+        unshuffled = nil
+        isShuffled = false
         isPlaying = false
+        isBuffering = false
+        isConverting = false
+        isFindingPlace = false
+        hasEnded = false
+        wasInterrupted = false
+        failure = nil
+        quality = nil
         position = .zero
         duration = .zero
         bookID = nil
         bookTitle = nil
         bookAuthor = nil
-        progressGeneration += 1
         Task { await PlaybackAudioSession.deactivate() }
     }
 
@@ -620,22 +796,34 @@ public enum AudioFailure: Sendable, Hashable {
     private func load(index newIndex: Int, at start: Duration, autoplay: Bool, converting: Bool = false) {
         guard queue.indices.contains(newIndex), let id = queue[newIndex].id else { return }
         // The last item's place goes to the server before the next one starts.
-        if let ending = reporter {
-            let at = position
-            Task { await ending.stop(at: at) }
-            progressGeneration += 1
-        }
+        endReport(at: position)
         clearUpNext()
+        recovery?.cancel()
+        recovery = nil
+        pendingStart?.cancel()
+        pendingStart = nil
+        readinessWatch?.cancel()
+        settleSeeks()
         failure = nil
+        hasEnded = false
+        isFindingPlace = false
+        movedSinceLoad = false
         index = newIndex
         listenCounted = false
         position = start
         duration = Self.runTime(of: queue[newIndex])
         lastChapterID = nil
         isConverting = converting
+        isPlaying = autoplay
         lastMovement = .now
         lastSeconds = -1
+        // Still running, the player would play the new item's first moment before moving to where it starts.
+        if !autoplay || start > .zero { player.pause() }
         guard let made = makeItem(for: newIndex, converting: converting) else {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            isPlaying = false
+            isBuffering = false
             failure = .unplayable
             return
         }
@@ -644,48 +832,68 @@ public enum AudioFailure: Sendable, Hashable {
         player.replaceCurrentItem(with: item)
         attachEqualiser(to: item)
         watchEnd(of: item)
-        reporter = AudioReporter(client: client, itemID: id, playSession: session)
-        pendingStart?.cancel()
-        readinessWatch?.cancel()
+        let starting = AudioReporter(client: client, itemID: id, playSession: session)
+        reporter = starting
+        let paused = !autoplay
+        Task { await starting.start(at: start, isPaused: paused) }
+        lastReport = .now
         if start > .zero {
-            // A seek before the item is ready is dropped, so this waits for it, up to half a minute.
-            let time = CMTime(seconds: Double(Ticks.from(start)) / Double(Ticks.perSecond), preferredTimescale: 600)
             isBuffering = true
-            if autoplay { isPlaying = true }
-            pendingStart = Task { [weak self, player] in
-                for _ in 0..<120 where item.status == .unknown {
-                    try? await Task.sleep(for: .milliseconds(100))
+            pendingStart = Task { [weak self] in await self?.begin(item, at: start, converting: converting) }
+        } else {
+            isBuffering = autoplay
+            if autoplay { play() }
+            readinessWatch = Task { [weak self, player] in
+                for _ in 0..<48 where item.status == .unknown {
+                    try? await Task.sleep(for: .milliseconds(250))
                     if Task.isCancelled { return }
                 }
-                guard item.status == .readyToPlay, player.currentItem === item else {
-                    // Failed, timed out or replaced: the clock takes over again, and shows any error.
-                    if player.currentItem === item {
-                        self?.pendingStart = nil
-                        if item.status == .unknown { self?.streamTimedOut() }
-                    }
-                    return
-                }
-                _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
-                guard !Task.isCancelled, let self else { return }
-                self.pendingStart = nil
-                if autoplay { self.play() }
-            }
-        } else {
-            if autoplay { play() }
-            pendingStart = nil
-            readinessWatch = Task { [weak self, player] in
-                try? await Task.sleep(for: .seconds(12))
-                guard !Task.isCancelled, player.currentItem === item, item.status == .unknown else { return }
+                guard item.status != .readyToPlay, player.currentItem === item else { return }
                 self?.streamTimedOut()
             }
         }
-        let reporter = reporter
-        let paused = !autoplay
-        Task { await reporter?.start(at: start, isPaused: paused) }
-        lastReport = .now
         updateNowPlaying()
         loadArtwork(for: queue[newIndex])
         loadQuality(of: id, converting: converting)
+    }
+
+    /// Waits for `item` to be ready, since a jump before that is dropped, moves it to `start`, then plays it unless
+    /// it's been paused meanwhile. One that never gets there is tried another way.
+    private func begin(_ item: AVPlayerItem, at start: Duration, converting: Bool) async {
+        for _ in 0..<120 where item.status == .unknown {
+            try? await Task.sleep(for: .milliseconds(100))
+            if Task.isCancelled { return }
+        }
+        guard !Task.isCancelled, player.currentItem === item else { return }
+        guard item.status == .readyToPlay else {
+            pendingStart = nil
+            return streamTimedOut()
+        }
+        let seconds = Double(Ticks.from(start)) / Double(Ticks.perSecond)
+        guard converting || Self.canReach(seconds, in: item) else {
+            return load(index: index, at: start, autoplay: isPlaying, converting: true)
+        }
+        seekNumber += 1
+        let number = seekNumber
+        Task { [weak self, player] in
+            _ = await player.seek(
+                to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+            if let self, self.seekNumber == number { self.landedSeek = number }
+        }
+        // The server takes a while to convert up to a place far into a book; the file itself doesn't.
+        for _ in 0..<(converting ? 300 : 80) where landedSeek != number {
+            try? await Task.sleep(for: .milliseconds(100))
+            if Task.isCancelled { return }
+        }
+        guard !Task.isCancelled, player.currentItem === item else { return }
+        pendingStart = nil
+        guard landedSeek == number else {
+            settleSeeks()
+            item.cancelPendingSeeks()
+            return streamTimedOut()
+        }
+        if isPlaying { play() } else { isBuffering = false }
+        updateNowPlaying()
     }
 
     /// The player item for the song or part at `index`, and the play session it reports under.
@@ -694,7 +902,8 @@ public enum AudioFailure: Sendable, Hashable {
         let session = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         let fileType = Self.mimeType(of: queue[index])
         // A downloaded file plays from the device, with or without a connection.
-        let local = localFile?(id)
+        // One that wouldn't play from there comes converted from the server instead.
+        let local = converting ? nil : localFile?(id)
         // A file iOS plays as it is comes whole, with byte ranges, so seeking lands exactly where it's asked to.
         let url =
             local
@@ -764,12 +973,12 @@ public enum AudioFailure: Sendable, Hashable {
         guard let upNext else { return }
         self.upNext = nil
         let outgoing = player
-        if let ending = reporter {
-            let at = position
-            Task { await ending.stop(at: at) }
-            progressGeneration += 1
-        }
-        reporter = nil
+        endReport(at: position)
+        recovery?.cancel()
+        recovery = nil
+        settleSeeks()
+        hasEnded = false
+        movedSinceLoad = false
         if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
         endWatch = nil
         pendingStart?.cancel()
@@ -925,12 +1134,29 @@ public enum AudioFailure: Sendable, Hashable {
         }
     }
 
-    /// The stream didn't get going: the file goes again, converted by the server, or the failure shows once even
-    /// that didn't play.
+    /// The stream didn't get going, or stopped coming. The server may have to be found again first, as after leaving
+    /// home; then the item is loaded again.
     private func streamTimedOut() {
+        guard recovery == nil, current != nil, let stalled = player.currentItem else { return }
         Self.logger.error("Audio stream stalled; converting: \(self.isConverting, privacy: .public)")
-        if !isConverting, current != nil {
-            load(index: index, at: position, autoplay: true, converting: true)
+        let isOnDevice = (stalled.asset as? AVURLAsset)?.url.isFileURL == true
+        guard let findServer, !movedSinceLoad, !isOnDevice else { return tryAgain() }
+        isBuffering = true
+        recovery = Task { [weak self] in
+            await findServer()
+            guard let self, !Task.isCancelled, self.player.currentItem === stalled else { return }
+            self.recovery = nil
+            // The stream may have picked up by itself.
+            if !self.movedSinceLoad, stalled.error == nil, self.player.timeControlStatus == .playing { return }
+            self.tryAgain()
+        }
+    }
+
+    /// Loads the item again where it was: the same way from a server that has moved, otherwise converted by the
+    /// server. When even that didn't play, the failure shows.
+    private func tryAgain() {
+        if movedSinceLoad || !isConverting {
+            load(index: index, at: position, autoplay: isPlaying, converting: movedSinceLoad ? isConverting : true)
             return
         }
         player.pause()
@@ -940,12 +1166,13 @@ public enum AudioFailure: Sendable, Hashable {
     }
 
     private func itemEnded() {
-        let ending = reporter
-        let at = duration
-        reporter = nil
-        Task { await ending?.stop(at: at) }
-        progressGeneration += 1
-        if kind == .music, repeatMode == .one {
+        endReport(at: duration)
+        if kind == .audiobook, sleepsAtChapterEnd, hasNext {
+            // The chapter ended with its part: the next one waits, paused, for the next listen.
+            sleepsAtChapterEnd = false
+            load(index: index + 1, at: .zero, autoplay: false)
+            savePlace()
+        } else if kind == .music, repeatMode == .one {
             load(index: index, at: .zero, autoplay: true)
         } else if upNextIsCurrent, upNext?.item.status == .readyToPlay {
             // Ready and waiting: the next song starts with no gap.
@@ -955,7 +1182,9 @@ public enum AudioFailure: Sendable, Hashable {
         } else if kind == .music, repeatMode == .all {
             load(index: 0, at: .zero, autoplay: true)
         } else {
+            hasEnded = true
             isPlaying = false
+            isBuffering = false
             position = duration
             if kind == .audiobook {
                 setSleepTimer(minutes: nil)
@@ -976,9 +1205,10 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// Every half second: the position, the state, progress reports and the chapter sleep timer.
     private func tick() {
-        guard player.currentItem != nil, pendingStart == nil else { return }
+        guard player.currentItem != nil, pendingStart == nil, !hasEnded else { return }
         let seconds = player.currentTime().seconds
-        if seconds.isFinite, seconds >= 0 {
+        // Until a jump lands the player's clock shows where it was, which would move the slider back.
+        if seconds.isFinite, seconds >= 0, !isSeeking {
             position = .milliseconds(Int64(seconds * 1000))
         }
         countListen()
@@ -1003,14 +1233,10 @@ public enum AudioFailure: Sendable, Hashable {
             duration = .milliseconds(Int64(itemDuration * 1000))
         }
         isBuffering = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
-        if let error = player.currentItem?.error {
-            Self.logger.error("Audio failed: \(error.localizedDescription, privacy: .public)")
-            if !isConverting {
-                streamTimedOut()
-                return
-            }
-            failure = .streamFailed
-            isPlaying = false
+        if let error = player.currentItem?.error, failure == nil, recovery == nil {
+            Self.logger.error("Audio failed: \(error.localizedDescription, privacy: .private)")
+            streamTimedOut()
+            return
         }
         if let chapter = currentChapter, chapter.id != lastChapterID {
             if sleepsAtChapterEnd, lastChapterID != nil {
@@ -1048,7 +1274,9 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// Saves the place in the book playing on the device.
     private func savePlace() {
-        guard kind == .audiobook, let bookID, let itemID = current?.id, pendingStart == nil else { return }
+        guard kind == .audiobook, let bookID, let itemID = current?.id, pendingStart == nil, !isFindingPlace,
+            !hasEnded
+        else { return }
         BookPositions.save(.init(itemID: itemID, ticks: Ticks.from(position), saved: .now), for: bookID)
     }
 
@@ -1099,14 +1327,22 @@ public enum AudioFailure: Sendable, Hashable {
         let client = client
         let userID = userID
         return await withTaskGroup(of: (Int, BaseItemDto?).self) { group in
+            var detailed = parts
+            var answered = Set<Int>()
+            var asked = 0
             for (offset, part) in parts.enumerated() {
                 guard let id = part.id, ItemID.isPlain(id) else { continue }
+                // Four at a time, so a book in many parts leaves room for its own stream.
+                if asked >= 4, let (done, item) = await group.next(), let item {
+                    detailed[done] = item
+                    answered.insert(done)
+                }
+                if Task.isCancelled { break }
+                asked += 1
                 group.addTask {
                     (offset, try? await client.send(Paths.getItem(itemID: id, userID: userID)).value)
                 }
             }
-            var detailed = parts
-            var answered = Set<Int>()
             for await (offset, item) in group {
                 if let item {
                     detailed[offset] = item
@@ -1197,25 +1433,45 @@ public enum AudioFailure: Sendable, Hashable {
         guard !isActive, let data = UserDefaults.standard.data(forKey: sessionKey),
             let session = try? JSONDecoder().decode(MusicSession.self, from: data), !session.ids.isEmpty
         else { return }
-        var parameters = Paths.GetItemsParameters(userID: userID)
-        parameters.ids = Array(Set(session.ids + (session.original ?? [])))
-        parameters.fields = [.primaryImageAspectRatio, .sortName]
-        parameters.enableUserData = true
-        guard let found = try? await client.send(Paths.getItems(parameters: parameters)).value.items,
-            !isActive
-        else { return }
-        let byID = Dictionary(found.compactMap { item in item.id.map { ($0, item) } }, uniquingKeysWith: { a, _ in a })
+        let wanted = Array(Set(session.ids + (session.original ?? []))).filter(ItemID.isPlain)
+        var byID: [String: BaseItemDto] = [:]
+        // A long queue goes in several requests: the IDs travel in the address, which servers limit in length.
+        for start in stride(from: 0, to: wanted.count, by: 100) {
+            var parameters = Paths.GetItemsParameters(userID: userID)
+            parameters.ids = Array(wanted[start..<min(start + 100, wanted.count)])
+            parameters.fields = [.primaryImageAspectRatio, .sortName]
+            parameters.enableUserData = true
+            guard let found = try? await client.send(Paths.getItems(parameters: parameters)).value.items else {
+                // With no connection, a queue that's all on the device still comes back.
+                byID = [:]
+                for id in wanted { byID[id] = savedDetails?(id) }
+                guard byID.count == wanted.count else { return }
+                break
+            }
+            for item in found {
+                if let id = item.id { byID[id] = item }
+            }
+        }
+        guard !isActive else { return }
         let songs = session.ids.compactMap { byID[$0] }
         guard !songs.isEmpty else { return }
+        // Songs gone from the library since then move the place up.
+        let place = Self.place(session.index, in: session.ids, keeping: { byID[$0] != nil })
         kind = .music
         queue = songs
-        index = min(session.index, songs.count - 1)
+        index = min(place.index, songs.count - 1)
         unshuffled = session.original.map { $0.compactMap { byID[$0] } }
         isShuffled = unshuffled != nil
         repeatMode = session.repeatMode
-        position = Ticks.duration(session.ticks)
+        position = place.isKept ? Ticks.duration(session.ticks) : .zero
         duration = Self.runTime(of: songs[index])
         isPlaying = false
+    }
+
+    /// Where the song at `index` of `ids` is once only the IDs `kept` allows are left, and whether it's among them.
+    static func place(_ index: Int, in ids: [String], keeping kept: (String) -> Bool) -> (index: Int, isKept: Bool) {
+        guard ids.indices.contains(index) else { return (0, false) }
+        return (ids[..<index].filter(kept).count, kept(ids[index]))
     }
 
     static func runTime(of item: BaseItemDto?) -> Duration {
@@ -1362,7 +1618,7 @@ public enum AudioFailure: Sendable, Hashable {
 /// Tells the server where one item's playback is, one report at a time and in order, so a progress report can't
 /// land after the stop.
 actor AudioReporter {
-    private let client: JellyfinClient
+    private var client: JellyfinClient
     private let itemID: String
     private let playSession: String
     private var last: Task<Void, Never>?
@@ -1373,6 +1629,11 @@ actor AudioReporter {
         self.client = client
         self.itemID = itemID
         self.playSession = playSession
+    }
+
+    /// Reports through `client` from now on, as when the server moved to another address.
+    func move(to client: JellyfinClient) {
+        self.client = client
     }
 
     func start(at position: Duration, isPaused: Bool) async {

@@ -63,6 +63,8 @@ public actor LoadScheduler {
             if !busy, !PlaybackActivity.shared.isVideoPlaying, log.inFlight == 0, log.quietFor >= (lane == .next ? Self.nextQuiet : Self.laterQuiet) { break }
             try? await Task.sleep(for: Self.poll)
         }
+        // The same work, asked for twice while the connection was busy, runs once.
+        if let key, let last = recent[key], ContinuousClock.now - last < cooldown { return false }
         busy = true
         if let key { recent[key] = .now }
         let before = log.bytesReceived

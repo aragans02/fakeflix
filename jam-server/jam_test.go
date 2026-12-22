@@ -34,6 +34,20 @@ type standIn struct {
 	*httptest.Server
 	mu      sync.Mutex
 	changes []string
+	// failures is how many times looking up songs by ID fails before it works.
+	failures int
+	// gone is a playlist that's listed but can't be opened.
+	gone string
+}
+
+func (s *standIn) fails() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failures > 0 {
+		s.failures--
+		return true
+	}
+	return false
 }
 
 func (s *standIn) made() []string {
@@ -80,8 +94,12 @@ func jellyfinStandIn(t *testing.T) *standIn {
 				fmt.Sprintf(`{"Id":"%s","Type":"Playlist","Name":"On Repeat"}`, id(repeatID)))
 		case r.URL.Path == "/Playlists/"+id(bookList)+"/Items":
 			list(song(chapter, "Chapter 1"))
+		case s.gone != "" && r.URL.Path == "/Playlists/"+s.gone+"/Items":
+			w.WriteHeader(http.StatusNotFound)
 		case strings.HasPrefix(r.URL.Path, "/Playlists/"):
 			list(songs[id(songA)])
+		case r.URL.Path == "/Items" && query.Get("ids") != "" && s.fails():
+			w.WriteHeader(http.StatusServiceUnavailable)
 		case r.URL.Path == "/Items" && query.Get("ids") != "":
 			var found []string
 			for _, one := range strings.Split(query.Get("ids"), ",") {
@@ -318,6 +336,60 @@ func TestPhoneComesBackToTheSameJam(t *testing.T) {
 	restarted := newStage(t)
 	if _, again, _ := restarted.host(`{"t":"hello","code":"` + code + `","key":"` + key + `"}`); again != code {
 		t.Fatal("the link should survive a restart")
+	}
+}
+
+func TestNewLinkMissedByThePhoneLeavesTheOldOneClosed(t *testing.T) {
+	s := newStage(t)
+	phone, code, key := s.host(`{"t":"hello"}`)
+	phone.send(`{"t":"relink"}`)
+	fresh := phone.next("jam")["code"].(string)
+	_ = phone.socket.CloseNow()
+	// The phone dropped before it heard, so it still gives the old code.
+	if _, again, _ := s.host(`{"t":"hello","code":"` + code + `","key":"` + key + `"}`); again != fresh {
+		t.Fatal("the phone should be told the new link")
+	}
+	if status, _ := s.ask("GET", code, "songs", ""); status != http.StatusGone {
+		t.Fatalf("the old link works again: %d", status)
+	}
+}
+
+func TestQueueSurvivesAServerThatFailsForAMoment(t *testing.T) {
+	waits := queueWaits
+	queueWaits = []time.Duration{0, 10 * time.Millisecond, 10 * time.Millisecond}
+	t.Cleanup(func() { queueWaits = waits })
+	s := newStage(t)
+	s.library.failures = 1
+	phone, code, _ := s.host(`{"t":"hello"}`)
+	page := s.guest(code, tess, "Tess")
+	page.next("host")
+	phone.send(`{"t":"queue","index":0,"ids":["` + id(songA) + `"]}`)
+	name := func(queue map[string]any) any { return queue["songs"].([]any)[0].(map[string]any)["name"] }
+	if first := name(page.next("queue")); first != "" {
+		t.Fatalf("the song should hold its place without a name: %v", first)
+	}
+	if second := name(page.next("queue")); second != "One" {
+		t.Fatalf("the song should have its name once the server answers: %v", second)
+	}
+}
+
+func TestOldQueueDoesNotReplaceANewerOne(t *testing.T) {
+	j := &jam{known: map[string]item{id(songA): {ID: id(songA), Type: "song"}}, queueTurn: 2}
+	if j.showQueue(1, 0, []string{id(songA)}, 1, true) || j.queue != nil {
+		t.Fatal("an older queue was shown")
+	}
+	if !j.showQueue(2, 0, []string{id(songA)}, 1, false) {
+		t.Fatal("the newest queue should show")
+	}
+}
+
+func TestAPlaylistThatHasGoneLeavesTheOthers(t *testing.T) {
+	s := newStage(t)
+	s.library.gone = id(repeatID)
+	_, code, _ := s.host(`{"t":"hello"}`)
+	status, lists := s.ask("GET", code, "playlists", "")
+	if status != 200 || len(lists["items"].([]any)) != 1 {
+		t.Fatalf("%d %v", status, lists)
 	}
 }
 

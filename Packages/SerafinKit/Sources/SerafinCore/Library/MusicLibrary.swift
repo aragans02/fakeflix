@@ -124,16 +124,31 @@ extension LibraryRepository {
         return all.indices.filter { isMusic[$0] }.map { all[$0] }
     }
 
-    /// Whether a playlist holds music: empty, or starting with a song (not an audiobook) inside a music library.
-    private func isMusic(_ playlist: BaseItemDto, folders: Set<String>) async throws -> Bool {
-        guard let id = playlist.id else { return false }
+    /// A playlist's first entry, which says what kind of playlist it is, or nil for an empty one.
+    ///
+    /// - Throws: ``SerafinError/notFound`` for one deleted since the list was read, or that the user may not open.
+    private func firstEntry(of playlistID: String) async throws -> BaseItemDto? {
         var parameters = Paths.GetPlaylistItemsParameters()
         parameters.userID = userID
         parameters.limit = 1
         parameters.fields = [.path]
-        let request = Paths.getPlaylistItems(playlistID: id, parameters: parameters)
-        let result = try await cached(request.url, request.query) { try await self.client.send(request).value }
-        guard let first = result.items?.first else { return true }
+        let request = Paths.getPlaylistItems(playlistID: playlistID, parameters: parameters)
+        return try await cached(request.url, request.query, statuses: [403: .notFound, 404: .notFound]) {
+            try await self.client.send(request).value
+        }.items?.first
+    }
+
+    /// Whether a playlist holds music: empty, or starting with a song (not an audiobook) inside a music library.
+    private func isMusic(_ playlist: BaseItemDto, folders: Set<String>) async throws -> Bool {
+        guard let id = playlist.id else { return false }
+        let first: BaseItemDto?
+        do {
+            first = try await firstEntry(of: id)
+        } catch SerafinError.notFound {
+            // One playlist that has gone doesn't take the rest of the list with it.
+            return false
+        }
+        guard let first else { return true }
         guard first.type == .audio, let songID = first.id else { return false }
         // Inside one of the music libraries' folders, as Jellyfin answers when asked within each library.
         for library in folders {
@@ -152,11 +167,19 @@ extension LibraryRepository {
         parameters.sortOrder = [.ascending]
         parameters.fields = Self.musicListFields + [.childCount]
         let playlists = try await musicQuery(parameters)
-        // Every playlist is read at once, rather than one round trip after another.
+        // Every playlist is looked at at once, rather than one round trip after another. Only its first entry is read
+        // before it's known to hold books, since music playlists can be hundreds of songs long.
         let entries = try await withThrowingTaskGroup(of: (Int, [BaseItemDto]).self) { group in
             for (index, playlist) in playlists.enumerated() {
                 guard let id = playlist.id else { continue }
-                group.addTask { (index, try await self.playlistSongs(id)) }
+                group.addTask {
+                    do {
+                        guard try await self.firstEntry(of: id)?.type == .audioBook else { return (index, []) }
+                        return (index, try await self.playlistSongs(id))
+                    } catch SerafinError.notFound {
+                        return (index, [])
+                    }
+                }
             }
             var read: [Int: [BaseItemDto]] = [:]
             for try await (index, songs) in group { read[index] = songs }
@@ -189,14 +212,26 @@ extension LibraryRepository {
 
     /// Adds songs to the end of a playlist.
     public func addToPlaylist(_ playlistID: String, songIDs: [String]) async throws {
-        let parameters = Paths.AddItemToPlaylistParameters(ids: songIDs, userID: userID)
-        try await changing { _ = try await client.send(Paths.addItemToPlaylist(playlistID: playlistID, parameters: parameters)) }
+        for batch in Self.batches(of: songIDs) {
+            let parameters = Paths.AddItemToPlaylistParameters(ids: batch, userID: userID)
+            try await changing {
+                _ = try await client.send(Paths.addItemToPlaylist(playlistID: playlistID, parameters: parameters))
+            }
+        }
+    }
+
+    /// `ids` in lots of 100. The server takes them in the request's address, which has a length limit that a few
+    /// hundred go past.
+    static func batches(of ids: [String]) -> [[String]] {
+        stride(from: 0, to: ids.count, by: 100).map { Array(ids[$0..<min($0 + 100, ids.count)]) }
     }
 
     /// Takes entries out of a playlist, by their playlist entry IDs.
     public func removeFromPlaylist(_ playlistID: String, entryIDs: [String]) async throws {
-        try await changing {
-            _ = try await client.send(Paths.removeItemFromPlaylist(playlistID: playlistID, entryIDs: entryIDs))
+        for batch in Self.batches(of: entryIDs) {
+            try await changing {
+                _ = try await client.send(Paths.removeItemFromPlaylist(playlistID: playlistID, entryIDs: batch))
+            }
         }
     }
 

@@ -51,8 +51,6 @@ import os
         @ObservationIgnored private var homeReload: Task<Void, Never>?
         @ObservationIgnored private var code: String?
         @ObservationIgnored private var key: String?
-        /// Whether something else took the audio over while music was playing, so it can carry on afterwards.
-        @ObservationIgnored private var wasInterrupted = false
         /// Counts Jams, so what's left of one can't act on the next.
         @ObservationIgnored private var number = 0
 
@@ -76,16 +74,6 @@ import os
             home = MusicHomeModel()
             code = nil
             key = nil
-            hold.onInterruption = { [weak self] in
-                guard let self else { return }
-                self.wasInterrupted = self.audio?.isPlaying == true
-                if self.wasInterrupted { self.audio?.pause() }
-            }
-            hold.onResumeSuggested = { [weak self] in
-                guard let self, self.wasInterrupted else { return }
-                self.wasInterrupted = false
-                self.audio?.play()
-            }
             let number = number
             running = Task { [weak self] in await self?.run(number) }
         }
@@ -147,7 +135,6 @@ import os
             key = nil
             sentNow = nil
             sentQueue = nil
-            wasInterrupted = false
             hold.stop(isPlaying: audio?.isPlaying == true || session?.isPlayerIdle == false)
             self.state = state
         }

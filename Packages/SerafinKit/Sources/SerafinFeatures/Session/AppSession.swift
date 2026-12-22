@@ -358,6 +358,15 @@ import os
                 guard let library = self?.library else { return }
                 Task { try? await library.recordListen(songID) }
             }
+            // A stream that stops coming may mean the phone has left home with the music on. The screens look for the
+            // server only while the app is open, so with the phone in a pocket the player has to ask.
+            engine.findServer = { [weak self] in
+                let connection = NetworkWatcher.shared.connection
+                guard connection.isOnline else { return }
+                await self?.checkAddress(
+                    prefersLocal: connection.prefersLocalAddresses,
+                    network: connection.fingerprint.isEmpty ? nil : connection.fingerprint)
+            }
             // The music queue from last time comes back, paused where it was.
             Task { await engine.restoreMusicSession() }
         }
@@ -377,6 +386,7 @@ import os
         player = nil
         audio?.stop()
         audio = nil
+        audioDownloads = nil
         downloads = nil
         state = .signedOut
         await previous?.stop()

@@ -84,24 +84,31 @@ import Synchronization
     }
 
     private func apply() {
-        EqualiserProcessor.shared.set(gains: isOn ? gains : nil)
+        EqualiserProcessor.setGains(isOn ? gains : nil)
     }
 
     /// An audio mix that runs `track` through the equaliser, or nil when a tap can't be made.
     public nonisolated static func audioMix(for track: AVAssetTrack) -> AVAudioMix? {
+        // Each item has filters of its own: two songs play at once in a crossfade, often at different sample rates.
+        // The tap keeps its processor alive until it's finalised.
+        let processor = Unmanaged.passRetained(EqualiserProcessor())
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
-            clientInfo: nil,
-            init: { _, _, storage in storage.pointee = nil },
-            finalize: { _ in },
-            prepare: { _, _, format in
-                EqualiserProcessor.shared.prepare(format.pointee)
+            clientInfo: processor.toOpaque(),
+            init: { _, clientInfo, storage in storage.pointee = clientInfo },
+            finalize: { tap in
+                Unmanaged<EqualiserProcessor>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release()
+            },
+            prepare: { tap, _, format in
+                Unmanaged<EqualiserProcessor>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+                    .prepare(format.pointee)
             },
             unprepare: { _ in },
             process: { tap, frames, _, buffers, framesOut, flagsOut in
                 let status = MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, nil, framesOut)
                 guard status == noErr else { return }
-                EqualiserProcessor.shared.process(buffers, frames: Int(framesOut.pointee))
+                Unmanaged<EqualiserProcessor>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue()
+                    .process(buffers, frames: Int(framesOut.pointee))
             })
         var tap: MTAudioProcessingTap?
         guard
@@ -118,17 +125,25 @@ import Synchronization
 }
 
 /// Filters audio on the playback thread: one biquad per band per channel, in series, with a little gain taken off
-/// first so a boosted band doesn't clip.
+/// first so a boosted band doesn't clip. Each item playing has one, with the gains shared between them all.
 final class EqualiserProcessor: Sendable {
-    static let shared = EqualiserProcessor()
+    /// The gains every processor uses, or nil when the equaliser is off, and a number that goes up when they change.
+    private struct Settings {
+        var gains: [Float]?
+        var version = 0
+    }
+
+    private static let settings = Mutex(Settings())
 
     private struct Coefficients {
         var b0: Float, b1: Float, b2: Float, a1: Float, a2: Float
     }
 
     private struct State {
-        /// The gains, or nil when the equaliser is off.
+        /// The gains the filters were made for, or nil when the equaliser is off.
         var gains: [Float]?
+        /// Which change of the shared gains that was.
+        var version = -1
         var sampleRate: Double = 44_100
         var isFloat = false
         var isInterleaved = false
@@ -141,10 +156,11 @@ final class EqualiserProcessor: Sendable {
 
     private let state = Mutex(State())
 
-    func set(gains: [Float]?) {
-        state.withLock { s in
-            s.gains = gains
-            Self.recompute(&s)
+    /// Sets the gains for everything playing and everything after it.
+    static func setGains(_ gains: [Float]?) {
+        settings.withLock { settings in
+            settings.gains = gains
+            settings.version += 1
         }
     }
 
@@ -154,12 +170,19 @@ final class EqualiserProcessor: Sendable {
             s.isFloat = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
             s.isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
             s.channels = Int(format.mChannelsPerFrame)
+            s.memory = []
             Self.recompute(&s)
         }
     }
 
     func process(_ list: UnsafeMutablePointer<AudioBufferList>, frames: Int) {
+        let settings = Self.settings.withLock { $0 }
         state.withLock { s in
+            if s.version != settings.version {
+                s.version = settings.version
+                s.gains = settings.gains
+                Self.recompute(&s)
+            }
             guard s.gains != nil, s.isFloat, !s.sections.isEmpty, frames > 0 else { return }
             let buffers = UnsafeMutableAudioBufferListPointer(list)
             let sectionCount = s.sections.count
@@ -193,6 +216,7 @@ final class EqualiserProcessor: Sendable {
     private static func recompute(_ s: inout State) {
         guard let gains = s.gains, gains.contains(where: { $0 != 0 }) else {
             s.sections = []
+            s.memory = []
             return
         }
         let nyquist = Float(s.sampleRate / 2)
@@ -205,7 +229,9 @@ final class EqualiserProcessor: Sendable {
         }
         s.sections = sections
         s.preamp = pow(10, -max(0, gains.max() ?? 0) / 20)
-        s.memory = Array(repeating: 0, count: max(1, s.channels) * sections.count * 2)
+        // Kept while a band is dragged, since starting the filters from nothing clicks.
+        let count = max(1, s.channels) * sections.count * 2
+        if s.memory.count != count { s.memory = Array(repeating: 0, count: count) }
     }
 
     private enum Kind { case lowShelf, peak, highShelf }

@@ -171,18 +171,29 @@ import SwiftUI
             async let songs = try? library.mixSongs(in: viewID)
             async let listens = try? library.listens()
 
-            func loadPlaylists() async {
-                let lists = (try? await library.musicPlaylists()) ?? []
+            /// Returns whether the server answered.
+            func loadPlaylists() async -> Bool {
+                guard let lists = try? await library.musicPlaylists() else { return false }
                 onRepeat = lists.first { $0.name == LibraryRepository.onRepeatName }
                 playlists = lists.filter { $0.id != onRepeat?.id }
+                return true
             }
             // The quick rows show first; the mixes, made from every song in the library, follow when they're ready.
-            recentlyPlayed = await played ?? []
-            recentlyAdded = await added ?? []
-            await loadPlaylists()
-            isLoaded = true
+            // A row the server didn't answer for keeps what it had, rather than emptying the home and the copy kept
+            // for next time.
+            let newPlayed = await played
+            let newAdded = await added
+            if let newPlayed { recentlyPlayed = newPlayed }
+            if let newAdded { recentlyAdded = newAdded }
+            let hasPlaylists = await loadPlaylists()
+            if newPlayed != nil || newAdded != nil || hasPlaylists { isLoaded = true }
             let log = await listens ?? [:]
-            let all = await songs ?? []
+            guard let all = await songs, newPlayed != nil, newAdded != nil, hasPlaylists else {
+                // Tried again the next time the tab shows, not in five minutes.
+                lastLoad = nil
+                isLoaded = true
+                return
+            }
             let made = await Task.detached(priority: .userInitiated) {
                 let artists = MixMaker.topArtists(in: all, listens: log)
                 let artistMixes = artists.map {
@@ -197,7 +208,9 @@ import SwiftUI
             // Covers need the artist items themselves, which carry their pictures.
             let coverIDs = made.0.compactMap { $0.id.replacingOccurrences(of: "artist-", with: "") }
                 + made.1.compactMap(\.cover?.id)
-            let covers = (try? await library.musicItems(ids: Array(Set(coverIDs)))) ?? []
+            // Without an answer, the covers already here do.
+            let covers = (try? await library.musicItems(ids: Array(Set(coverIDs))))
+                ?? (artistMixes + dailyMixes).compactMap(\.cover)
             func cover(_ id: String?) -> BaseItemDto? { covers.first { $0.id == id } }
             artistMixes = made.0.map { $0.with(cover: cover($0.id.replacingOccurrences(of: "artist-", with: ""))) }
             dailyMixes = made.1.map { $0.with(cover: cover($0.cover?.id)) }
@@ -216,7 +229,7 @@ import SwiftUI
             }
             // Songs that have arrived since go into the playlists imported from Spotify and Apple Music.
             try? await library.syncImports()
-            await loadPlaylists()
+            guard await loadPlaylists() else { return }
             saveSnapshot(viewID: viewID, userID: library.userID)
         }
     }

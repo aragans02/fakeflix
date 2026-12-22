@@ -33,6 +33,8 @@ import SwiftUI
         @ObservationIgnored private weak var audio: AudioEngine?
         @ObservationIgnored private let voice = DJVoice()
         @ObservationIgnored private var round = 0
+        /// Counts starts and stops, so the DJ follows playback once however often it's started again.
+        @ObservationIgnored private var run = 0
 
         static let shared = MusicDJ()
 
@@ -62,13 +64,15 @@ import SwiftUI
             let songs = sets.flatMap(\.songs)
             remember(sets)
             isOn = true
+            run += 1
             audio.play(songs: songs)
-            watch()
+            watch(run)
             speakIfDue()
         }
 
         func stop() {
             isOn = false
+            run += 1
             intros = [:]
             queued = []
             voice.stop()
@@ -80,16 +84,16 @@ import SwiftUI
 
         /// Follows the playing song: introduces a set as it starts, tops the queue up near its end, and ends the DJ
         /// when something else plays.
-        private func watch() {
+        private func watch(_ run: Int) {
             guard isOn, let audio else { return }
             withObservationTracking {
                 _ = audio.current?.id
                 _ = audio.queue.count
             } onChange: { [weak self] in
                 Task { @MainActor in
-                    guard let self, self.isOn else { return }
+                    guard let self, self.isOn, self.run == run else { return }
                     self.followPlayback()
-                    self.watch()
+                    self.watch(run)
                 }
             }
         }

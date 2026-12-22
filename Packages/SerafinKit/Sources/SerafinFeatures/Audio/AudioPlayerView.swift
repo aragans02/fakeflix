@@ -419,7 +419,7 @@ struct AudioPlayerView: View {
                 control("forward.end.fill", String(localized: "Next Chapter", bundle: .module, comment: "Button.")) { audio.next() }
             } else {
                 control("forward.fill", String(localized: "Next", bundle: .module, comment: "Button.")) { audio.next() }
-                    .disabled(!audio.hasNext)
+                    .disabled(!audio.canGoNext)
             }
         }
         .buttonStyle(.plain)
@@ -544,8 +544,8 @@ struct AudioPlayerView: View {
             }
         } label: {
             Group {
-                if let deadline = audio.sleepDeadline {
-                    Text(timerInterval: Date.now...deadline, countsDown: true)
+                if let left = audio.sleepCountdown {
+                    Text(timerInterval: left, countsDown: true)
                         .font(.headline.monospacedDigit())
                 } else {
                     Image(systemName: audio.sleepsAtChapterEnd ? "moon.zzz.fill" : "moon.zzz")
@@ -684,8 +684,8 @@ private struct QueueList: View {
                 SleepTimerMenu(audio: audio) {
                     VStack(spacing: 4) {
                         Image(systemName: "timer").font(.title3)
-                        if let deadline = audio.sleepDeadline {
-                            Text(timerInterval: Date.now...deadline, countsDown: true)
+                        if let left = audio.sleepCountdown {
+                            Text(timerInterval: left, countsDown: true)
                                 .font(.caption.monospacedDigit())
                         } else {
                             Text(String(localized: "Timer", bundle: .module, comment: "Sleep timer button.")).font(.caption)

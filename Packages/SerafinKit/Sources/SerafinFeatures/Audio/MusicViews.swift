@@ -94,7 +94,8 @@ import SwiftUI
                 let viewID = viewID
                 try await loadInPages(
                     first: { try await library.albums(in: viewID, sortBy: fields, ascending: ascending, limit: 60) },
-                    all: { try await library.albums(in: viewID, sortBy: fields, ascending: ascending) }
+                    all: { try await library.albums(in: viewID, sortBy: fields, ascending: ascending) },
+                    hasList: albums.isLoaded
                 ) { albums = .loaded($0) }
             } catch is CancellationError {
             } catch {
@@ -132,7 +133,8 @@ import SwiftUI
                 let viewID = viewID
                 try await loadInPages(
                     first: { try await library.artists(in: viewID, limit: 60) },
-                    all: { try await library.artists(in: viewID) }
+                    all: { try await library.artists(in: viewID) },
+                    hasList: artists.isLoaded
                 ) { artists = .loaded($0) }
             } catch is CancellationError {
             } catch {
@@ -182,7 +184,8 @@ import SwiftUI
                 let viewID = viewID
                 try await loadInPages(
                     first: { try await library.songs(in: viewID, limit: 60) },
-                    all: { try await library.songs(in: viewID) }
+                    all: { try await library.songs(in: viewID) },
+                    hasList: songs.isLoaded
                 ) { songs = .loaded($0) }
             } catch is CancellationError {
             } catch {
@@ -1422,13 +1425,14 @@ import SwiftUI
         private func load() async {
             guard let library, let id = artist.id else { return }
             if musicIsOffline, let downloads { return albums = .loaded(downloads.offlineAlbums(ofArtist: id)) }
-            details = try? await library.audioItem(id: id)
+            async let about = try? library.audioItem(id: id)
             do {
                 albums = .loaded(try await library.albums(byArtist: id))
             } catch is CancellationError {
             } catch {
                 albums = .failed(UserMessage(error).message)
             }
+            if let about = await about { details = about }
         }
 
         private func playMix() async {
@@ -1470,26 +1474,41 @@ import SwiftUI
 
 /// Shows a long list as soon as its first page arrives, then the whole of it. When the whole list is already on the
 /// device it shows at once, without the first page being asked for at all.
+///
+/// - Parameters:
+///   - hasList: Whether a list is showing already, which stays until the whole new one is here rather than shrink to
+///     its first page.
+///   - patience: How long the whole list has before the first page is asked for.
 @MainActor
 func loadInPages(
     first: @escaping @Sendable () async throws -> [BaseItemDto],
     all: @escaping @Sendable () async throws -> [BaseItemDto],
+    hasList: Bool = false,
+    patience: Duration = .milliseconds(250),
     show: ([BaseItemDto]) -> Void
 ) async throws {
     let whole = Task { try await all() }
     try await withTaskCancellationHandler {
-        // A moment for the whole list to come from the cache.
-        let early: [BaseItemDto]? = await withTaskGroup(of: [BaseItemDto]?.self) { group in
-            group.addTask { try? await whole.value }
-            group.addTask {
-                try? await Task.sleep(for: .milliseconds(250))
-                return nil
-            }
-            let answer = await group.next() ?? nil
-            group.cancelAll()
-            return answer
+        if hasList { return show(try await whole.value) }
+        // A moment for the whole list to come from the cache. A task group would wait for the whole list whatever
+        // the clock said, since it doesn't return until all its tasks have.
+        let (answers, answer) = AsyncStream.makeStream(of: [BaseItemDto]?.self)
+        let list = Task { answer.yield(try? await whole.value) }
+        let clock = Task {
+            try? await Task.sleep(for: patience)
+            answer.yield(nil)
+        }
+        defer {
+            list.cancel()
+            clock.cancel()
+        }
+        var early: [BaseItemDto]?
+        for await first in answers {
+            early = first
+            break
         }
         if let early { return show(early) }
+        try Task.checkCancellation()
         if let page = try? await first() { show(page) }
         show(try await whole.value)
     } onCancel: {

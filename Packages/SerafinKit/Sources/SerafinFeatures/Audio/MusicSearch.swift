@@ -441,9 +441,13 @@ import SwiftUI
 
         private func search() async {
             let term = term
-            guard !term.isEmpty else { return hits = [] }
+            guard !term.isEmpty else {
+                isSearching = false
+                return hits = []
+            }
             isSearching = true
-            defer { isSearching = false }
+            // Typing on cancels this search, and the next one is still going then.
+            defer { if !Task.isCancelled { isSearching = false } }
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
 

@@ -95,6 +95,8 @@ type jam struct {
 	mixes   map[string][]string
 	now     json.RawMessage
 	queue   []byte
+	// queueTurn counts the queues the app has sent, so finding an older one's songs can't replace a newer one.
+	queueTurn int
 	// known holds everything shown to guests so far. Only these can be opened, played or changed, which keeps films,
 	// books and other people's things out of reach even to someone who has an ID.
 	known map[string]item
@@ -467,11 +469,19 @@ func (s *server) hostSocket(w http.ResponseWriter, r *http.Request) {
 func (s *server) host(library *jellyfin, views []string, code, key string) *jam {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if j := s.jams[code]; j != nil && key != "" && subtle.ConstantTimeCompare([]byte(j.key), []byte(key)) == 1 {
+	// Found by its key rather than its code: an app that lost its connection while making a new link still gives the
+	// old code, which must not start working again.
+	for _, j := range s.jams {
+		if key == "" || subtle.ConstantTimeCompare([]byte(j.key), []byte(key)) != 1 {
+			continue
+		}
 		j.mu.Lock()
-		defer j.mu.Unlock()
-		if !j.ended && j.host.userID == library.userID && time.Now().Before(j.expires) {
+		mine := !j.ended && j.host.userID == library.userID && time.Now().Before(j.expires)
+		if mine {
 			j.host = library
+		}
+		j.mu.Unlock()
+		if mine {
 			return j
 		}
 	}
@@ -566,19 +576,45 @@ func (s *server) fromHost(ctx context.Context, j *jam, data []byte) bool {
 	return true
 }
 
-// queue passes on the queue around the song that's on, with who added each song.
+// queueWaits are the pauses before each try at finding the queue's songs. The app sends a queue once, so a server
+// that's slow or away for a moment mustn't lose it.
+var queueWaits = []time.Duration{0, 2 * time.Second, 5 * time.Second, 15 * time.Second, 30 * time.Second}
+
+// queue passes on the queue around the song that's on, with who added each song. Songs not seen before are found on
+// the server meanwhile, without holding up what else the app says.
 func (s *server) queue(ctx context.Context, j *jam, index int, ids []string) {
 	if index < 0 || index > len(ids) {
 		return
 	}
-	end := min(len(ids), index+queueWindow)
-	window := ids[index:end]
-	limited, done := context.WithTimeout(ctx, 20*time.Second)
-	_, err := j.resolve(limited, window)
-	done()
-	if err != nil {
+	window := ids[index:min(len(ids), index+queueWindow)]
+	j.mu.Lock()
+	j.queueTurn++
+	turn := j.queueTurn
+	j.mu.Unlock()
+	if j.showQueue(turn, index, window, len(ids), false) {
 		return
 	}
+	go func() {
+		for _, wait := range queueWaits {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+			limited, done := context.WithTimeout(ctx, 20*time.Second)
+			_, err := j.resolve(limited, window)
+			done()
+			// Without an answer the queue still shows, with the names that are known, until there is one.
+			if !j.showQueue(turn, index, window, len(ids), true) || err == nil {
+				return
+			}
+		}
+	}()
+}
+
+// showQueue sends guests the queue, unless the app has sent another since or, when incomplete is false, songs in it
+// aren't known yet. It reports whether it did.
+func (j *jam) showQueue(turn, index int, window []string, total int, incomplete bool) bool {
 	type row struct {
 		item
 		By string `json:"by,omitempty"`
@@ -586,18 +622,27 @@ func (s *server) queue(ctx context.Context, j *jam, index int, ids []string) {
 	}
 	rows := make([]row, 0, len(window))
 	j.mu.Lock()
+	defer j.mu.Unlock()
+	if turn != j.queueTurn {
+		return false
+	}
 	for i, id := range window {
 		song, ok := j.known[id]
 		if !ok {
+			if !incomplete {
+				return false
+			}
 			// Something the library no longer has still holds its place.
 			song = item{ID: id, Type: "song"}
 		}
 		rows = append(rows, row{song, j.addedBy[id], index + i})
 	}
-	j.queue = pack(map[string]any{"t": "queue", "songs": rows, "total": len(ids)})
-	out := j.queue
-	j.mu.Unlock()
-	j.broadcast(out)
+	j.queue = pack(map[string]any{"t": "queue", "songs": rows, "total": total})
+	// Sent while locked, so a newer queue can't overtake it. Sending never waits.
+	for _, p := range j.peersLocked() {
+		p.send(j.queue)
+	}
+	return true
 }
 
 type mix struct {
@@ -816,8 +861,12 @@ func (j *jam) command(g *guest, data []byte) trouble {
 	if !g.limit.take() {
 		return trouble{c.ID, "slow"}
 	}
+	// The same guest opening the page again under another name changes it.
+	j.mu.Lock()
+	name := g.name
+	j.mu.Unlock()
 	out := map[string]any{
-		"t": "cmd", "cid": g.id + "/" + c.ID, "guest": g.id, "name": g.name, "a": c.A,
+		"t": "cmd", "cid": g.id + "/" + c.ID, "guest": g.id, "name": name, "a": c.A,
 	}
 	switch c.A {
 	case "resume", "pause", "next", "previous", "shuffle", "repeat", "surprise", "dj", "stop":
@@ -875,7 +924,7 @@ func (j *jam) command(g *guest, data []byte) trouble {
 			j.addedBy = map[string]string{}
 		}
 		for _, song := range songs {
-			j.addedBy[song.ID] = g.name
+			j.addedBy[song.ID] = name
 		}
 		j.mu.Unlock()
 		out["songs"], out["start"], out["shuffle"] = songs, start, c.Shuffle
@@ -885,12 +934,12 @@ func (j *jam) command(g *guest, data []byte) trouble {
 	if !j.toHost(pack(out)) {
 		return trouble{c.ID, "away"}
 	}
-	j.announce(g, c, out)
+	j.announce(name, c, out)
 	return trouble{}
 }
 
 // announce lets everyone see what someone just did, for the changes that matter to others.
-func (j *jam) announce(g *guest, c command, out map[string]any) {
+func (j *jam) announce(name string, c command, out map[string]any) {
 	title := ""
 	if songs, ok := out["songs"].([]item); ok && len(songs) > 0 {
 		at, _ := out["start"].(int)
@@ -902,6 +951,6 @@ func (j *jam) announce(g *guest, c command, out map[string]any) {
 	switch c.A {
 	case "play", "playNext", "addToQueue", "next", "previous", "mix", "surprise", "dj", "shuffleArtist":
 		count := len(c.Songs)
-		j.broadcast(pack(map[string]any{"t": "did", "by": g.name, "a": c.A, "title": title, "count": count}))
+		j.broadcast(pack(map[string]any{"t": "did", "by": name, "a": c.A, "title": title, "count": count}))
 	}
 }

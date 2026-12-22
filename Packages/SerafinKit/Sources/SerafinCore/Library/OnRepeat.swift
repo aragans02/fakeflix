@@ -34,7 +34,7 @@ extension LibraryRepository {
         }
         preferences.customPrefs = custom
         try await saveFakeflixPreferences(Self.listensPreferences, preferences)
-        ListenLogCache.shared.store(preferences, for: userID)
+        ListenLogCache.shared.update(preferences, for: userID)
     }
 
     /// The songs On Repeat holds: the most listened to in the last 28 days, then the most recent among equals, up to
@@ -182,5 +182,11 @@ final class ListenLogCache: Sendable {
 
     func store(_ preferences: ListenPreferences, for userID: String) {
         entries.withLock { $0[userID] = (preferences, Date()) }
+    }
+
+    /// Keeps a log this device has added to, for as long as it had left. Counted from now instead, an evening's
+    /// listening would never read the log again, and each save would drop what other devices had added.
+    func update(_ preferences: ListenPreferences, for userID: String) {
+        entries.withLock { $0[userID] = (preferences, $0[userID]?.saved ?? Date()) }
     }
 }

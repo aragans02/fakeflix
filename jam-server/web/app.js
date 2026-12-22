@@ -97,28 +97,43 @@ const currentSong = () => {
 
 // ---------------------------------------------------------------- the connection
 
-let socket, retry = 0, over = false, sent = 0;
+let socket, retry = 0, over = false, sent = 0, again = 0, heard = 0;
 const waiting = new Map();
 
 function connect() {
   if (over) return;
+  // One connection at a time: any other, and any waiting to be made, gives way to this one.
+  clearTimeout(again);
+  const last = socket;
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const query = new URLSearchParams({ g: guestID, n: store.get('name') || '' });
   const mine = socket = new WebSocket(`${scheme}://${location.host}${base}/ws?${query}`);
+  heard = Date.now();
+  last?.close();
   mine.onopen = () => { retry = 0; };
-  mine.onmessage = event => { if (mine === socket) receive(JSON.parse(event.data)); };
+  mine.onmessage = event => {
+    if (mine !== socket) return;
+    heard = Date.now();
+    receive(JSON.parse(event.data));
+  };
   mine.onclose = () => {
     if (mine !== socket || over) return;
     state.online = false;
     tell('host');
-    setTimeout(connect, Math.min(8000, 400 * 2 ** retry++));
+    again = setTimeout(connect, Math.min(8000, 400 * 2 ** retry++));
   };
 }
 /** Coming back to the page, the phone may have dropped the connection without saying so. */
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !state.joined || over) return;
-  if (socket.readyState > 1) { retry = 0; connect(); }
+  if (socket.readyState > 1 || Date.now() - heard > 15000) { retry = 0; connect(); }
 });
+/** The host's phone says where the song is every ten seconds or so. Long silence means the connection has died without
+ *  the browser noticing, as when a phone moves from Wi-Fi to mobile data. */
+setInterval(() => {
+  if (document.hidden || !state.joined || over || !state.online) return;
+  if (socket.readyState === 1 && Date.now() - heard > 35000) connect();
+}, 5000);
 
 function receive(message) {
   switch (message.t) {
@@ -231,8 +246,21 @@ async function api(path, body) {
 // ---------------------------------------------------------------- what taps do
 
 const ids = songs => songs.map(s => s.id);
-const play = (songs, start = 0) => command('play', { songs: ids(songs).slice(0, 1000), start });
-const shufflePlay = songs => command('play', { songs: ids(songs).slice(0, 1000), start: 0, shuffle: true });
+/** Plays from the song at `start`. A Jam takes 1,000 songs at a time, so a longer list sends those around it. */
+const play = (songs, start = 0) => {
+  const first = Math.max(0, Math.min(start - 200, songs.length - 1000));
+  return command('play', { songs: ids(songs).slice(first, first + 1000), start: start - first });
+};
+const shufflePlay = songs => {
+  const picked = ids(songs);
+  if (picked.length > 1000) {
+    for (let i = picked.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [picked[i], picked[j]] = [picked[j], picked[i]];
+    }
+  }
+  return command('play', { songs: picked.slice(0, 1000), start: 0, shuffle: true });
+};
 const playNext = songs => command('playNext', { songs: ids(songs).slice(0, 1000) }, 'Playing next');
 const addToQueue = songs => command('addToQueue', { songs: ids(songs).slice(0, 1000) }, 'Added to queue');
 const startMix = item => command('mix', { item: item.id }, 'Starting a mix');
@@ -1277,7 +1305,8 @@ function openPlayer() {
     playButton.replaceChildren(icon(now.playing ? 'pause' : 'play', true));
     playButton.setAttribute('aria-label', now.playing ? 'Pause' : 'Play');
     playButton.classList.toggle('wait', !!now.buffering);
-    nextButton.disabled = now.index + 1 >= now.count;
+    // A book may have another chapter in the same file, and a queue on repeat starts again.
+    nextButton.disabled = !isBook() && now.repeat === 'off' && now.index + 1 >= now.count;
     for (const [button, on] of [[lyricsButton, words], [shuffle, now.shuffled], [repeat, now.repeat !== 'off']]) {
       button.classList.toggle('on', !!on);
       button.setAttribute('aria-pressed', !!on);

@@ -9,11 +9,6 @@ import AVFoundation
 /// When something else takes the audio over, such as a video in another app, the silence carries on mixed in with it.
 /// During a phone call iOS allows no audio at all, so the app may be suspended until it's next opened.
 @MainActor public final class JamAudioHold {
-    /// Called when another app or a call takes the audio over, before anything else is done about it.
-    public var onInterruption: (@MainActor () -> Void)?
-    /// Called when whatever took the audio over has ended and iOS suggests carrying on.
-    public var onResumeSuggested: (@MainActor () -> Void)?
-
     private var player: AVAudioPlayer?
     private var isOn = false
     private var isMixing = false
@@ -85,10 +80,7 @@ import AVFoundation
                 ) { [weak self] note in
                     let kind = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
                         .flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
-                    let options = AVAudioSession.InterruptionOptions(
-                        rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-                    let resumes = options.contains(.shouldResume)
-                    MainActor.assumeIsolated { self?.interrupted(kind, resumes: resumes) }
+                    MainActor.assumeIsolated { self?.interrupted(kind) }
                 })
             watches.append(
                 centre.addObserver(
@@ -105,17 +97,16 @@ import AVFoundation
     }
 
     #if canImport(UIKit)
-        private func interrupted(_ kind: AVAudioSession.InterruptionType?, resumes: Bool) {
+        /// The music pauses and carries on by itself, in ``AudioEngine``; this only keeps the silence going.
+        private func interrupted(_ kind: AVAudioSession.InterruptionType?) {
             guard isOn else { return }
             switch kind {
             case .began:
                 isMixing = true
-                onInterruption?()
                 isSilenceWanted = true
                 keepGoing()
             case .ended:
                 isMixing = false
-                if resumes { onResumeSuggested?() }
                 keepGoing()
             default:
                 break

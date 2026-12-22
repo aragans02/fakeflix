@@ -162,8 +162,10 @@ import SwiftUI
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
             .task(id: audio.current?.id) {
+                // Side by side, so the colours don't wait for a server that's slow to find lyrics.
+                async let colours: Void = loadPalette()
                 await lyrics.load(audio.current, library: library)
-                await loadPalette()
+                await colours
             }
             .onChange(of: audio.isActive) { _, active in
                 if !active { dismiss() }

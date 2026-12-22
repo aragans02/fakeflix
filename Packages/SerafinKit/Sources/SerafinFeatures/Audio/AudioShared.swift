@@ -255,6 +255,11 @@ enum Loadable<Value> {
         return false
     }
 
+    var isLoaded: Bool {
+        if case .loaded = self { return true }
+        return false
+    }
+
     /// What went wrong, if the load failed.
     var failureMessage: String? {
         if case .failed(let message) = self { return message }

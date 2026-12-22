@@ -86,6 +86,7 @@ import SwiftUI
 
         private func songs(ofPlaylist playlist: BaseItemDto) async -> [BaseItemDto] {
             guard let id = playlist.id else { return [] }
+            if musicIsOffline, let downloads { return downloads.savedSongs(of: id) ?? [] }
             return (try? await library?.playlistSongs(id)) ?? []
         }
     }

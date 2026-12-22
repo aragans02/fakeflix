@@ -89,9 +89,10 @@ import os
         itemID.map { saved[$0]?.isComplete == true } ?? false
     }
 
-    /// Whether an item is on its way.
+    /// Whether an item is on its way. One that failed isn't, so it can be asked for again.
     public func isDownloading(_ itemID: String?) -> Bool {
-        itemID.map { saved[$0].map { !$0.isComplete } ?? false } ?? false
+        guard let itemID, let entry = saved[itemID] else { return false }
+        return !entry.isComplete && !failed.contains(itemID)
     }
 
     /// Whether every one of `items` is on the device.
@@ -158,13 +159,13 @@ import os
             var request = URLRequest(url: url)
             request.allowsCellularAccess = UserDefaults.standard.bool(forKey: Self.cellularKey)
             AudioDownloadSession.shared.start(request, itemID: id, fileName: fileName, directory: directory)
-            saveDetails(of: id)
+            if item.type == .audioBook { saveDetails(of: id) }
         }
         save()
     }
 
-    /// Keeps an item's full details with its download, such as a book part's chapters, which lists leave out, so
-    /// they're there with no connection.
+    /// Keeps a book part's full details with its download, for its chapters, which lists leave out, so they're there
+    /// with no connection.
     private func saveDetails(of id: String) {
         let client = client
         let userID = userID
@@ -216,6 +217,16 @@ import os
         saved[itemID] = entry
         progress[itemID] = nil
         save()
+    }
+
+    /// Marks the downloads iOS no longer knows about as failed, so they're offered again rather than waiting for ever:
+    /// those that failed, or were dropped, in an earlier run of the app.
+    ///
+    /// - Parameters:
+    ///   - running: The items still being downloaded.
+    ///   - candidates: The items to look at, as they were before the running ones were listed.
+    func markMissing(running: Set<String>, among candidates: Set<String>) {
+        for id in candidates.subtracting(running) where isDownloading(id) { failed(id) }
     }
 
     func failed(_ itemID: String) {
@@ -325,8 +336,32 @@ final class AudioDownloadSession: NSObject, URLSessionDownloadDelegate, @uncheck
     }
 
     @MainActor func register(_ store: AudioDownloads, for directory: URL) {
-        stores[directory.path(percentEncoded: false)] = WeakStore(store: store)
-        _ = session
+        stores[Self.key(directory.path(percentEncoded: false))] = WeakStore(store: store)
+        let waiting = Set(store.saved.filter { !$0.value.isComplete }.keys)
+        let key = Self.key(directory.path(percentEncoded: false))
+        let session = session
+        guard !waiting.isEmpty else { return }
+        Task { [weak store] in
+            let running = await session.allTasks.compactMap(Self.parts(of:)).filter { Self.key($0.folder) == key }
+            // What finished while the app was closed is told first.
+            try? await Task.sleep(for: .seconds(2))
+            store?.markMissing(running: Set(running.map(\.itemID)), among: waiting)
+        }
+    }
+
+    /// What tells one account's folder from another's: its name. The path before it changes when the app is
+    /// installed again, as it is every week with a free Apple ID, while downloads asked for before carry on.
+    private static func key(_ folder: String) -> String {
+        URL(filePath: folder, directoryHint: .isDirectory).lastPathComponent
+    }
+
+    /// Where the folder named in a task is now.
+    private static func current(_ folder: String) -> URL {
+        let named = URL(filePath: folder, directoryHint: .isDirectory)
+        guard !FileManager.default.fileExists(atPath: folder),
+            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        else { return named }
+        return support.appending(path: "AudioDownloads/\(named.lastPathComponent)", directoryHint: .isDirectory)
     }
 
     @MainActor func start(_ request: URLRequest, itemID: String, fileName: String, directory: URL) {
@@ -336,11 +371,11 @@ final class AudioDownloadSession: NSObject, URLSessionDownloadDelegate, @uncheck
     }
 
     @MainActor func cancel(itemID: String, directory: URL) {
-        let folder = directory.path(percentEncoded: false)
+        let key = Self.key(directory.path(percentEncoded: false))
         session.getAllTasks { tasks in
             for task in tasks {
-                let parts = task.taskDescription?.split(separator: "\n").map(String.init) ?? []
-                if parts.count == 3, parts[0] == folder, parts[1] == itemID { task.cancel() }
+                guard let parts = Self.parts(of: task) else { continue }
+                if Self.key(parts.folder) == key, parts.itemID == itemID { task.cancel() }
             }
         }
     }
@@ -363,35 +398,35 @@ final class AudioDownloadSession: NSObject, URLSessionDownloadDelegate, @uncheck
     ) {
         guard let parts = Self.parts(of: downloadTask), totalBytesExpectedToWrite > 0 else { return }
         let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-        Task { @MainActor in self.stores[parts.folder]?.store?.progressed(parts.itemID, fraction: fraction) }
+        Task { @MainActor in self.stores[Self.key(parts.folder)]?.store?.progressed(parts.itemID, fraction: fraction) }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let parts = Self.parts(of: downloadTask) else { return }
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            Task { @MainActor in self.stores[parts.folder]?.store?.failed(parts.itemID) }
+            Task { @MainActor in self.stores[Self.key(parts.folder)]?.store?.failed(parts.itemID) }
             return
         }
         // The file must move now: iOS deletes it once this returns.
-        let folder = URL(filePath: parts.folder, directoryHint: .isDirectory)
+        let folder = Self.current(parts.folder)
         let destination = folder.appending(path: parts.fileName)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: destination)
         do {
             try FileManager.default.moveItem(at: location, to: destination)
         } catch {
-            Task { @MainActor in self.stores[parts.folder]?.store?.failed(parts.itemID) }
+            Task { @MainActor in self.stores[Self.key(parts.folder)]?.store?.failed(parts.itemID) }
             return
         }
         let bytes = (try? FileManager.default.attributesOfItem(atPath: destination.path(percentEncoded: false)))?[.size]
             as? Int64
-        Task { @MainActor in self.stores[parts.folder]?.store?.arrived(parts.itemID, bytes: bytes) }
+        Task { @MainActor in self.stores[Self.key(parts.folder)]?.store?.arrived(parts.itemID, bytes: bytes) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let error, (error as? URLError)?.code != .cancelled, let parts = Self.parts(of: task) else { return }
-        Task { @MainActor in self.stores[parts.folder]?.store?.failed(parts.itemID) }
+        Task { @MainActor in self.stores[Self.key(parts.folder)]?.store?.failed(parts.itemID) }
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

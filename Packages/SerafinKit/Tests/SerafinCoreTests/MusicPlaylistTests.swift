@@ -1,0 +1,57 @@
+import Foundation
+import JellyfinAPI
+import Testing
+
+@testable import SerafinCore
+
+@Suite struct MusicPlaylistTests {
+    private static let music = String(repeating: "a", count: 32)
+    private static let books = String(repeating: "b", count: 32)
+    private static let gone = String(repeating: "c", count: 32)
+
+    @Test func aLongListGoesInSeveralRequests() async throws {
+        let host = "playlist-batches.example.com"
+        StubURLProtocol.stub("\(host):443", path: "/Playlists/\(Self.music)/Items", .json(204, ""))
+        let ids = (0..<230).map { String(format: "%032x", $0) }
+        try await library(on: host).addToPlaylist(Self.music, songIDs: ids)
+        let requests = StubURLProtocol.requests(to: "\(host):443", path: "/Playlists/\(Self.music)/Items")
+        #expect(requests.count == 3)
+    }
+
+    @Test func batchesKeepEveryIDInOrder() {
+        let ids = (0..<201).map(String.init)
+        let batches = LibraryRepository.batches(of: ids)
+        #expect(batches.map(\.count) == [100, 100, 1])
+        #expect(batches.flatMap { $0 } == ids)
+        #expect(LibraryRepository.batches(of: []).isEmpty)
+    }
+
+    /// One playlist deleted since the list was read doesn't empty the shelf, and music playlists aren't read in full.
+    @Test func bookPlaylistsPassOverMusicAndPlaylistsThatHaveGone() async throws {
+        let host = "book-playlists.example.com"
+        let lists = [Self.music, Self.books, Self.gone].map { #"{"Id":"\#($0)","Type":"Playlist","Name":"List"}"# }
+        StubURLProtocol.stub(
+            "\(host):443", path: "/Items", .json(200, #"{"Items":[\#(lists.joined(separator: ","))]}"#))
+        StubURLProtocol.stub(
+            "\(host):443", path: "/Playlists/\(Self.music)/Items",
+            .json(200, #"{"Items":[{"Id":"song-1","Type":"Audio"}]}"#))
+        StubURLProtocol.stub(
+            "\(host):443", path: "/Playlists/\(Self.books)/Items",
+            .json(200, #"{"Items":[{"Id":"part-1","Type":"AudioBook"}]}"#))
+        StubURLProtocol.stub("\(host):443", path: "/Playlists/\(Self.gone)/Items", .json(404, "{}"))
+
+        let found = try await library(on: host).bookPlaylists()
+        #expect(found.map(\.playlist.id) == [Self.books])
+        #expect(found.first?.partIDs == ["part-1"])
+        #expect(StubURLProtocol.requests(to: "\(host):443", path: "/Playlists/\(Self.music)/Items").count == 1)
+    }
+
+    /// A device that keeps adding to the log still reads it again, so it doesn't drop what others have added.
+    @Test func addingToTheListenLogDoesNotKeepItLonger() {
+        let cache = ListenLogCache()
+        cache.update(ListenPreferences(id: "one"), for: "user")
+        #expect(cache.value(for: "user")?.id == "one")
+        cache.update(ListenPreferences(id: "two"), for: "user")
+        #expect(cache.value(for: "user")?.id == "two")
+    }
+}

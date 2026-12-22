@@ -301,6 +301,11 @@ func (j *jellyfin) playlists(ctx context.Context, views []string) ([]item, error
 			var first page
 			errs[i] = j.call(ctx, "GET", "/Playlists/"+list.ID+"/Items",
 				url.Values{"userId": {j.userID}, "limit": {"1"}}, nil, &first)
+			if errors.Is(errs[i], statusError(403)) || errors.Is(errs[i], statusError(404)) {
+				// Deleted since the list was read, or not this user's to open. The rest of the list still shows.
+				errs[i] = nil
+				return
+			}
 			if errs[i] != nil {
 				return
 			}
