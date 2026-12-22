@@ -38,6 +38,22 @@ private let bareEpisode = BaseItemDto(
                 == "https://media.example.com/Items/aaaa1111/Images/Primary?maxWidth=300&quality=90&tag=poster-tag")
     }
 
+    @Test func songsShareAPictureOnlyWhenTheirCoverIsTheSame() {
+        var first = BaseItemDto(id: "cccc3333", type: .audio)
+        first.albumID = "dddd4444"
+        first.albumPrimaryImageTag = "album-tag"
+        var second = first
+        second.id = "eeee5555"
+        #expect(Artwork.pictureID(.poster, of: first) == Artwork.pictureID(.poster, of: second))
+        // A track with a cover of its own, and an album whose cover was changed.
+        second.imageTags = ["Primary": "track-tag"]
+        #expect(Artwork.pictureID(.poster, of: first) != Artwork.pictureID(.poster, of: second))
+        var changed = first
+        changed.albumPrimaryImageTag = "new-tag"
+        #expect(Artwork.pictureID(.poster, of: first) != Artwork.pictureID(.poster, of: changed))
+        #expect(Artwork.pictureID(.poster, of: BaseItemDto(id: "ffff6666", type: .audio)) == nil)
+    }
+
     @Test func episodesWithoutTheirOwnArtUseTheShows() throws {
         #expect(
             try #require(urls.url(.poster, of: bareEpisode, maxWidth: 300)).path() == "/Items/show1111/Images/Primary")
