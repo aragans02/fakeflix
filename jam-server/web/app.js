@@ -343,14 +343,20 @@ window.addEventListener('popstate', event => {
 });
 const back = () => history.back();
 
-function screen(title, { buttons = [], large = false, filter } = {}) {
+function screen(title, { buttons = [], large = false, filter, playing } = {}) {
   const heading = el('div.title.one', title);
   const body = el('div.scroll');
+  // Once the page's own Play has scrolled away, one in the bar keeps it in reach.
+  const go = playing && el('button.round.go', { label: 'Play', hidden: true, onclick: () => playing().length && play(playing()) }, icon('play', true));
   const node = el('section.screen', { label: title },
-    el('header.bar', el('div.side', el('button.round.glass', { label: 'Back', onclick: back }, icon('chevron-left'))), heading, el('div.side', buttons)), body);
+    el('header.bar', el('div.side', el('button.round.glass', { label: 'Back', onclick: back }, icon('chevron-left'))), heading, el('div.side', buttons, go)), body);
   if (large) body.append(el('h1.large', title));
   if (filter) body.append(filter);
-  body.addEventListener('scroll', () => heading.classList.toggle('on', body.scrollTop > (large ? 40 : 230)), { passive: true });
+  body.addEventListener('scroll', () => {
+    const row = body.querySelector('.play-row');
+    heading.classList.toggle('on', body.scrollTop > (large ? 40 : 230));
+    if (go) go.hidden = !row || !playing().length || row.getBoundingClientRect().bottom > body.getBoundingClientRect().top;
+  }, { passive: true });
   // A swipe from the left edge goes back, where the browser doesn't do it itself.
   return { node, body, heading };
 }
@@ -507,22 +513,27 @@ function songMenu(song, extra = {}) {
     ['circle-plus', 'Add to Playlist…', () => addToPlaylist([song])],
     extra.remove && ['circle-minus', 'Remove from This Playlist', extra.remove, { red: true }],
     ['radio', 'Start Mix', () => startMix(song)],
-    extra.album !== false && song.albumID && ['square-stack', 'Go to Album', () => { closeAll(); openAlbum({ id: song.albumID, type: 'album', name: song.album, img: song.img, tag: song.tag, albumArtist: song.albumArtist }); }],
+    extra.album !== false && song.albumID && ['square-stack', 'Go to Album', () => goToAlbum(song)],
+    artistOf(song) && ['mic-vocal', 'Go to Artist', () => goToArtist(song)],
     '-',
     ['list-start', 'Play Next', () => playNext([song])],
     ['list-end', 'Add to Queue', () => addToQueue([song])],
   ];
 }
+/** Opens a song's album or artist from wherever it's shown, putting away what's on top. */
+const goToAlbum = song => { closeAll(); openAlbum({ id: song.albumID, type: 'album', name: song.album, img: song.img, tag: song.tag, albumArtist: song.albumArtist }); };
+const artistOf = song => [song.albumArtist, ...song.artists || []].find(a => a?.id);
+const goToArtist = song => { const artist = artistOf(song); closeAll(); openArtist({ ...artist, type: 'artist', img: artist.id }); };
 const closeAll = () => { while (overlays.length) overlays.at(-1).close(); };
 
 /** A song in a list: tap to play, swipe right for Play Next and left for Add to Queue, hold or ••• for the rest. */
-function songRow(song, tap, { covers = true, remove, album, tail, artists = true } = {}) {
+function songRow(song, tap, { covers = true, remove, album, tail, artists = true, number } = {}) {
   const marks = el('div.sub');
   const name = el('div.one', song.name);
   const menu = from => openMenu(from, songMenu(song, { remove, album }));
   const more = el('button.more', { label: `More for ${song.name}`, onclick: () => menu(more) }, icon('ellipsis'));
   const inner = el('div.song',
-    el('button.main', { onclick: tap }, covers && cover(song, 160), el('div.words', name, marks)), tail ? tail(song) : more);
+    el('button.main', { onclick: tap }, covers && cover(song, 160), number && el('span.number', String(number)), el('div.words', name, marks)), tail ? tail(song) : more);
   const next = el('div.under.next', icon('list-start')), add = el(`div.under.${remove ? 'del' : 'add'}`, icon(remove ? 'circle-minus' : 'list-end'));
   const row = el('div.swipe', next, add, inner);
   next.hidden = add.hidden = true;
@@ -618,7 +629,7 @@ async function loadHome() {
   } catch { if (!state.home) setTimeout(loadHome, 3000); }
 }
 
-const sections = { albums: 'Albums', artists: 'Artists', songs: 'Songs', genres: 'Genres', playlists: 'Playlists', favourites: 'Favourites' };
+const sections = { playlists: 'Playlists', favourites: 'Favourites', albums: 'Albums', artists: 'Artists', songs: 'Songs', genres: 'Genres' };
 
 function homeScreen() {
   const initial = el('span');
@@ -626,7 +637,7 @@ function homeScreen() {
   const chip = (title, action, symbol) => el('button.chip', { onclick: action }, symbol && icon(symbol), title);
   const node = el('section.screen', { label: 'Music' },
     el('header.home-bar', el('button.who', { label: 'The Jam', onclick: openPeople }, initial),
-      el('div.chips', el('button.chip.on', { onclick: () => body.scrollTo({ top: 0, behavior: 'smooth' }) }, 'All'), chip('Search', openSearch, 'search'),
+      el('div.chips', chip('Search', openSearch, 'search'),
         Object.entries(sections).map(([key, title]) => chip(title, () => openSection(key))), chip('Theme', openTheme, 'palette'))), body);
   const letter = () => { initial.textContent = (store.get('name') || 'G').slice(0, 1).toUpperCase(); };
   follow(node, 'name', letter);
@@ -637,8 +648,10 @@ function homeScreen() {
   return node;
 }
 
-function row(title, cards) {
-  return cards.length ? [el('h2.row-title', title), el('div.cards', cards)] : [];
+/** A row of cards. Its heading opens everything in it when there's an `all` to open. */
+function row(title, cards, all) {
+  if (!cards.length) return [];
+  return [el('h2.row-title', all ? el('button', { onclick: all }, title, icon('chevron-right')) : title), el('div.cards', cards)];
 }
 const bigCard = (picture, text, action, label) => el('button.card.big', { onclick: action, label }, picture, el('p.two', text));
 const smallCard = (picture, title, text, action) => el('button.card.small', { onclick: action }, picture, el('b.one', title), el('small.one', text));
@@ -656,8 +669,8 @@ function homeRows(home) {
       ...(home.dailyMixes || []).map(mixCard)].filter(Boolean)),
     ...row('Your Top Mixes', (home.artistMixes || []).map(mixCard)),
     ...row('Recents', (home.recents || []).map(albumSmall)),
-    ...row('Your Playlists', (home.playlists || []).map(p => smallCard(playlistCover(p, 400), p.name, ['Playlist', p.count !== undefined && plural(p.count)].filter(Boolean).join(' • '), () => openPlaylist(p)))),
-    ...row('New in Your Library', (home.added || []).map(albumSmall)),
+    ...row('Your Playlists', (home.playlists || []).map(p => smallCard(playlistCover(p, 400), p.name, ['Playlist', p.count !== undefined && plural(p.count)].filter(Boolean).join(' • '), () => openPlaylist(p))), () => openSection('playlists')),
+    ...row('New in Your Library', (home.added || []).map(albumSmall), () => openSection('albums', 'added')),
   ];
 }
 
@@ -689,11 +702,11 @@ function filterField(placeholder, change) {
 }
 
 /** A long list that loads a page at a time as it's scrolled. */
-function pagedList(body, path, show) {
+function pagedList(body, path, show, options = '') {
   const holder = el('div');
   const end = el('div', { style: { height: '1px' } });
   body.append(holder, end);
-  let query = '', options = '', found = [], total = 0, turn = 0, busy = false;
+  let query = '', found = [], total = 0, turn = 0, busy = false;
   const list = {
     found: () => found,
     total: () => total,
@@ -739,13 +752,12 @@ function pagedList(body, path, show) {
   return list;
 }
 
-function openSection(key) {
-  push(() => ({ albums: albumsScreen, artists: artistsScreen, songs: songsScreen, genres: genresScreen, playlists: playlistsScreen, favourites: favouritesScreen })[key]());
+function openSection(key, sort) {
+  push(() => ({ albums: albumsScreen, artists: artistsScreen, songs: songsScreen, genres: genresScreen, playlists: playlistsScreen, favourites: favouritesScreen })[key](sort));
 }
 
-function albumsScreen() {
+function albumsScreen(sort = 'name') {
   const sorts = { name: 'Name', artist: 'Artist', added: 'Recently Added', year: 'Year' };
-  let sort = 'name';
   const button = el('button.round.glass', { label: 'Sort By', onclick: () => openMenu(button, Object.entries(sorts).map(([key, title]) =>
     ['arrow-down-up', title, () => { sort = key; list.set(`&sort=${key}`); }, { on: sort === key }])) }, icon('arrow-down-up'));
   const { node, body } = screen('Albums', { large: true, buttons: [button], filter: filterField('Search', text => list.search(text)) });
@@ -754,7 +766,7 @@ function albumsScreen() {
     if (start === 0) return [grid = albumGrid(found)];
     grid.append(...found.slice(start).map(albumCard));
     return [];
-  });
+  }, `&sort=${sort}`);
   return node;
 }
 function artistsScreen() {
@@ -851,7 +863,7 @@ function openAlbum(album) {
       ['radio', 'Start Mix', () => startMix(album)],
       ['list-start', 'Play Next', () => songs.length && playNext(songs)],
       ['list-end', 'Add to Queue', () => songs.length && addToQueue(songs)]]) }, icon('ellipsis'));
-    const { node, body } = screen(album.name || 'Album', { buttons: [heart, more] });
+    const { node, body } = screen(album.name || 'Album', { buttons: [heart, more], playing: () => songs });
     const picture = cover(album, 800);
     Object.assign(picture.style, { width: 'min(280px, 70vw)', borderRadius: '14px' });
     const details = el('small'), controls = el('div', playRow([])), holder = el('div');
@@ -861,12 +873,12 @@ function openAlbum(album) {
     fill(holder, () => api(`album/${album.id}`), found => {
       songs = found.songs || [];
       heart.replaceWith(heartButton(found.album));
-      details.textContent = [found.album.year, lengthOf(found.album.ticks || songs.reduce((n, s) => n + (s.ticks || 0), 0))].filter(Boolean).join(' · ');
+      details.textContent = found.album.year || '';
       controls.replaceChildren(playRow(songs));
       const discs = new Set(songs.map(s => s.disc || 1)).size > 1;
       return songs.flatMap((song, i) => [
         discs && song.disc !== songs[i - 1]?.disc && el('div.disc', `Disc ${song.disc || 1}`),
-        songRow(song, () => play(songs, i), { covers: false, album: false })].filter(Boolean));
+        songRow(song, () => play(songs, i), { covers: false, album: false, number: song.index || i + 1 })].filter(Boolean));
     });
     return node;
   });
@@ -910,7 +922,7 @@ function openMix(mix) {
       } catch { toast('Couldn’t save the mix.'); }
       save.disabled = saved;
     } }, icon('plus'));
-    const { node, body } = screen(mix.title, { buttons: [save] });
+    const { node, body } = screen(mix.title, { buttons: [save], playing: () => songs });
     const picture = mixCover(mix);
     Object.assign(picture.style, { width: 'min(240px, 64vw)', borderRadius: '8px' });
     const controls = el('div', playRow([])), holder = el('div');
@@ -938,7 +950,7 @@ function openPlaylist(list) {
         ['arrow-down-up', 'Edit Songs', () => { editing = true; draw(); }],
         ['pencil', 'Rename…', rename], '-', ['trash-2', 'Delete Playlist', remove, { red: true }]]);
     } });
-    const { node, body, heading } = screen(list.name, { buttons: canEdit ? [button] : [] });
+    const { node, body, heading } = screen(list.name, { buttons: canEdit ? [button] : [], playing: () => songs });
     const title = el('h1', list.name), controls = el('div', playRow([])), holder = el('div');
     const picture = playlistCover(list, 400);
     Object.assign(picture.style, { width: 'min(220px, 60vw)', borderRadius: '16px' });
@@ -1181,8 +1193,12 @@ function openSearch() {
 function miniPlayer() {
   const holder = el('span'), name = el('b.one'), by = el('small.one');
   const button = el('button', { onclick: togglePlay });
+  const progress = el('div.progress', { 'aria-hidden': 'true' }, el('i'));
   const node = el('div.mini.glass.off', el('button.open', { label: 'Open player', onclick: () => { if (!node.swiped) openPlayer(); node.swiped = false; } }, holder, el('div.text', name, by)), button,
-    el('button', { label: 'Stop the music', onclick: async () => { if (await ask({ title: 'Stop the music?', text: 'This clears the queue for everyone.', action: 'Stop', red: true })) command('stop'); } }, icon('x')));
+    el('button', { label: 'Stop the music', onclick: async () => { if (await ask({ title: 'Stop the music?', text: 'This clears the queue for everyone.', action: 'Stop', red: true })) command('stop'); } }, icon('x')), progress);
+  setInterval(() => {
+    if (!document.hidden && state.now?.active) progress.firstChild.style.transform = `scaleX(${state.now.length ? position() / state.now.length : 0})`;
+  }, 500);
   let picture = '';
   follow(node, ['song', 'now'], () => {
     const song = currentSong(), active = !!state.now?.active;
@@ -1216,12 +1232,13 @@ function openPlayer() {
   if (app.querySelector('.player')) return;
   const isBook = () => state.now?.kind !== 'music';
   const backdrop = el('div.backdrop'), centre = el('div.centre');
-  const title = el('h1.two'), by = el('p.one'), badge = el('span');
+  const title = el('h1.two'), by = el('button.by.one', { onclick: () => { const song = currentSong(); if (song && artistOf(song)) goToArtist(song); } }), badge = el('span');
   const heart = el('button', { onclick: () => currentSong() && toggleFavourite(currentSong()) });
-  const more = el('button', { label: 'More', onclick: () => {
+  const more = el('button.round', { label: 'More', onclick: () => {
     const song = currentSong();
     openMenu(more, [song && ['circle-plus', 'Add to Playlist…', () => addToPlaylist([song])], song && ['radio', 'Start Mix', () => startMix(song)],
-      ['sliders-vertical', 'Equaliser', openEqualiser], song?.albumID && ['square-stack', 'Go to Album', () => { closeAll(); openAlbum({ id: song.albumID, type: 'album', name: song.album, img: song.img, tag: song.tag, albumArtist: song.albumArtist }); }],
+      ['sliders-vertical', 'Equaliser', openEqualiser], song?.albumID && ['square-stack', 'Go to Album', () => goToAlbum(song)],
+      song && artistOf(song) && ['mic-vocal', 'Go to Artist', () => goToArtist(song)],
       ['sparkles', 'Studio Mode', openStudio]]);
   } }, icon('ellipsis'));
   const slider = el('input', { type: 'range', min: 0, max: 1000, step: 1, label: 'Position' });
@@ -1241,10 +1258,13 @@ function openPlayer() {
   const repeat = el('button', { label: 'Repeat', onclick: () => { expect({ repeat: { off: 'all', all: 'one', one: 'off' }[state.now.repeat] }); command('repeat'); } });
   const people = el('button', { label: 'Who’s here', onclick: openPeople }, icon('users'));
   const list = el('button', { label: 'Up Next', onclick: openQueue }, icon('list'));
-  const body = el('div.body', centre, el('div.names', el('div', title, by, badge), heart, more),
+  const where = el('b.one');
+  const bar = el('div.player-bar', el('button.round', { label: 'Close player', onclick: () => handle.close() }, icon('chevron-down')),
+    el('div', el('small', 'Playing on'), where), more);
+  const body = el('div.body', bar, centre, el('div.names', el('div', title, by, badge), heart),
     el('div.scrub', slider, el('div', passed, left)),
-    el('div.controls', el('button', { label: 'Previous', onclick: () => command('previous') }, icon('skip-back', true)), playButton, nextButton),
-    el('div.tools', lyricsButton, shuffle, people, repeat, list));
+    el('div.controls', shuffle, el('button', { label: 'Previous', onclick: () => command('previous') }, icon('skip-back', true)), playButton, nextButton, repeat),
+    el('div.tools', lyricsButton, people, list));
   const node = el('div.sheet.player', { role: 'dialog', 'aria-modal': 'true', label: 'Player' }, backdrop, el('div.dark'), body);
   const handle = overlay(node, { onclose: () => clearInterval(timer) });
   dragSheet(node, body, handle);
@@ -1263,7 +1283,9 @@ function openPlayer() {
   follow(node, ['song', 'now', 'favourite'], () => {
     const now = state.now, song = currentSong();
     if (!now?.active) { if (node.isConnected) handle.close(); return; }
+    where.textContent = state.hostName ? `${state.hostName}’s phone` : 'the host’s phone';
     title.textContent = song?.name || now.title || '';
+    by.disabled = !song || !artistOf(song);
     by.textContent = song ? [leadOf(song), song.album].filter(Boolean).join(' · ') : now.artist || '';
     badge.replaceChildren(...now.quality ? [el('span.badge', now.lossless && icon('audio-lines'), now.quality, !now.original && el('span.dim', 'Converted'))] : []);
     const image = song && imageURL(song, 160);

@@ -1332,7 +1332,7 @@ import SwiftUI
                         Text(artist).font(.title3).foregroundStyle(.tint)
                     }
                 }
-                Text(details)
+                Text(year)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -1377,10 +1377,9 @@ import SwiftUI
             return []
         }
 
-        private var details: String {
-            var parts: [String] = []
-            if let year = (details ?? album).productionYear { parts.append(String(year)) }
-            return parts.joined(separator: " · ")
+        /// The year it came out, or empty when the server doesn't say. How long it runs is beside Play.
+        private var year: String {
+            (details ?? album).productionYear.map { String($0) } ?? ""
         }
 
         @ViewBuilder private var trackList: some View {
