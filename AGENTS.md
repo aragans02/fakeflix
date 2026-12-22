@@ -32,7 +32,7 @@ Downloads are Phase 4 in `docs/PLAN.md`, for 1.1, built on their own branch unti
 ### Getting a change to the iPhone (Fakeflix)
 
 1. Push the branch. `.github/workflows/ci.yml` builds the `.ipa` with Xcode 27, runs the tests with Xcode 26.6 and tests the scripts and the Jam service, on every branch and without a pull request. A branch cut before this workflow existed must merge `main` first.
-2. Wait for "Build for iPhone" to pass before asking Aragan to install anything. Cloud sessions have no Mac, so this is the only compile check. If it hasn't passed, say so.
+2. Wait for "Build for iPhone" to pass before asking Aragan to install anything. Cloud sessions have no Mac, so this is the only compile check. If it hasn't passed, say so. A job that ends as cancelled with no steps never got a Mac, which says nothing about the code; `retry.yml` starts it again. Each push cancels the branch's earlier run, so push once, when the work is ready.
 3. Give Aragan one command: `scripts/iphone.sh <branch>`, with the full path to their folder. It moves the folder to the branch, builds, installs and prints the expiry date.
 
 Don't hand over patches or `git switch` and `git pull` commands; `scripts/update.sh` copes with whatever state the folder is in and keeps a backup. Change signing through Xcode or `Config/Local.xcconfig`, never in `project.yml`. After changing anything in `scripts/`, run `scripts/tests/update_test.sh` and `python3 -m unittest discover scripts/tests`.
@@ -81,7 +81,7 @@ scripts/             building and installing (see README.md), licences.py, accen
 Config/              Signing.xcconfig, which reads the Mac's own team from Local.xcconfig (not in git)
 docs/*.html  docs/privacy/  docs/support/   getserafin.app, which GitHub Pages serves from docs/ (`_config.yml` keeps the .md files off it)
 jam-server/          the Jam service: a Go program beside the Jellyfin server that lets guests control music from a browser
-.github/workflows/ci.yml  .github/workflows/server-compatibility.yml
+.github/workflows/ci.yml  .github/workflows/retry.yml  .github/workflows/server-compatibility.yml
 ```
 
 ## Architecture
