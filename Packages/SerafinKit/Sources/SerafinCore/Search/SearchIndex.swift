@@ -139,8 +139,11 @@ struct SearchIndex: Sendable {
             if let album = entry.album { add(album, .album) }
             for genre in entry.genres { add(genre, .genre) }
             for detail in entry.details { add(detail, .detail, alternate: false) }
-            if entry.hasInitials, let initials = SearchText.initials(of: entry.title) {
-                add(initials, .initials, alternate: true)
+            if entry.hasInitials {
+                // A long title is known by the part before its subtitle too.
+                for name in [entry.title, String(entry.title.prefix { $0 != ":" })] {
+                    if let initials = SearchText.initials(of: name) { add(initials, .initials, alternate: true) }
+                }
             }
             titles.append(
                 ([entry.title] + entry.otherTitles).flatMap {
@@ -191,7 +194,9 @@ struct SearchIndex: Sendable {
             let cut = best * (best > 0.9 ? 0.5 : 0.6)
             hits = Array(hits.prefix { $0.score >= cut }.prefix(limit))
         }
-        return Answer(hits: hits, correction: hits.isEmpty ? nil : direct.correction)
+        // The words weren't wrong when the best match came from running them together or from another spelling.
+        let isDirect = hits.first.map { direct.scores[Int32($0.entry)] == scores[Int32($0.entry)] } ?? false
+        return Answer(hits: hits, correction: isDirect ? direct.correction : nil)
     }
 
     /// More for a title that is what was typed, starts with it or holds it as a phrase, and for one with little else.
@@ -307,7 +312,7 @@ struct SearchIndex: Sendable {
             } else if length > typed.count, mask & ~term.mask == 0, letters[term.letters].starts(with: typed) {
                 let share = Double(typed.count) / Double(length)
                 weight = (isLast ? 0.76 : 0.55) + 0.2 * share
-                isDirect = isLast
+                isDirect = true
             } else if let digits, term.text == digits {
                 weight = 0.95
                 isDirect = true
@@ -323,7 +328,7 @@ struct SearchIndex: Sendable {
                     let typos = distance(typed, letters[term.letters], within: budget, rows: &rows)
                     // Few people get the first letter wrong.
                     let start = typed.first == letters[term.letters.lowerBound] ? 0 : 0.1
-                    if let whole = typos.whole {
+                    if let whole = typos.whole, whole < 3 || start == 0 {
                         weight = max(weight, 0.92 - 0.14 * Double(whole) - start)
                     }
                     if isLast, typed.count >= 4, let prefix = typos.prefix,
@@ -341,7 +346,10 @@ struct SearchIndex: Sendable {
             }
             guard weight > 0 else { continue }
             hasDirectMatch = hasDirectMatch || isDirect
-            if !isDirect, term.isProper {
+            // Not from a loose likeness, and not from letters to digits, as in "Se7en".
+            if !isDirect, term.isProper, weight >= 0.48,
+                term.text.contains(where: \.isNumber) == word.contains(where: \.isNumber)
+            {
                 // Between words equally close, the one the library has more of.
                 let rank = weight + 0.02 * log2(Double(postings[index].count) + 1)
                 if rank > correction?.rank ?? 0 { correction = (index, rank) }

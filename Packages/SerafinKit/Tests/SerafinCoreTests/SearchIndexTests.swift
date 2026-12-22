@@ -123,6 +123,20 @@ import Testing
         #expect(index.search("greensleeves").correction == nil)
     }
 
+    @Test func wordsThatFindSomethingAnotherWayAreNotCorrected() {
+        let index = SearchIndex([
+            .init(title: "Dark Knight"), .init(title: "Se7en"),
+            .init(title: "A Trip to the Moon: Restored", hasInitials: true),
+            .init(title: "Trip"), .init(title: "A. Beethoven", details: ["artist"]), .init(title: "Abelard"),
+        ])
+        #expect(index.search("darknight").hits.first?.entry == 0)
+        #expect(index.search("darknight").correction == nil)
+        #expect(index.search("seven").hits.first?.entry == 1)
+        #expect(index.search("seven").correction == nil)
+        #expect(index.search("tttm").hits.first?.entry == 2)
+        #expect(index.search("ab beethoven").correction == nil)
+    }
+
     @Test func nonsenseFindsNothing() {
         #expect(titles("qwxzvv").isEmpty)
         #expect(titles("").isEmpty)
