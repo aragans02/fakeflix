@@ -491,9 +491,10 @@ import SwiftUI
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
 
+            let spelling = meant ?? term
             // The server knows what's been added since; it joins what the device found.
             async let onServer = try? library?.searchMusic(term, scope: .all)
-            async let beyond = MusicCatalogue.searchEverything(meant ?? term, artists: true)
+            async let beyond = MusicCatalogue.searchEverything(spelling, artists: true)
             async let askedSongs = library?.requestedSongLinks()
             async let askedReleases = library?.requestedReleaseIDs()
             let found = await onServer ?? known
