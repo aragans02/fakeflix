@@ -4,13 +4,27 @@ A native Jellyfin client for iPhone and iPad: movies and shows, plus music and a
 
 ## Building
 
+You need Xcode 26 or later. Once per Mac:
+
 ```sh
 brew install xcodegen
-xcodegen generate
+scripts/generate.sh
 open Fakeflix.xcodeproj
 ```
 
-In Xcode, choose your Apple ID team under Signing & Capabilities for the Fakeflix target, pick your iPhone and press Run.
+In Xcode, choose your Apple ID team under Signing & Capabilities for the Fakeflix target, pick your iPhone and press Run. After that, Terminal is enough:
+
+| Command | What it does |
+| --- | --- |
+| `scripts/iphone.sh` | Builds Fakeflix, installs it on your iPhone and says when it will expire. |
+| `scripts/iphone.sh <branch>` | The same, after moving this folder to a branch of the fork. |
+| `scripts/update.sh [branch]` | Only moves the folder. Saves a backup branch first, and stops if a file holds edits that aren't on GitHub. |
+| `scripts/build-ipa.sh` | Builds an unsigned `Fakeflix.ipa` for Sideloadly or AltStore. |
+| `scripts/autobuild.sh` | Starts the watcher that compiles the app whenever `.build-request` is touched. Also `status`, `stop` and `once`. |
+
+With a free Apple ID the app stops opening after 7 days. `scripts/iphone.sh` renews it.
+
+GitHub compiles and tests every pushed branch, and keeps the `.ipa` on the run's page for 14 days.
 
 ---
 

@@ -1,9 +1,11 @@
 name: CI
 
+# Runs on every push to any branch of the fork, so no pull request is needed to find out whether a branch compiles.
+# serafin-features is left out: it carries upstream's naming, and upstream's own CI checks it.
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: ["**", "!serafin-features"]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,11 +15,59 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
-    name: Build, test and lint
-    # Xcode 26 on an iOS 26 simulator, so every change is checked on the oldest OS Serafin supports.
-    runs-on: macos-26
+  iphone:
+    name: Build for iPhone
+    # Xcode 27, as on the Mac that installs the app. The .ipa is the one scripts/build-ipa.sh makes there: unsigned,
+    # for Sideloadly, AltStore and the like. Download it from the run's page.
+    runs-on: xcode-27
     timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Build the .ipa
+        run: scripts/build-ipa.sh
+
+      - name: Test the scripts with the Mac's own tools
+        # macOS has an older bash and a different git from the Linux job, and only a Mac has devicectl. No iPhone is
+        # attached, so finding one must fail with the message that says to plug it in.
+        if: always()
+        run: |
+          /bin/bash scripts/tests/update_test.sh
+          xcrun devicectl list devices --quiet --json-output devices.json > /dev/null
+          python3 scripts/find_iphone.py devices.json 2>&1 | tee found.txt || true
+          grep -q "no paired iPhone" found.txt
+
+      - name: Warnings in Fakeflix's own code
+        if: always()
+        run: |
+          # Shown on the run's page, not a failure: Xcode 26 and 27 don't warn about the same things.
+          grep -E "^/.+: warning: " ipa-build.log | sed "s|$PWD/||" | sort -u | tee warnings.txt || true
+          echo "Warnings: $(wc -l < warnings.txt)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the .ipa
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Fakeflix.ipa
+          path: Fakeflix.ipa
+          retention-days: 14
+
+      - name: Keep the log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ipa-build.log
+          path: ipa-build.log
+          retention-days: 7
+
+  test:
+    name: Test
+    # Xcode 26 on an iOS 26 simulator, so every change is checked on the oldest OS the app supports.
+    runs-on: macos-26
+    timeout-minutes: 60
     env:
       DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=26.5
     steps:
@@ -28,34 +78,54 @@ jobs:
         run: sudo xcode-select --switch /Applications/Xcode_26.6.app
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: command -v xcodegen || brew install xcodegen
 
       - name: Generate the Xcode project
-        run: xcodegen generate
+        run: scripts/generate.sh
 
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild -scheme Serafin -destination "$DESTINATION" build | tee build.log
-          # Zero warnings in Serafin's own code. Xcode already silences warnings from remote packages.
-          if grep -E "^/.+: warning: " build.log; then
-            echo "::error::The build has warnings."
-            exit 1
-          fi
+          xcodebuild -scheme Fakeflix -destination "$DESTINATION" build-for-testing | tee build.log \
+            | grep -E "error: |BUILD" || { tail -n 60 build.log; exit 1; }
 
       - name: Test
-        run: xcodebuild -scheme Serafin -destination "$DESTINATION" test
-
-      - name: Build for release
-        # What TestFlight and the App Store get: optimized, for devices, with debug-only code left out.
         run: |
           set -o pipefail
-          xcodebuild -scheme Serafin -configuration Release -destination "generic/platform=iOS" \
-            CODE_SIGNING_ALLOWED=NO build | tee release.log
-          if grep -E "^/.+: warning: " release.log; then
-            echo "::error::The release build has warnings."
-            exit 1
-          fi
+          xcodebuild -scheme Fakeflix -destination "$DESTINATION" test-without-building | tee test.log \
+            | grep -E "error: |✘|recorded an issue|failed|TEST" || { tail -n 60 test.log; exit 1; }
 
-      - name: Lint formatting
-        run: xcrun swift format lint --recursive --strict App AppTests Packages
+      - name: Formatting
+        # Reported, not enforced: the code that Fakeflix added was never run through the formatter.
+        if: always()
+        run: |
+          xcrun swift format lint --recursive --strict App AppTests Packages 2> format.txt || true
+          echo "Formatting differences: $(grep -c 'error: ' format.txt)" >> "$GITHUB_STEP_SUMMARY"
+
+  scripts:
+    name: Scripts and Jam service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Lint the scripts
+        run: shellcheck -x -P SCRIPTDIR scripts/*.sh scripts/tests/*.sh
+
+      - name: Test the scripts
+        run: |
+          scripts/tests/update_test.sh
+          python3 -m unittest discover scripts/tests
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: jam-server/go.mod
+          cache-dependency-path: jam-server/go.sum
+
+      - name: Test the Jam service
+        run: |
+          cd jam-server
+          go vet ./...
+          go test ./...

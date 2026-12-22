@@ -13,7 +13,14 @@ build/
 
 # Python, for the scripts in scripts/
 __pycache__/
+
+# The Mac's own signing team, and what scripts/ builds
+Config/Local.xcconfig
 .autobuild/
+.autobuild-pid
+autobuild-watcher.log
+.iphonebuild/
+iphone-build.log
 build.log
 build-status
 .build-request
