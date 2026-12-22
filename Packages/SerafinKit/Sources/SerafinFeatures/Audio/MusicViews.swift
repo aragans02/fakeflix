@@ -17,6 +17,7 @@ import SwiftUI
             Group {
                 switch section {
                 case .albums: AlbumsList()
+                case .newAlbums: AlbumsList(sort: .added)
                 case .artists: ArtistsList()
                 case .songs: SongsList()
                 case .genres: GenresList()
@@ -34,15 +35,21 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @Environment(\.musicViewID) private var viewID
         @State private var albums: Loadable<[BaseItemDto]> = .loading
-        @State private var sort = Sort.name
+        @State private var sort: Sort
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var filter = ""
 
+        init(sort: Sort = .name) {
+            _sort = State(initialValue: sort)
+        }
+
         var body: some View {
             LoadedList(state: albums, retry: load, skeleton: .squareGrid(columnMinimum: 150)) { albums in
-                ScrollView {
-                    AlbumGrid(albums: albums.filtered(by: filter))
-                        .padding()
+                FilteredItems(items: albums, term: filter) { albums in
+                    ScrollView {
+                        AlbumGrid(albums: albums)
+                            .padding()
+                    }
                 }
             }
             .searchable(text: $filter)
@@ -112,12 +119,15 @@ import SwiftUI
 
         var body: some View {
             LoadedList(state: artists, retry: load, skeleton: .list(round: true)) { artists in
-                List(artists.filtered(by: filter), id: \.id) { artist in
-                    AudioLink(AudioRoute.artist(artist)) {
-                        ArtistRowLabel(artist: artist)
+                FilteredItems(items: artists, term: filter) { artists in
+                    List(artists, id: \.id) { artist in
+                        AudioLink(AudioRoute.artist(artist)) {
+                            ArtistRowLabel(artist: artist)
+                        }
+                        .listRowBackground(Color.clear)
                     }
+                    .listStyle(.plain)
                 }
-                .listStyle(.plain)
             }
             .searchable(text: $filter)
             .task { await load() }
@@ -165,7 +175,9 @@ import SwiftUI
 
         var body: some View {
             LoadedList(state: songs, retry: load) { songs in
-                SongList(songs: songs.filtered(by: filter))
+                FilteredItems(items: songs, term: filter) { songs in
+                    SongList(songs: songs, source: MusicSection.songs.title)
+                }
             }
             .searchable(text: $filter)
             .task { await load() }
@@ -194,15 +206,17 @@ import SwiftUI
     /// Songs under Play and Shuffle, each playing the list from itself.
     struct SongList: View {
         let songs: [BaseItemDto]
+        /// The list's name, for the player's "Playing from".
+        var source: String? = nil
         @Environment(AudioEngine.self) private var audio: AudioEngine?
 
         var body: some View {
             List {
-                PlayShuffleButtons(songs: songs)
+                PlayShuffleButtons(songs: songs, source: source)
                     .listRowSeparator(.hidden)
                 ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                     SongRow(song: song, showsCover: true) {
-                        audio?.play(songs: songs, startingAt: offset)
+                        audio?.play(songs: songs, startingAt: offset, source: source)
                     }
                 }
             }
@@ -262,10 +276,12 @@ import SwiftUI
             guard let library, let audio, let id = genre.id else { return }
             if musicIsOffline, let downloads {
                 let songs = downloads.songs.filter { song in MixMaker.genres(of: song).values.contains { $0.caseInsensitiveCompare(genre.name ?? "") == .orderedSame } }.shuffled()
-                if !songs.isEmpty { audio.play(songs: songs) }
+                if !songs.isEmpty { audio.play(songs: songs, source: genre.name) }
                 return
             }
-            if let songs = try? await library.genreMix(id), !songs.isEmpty { audio.play(songs: songs) }
+            if let songs = try? await library.genreMix(id), !songs.isEmpty {
+                audio.play(songs: songs, source: genre.name)
+            }
         }
     }
 
@@ -273,6 +289,8 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @State private var playlists: Loadable<[BaseItemDto]> = .loading
         @State private var naming = false
+        /// The playlists a swipe asked to delete, until it's confirmed.
+        @State private var doomed: [BaseItemDto] = []
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @State private var name = ""
 
@@ -286,11 +304,9 @@ import SwiftUI
                         AudioLink(AudioRoute.playlist(playlist)) {
                             PlaylistRowLabel(playlist: playlist)
                         }
+                        .listRowBackground(Color.clear)
                     }
-                    .onDelete { offsets in
-                        let doomed = offsets.map { playlists[$0] }
-                        Task { await delete(doomed) }
-                    }
+                    .onDelete { offsets in doomed = offsets.map { playlists[$0] } }
                 }
                 .listStyle(.plain)
             }
@@ -314,6 +330,22 @@ import SwiftUI
                             .accessibilityLabel(String(localized: "Add Playlist", bundle: .module, comment: "Button."))
                     }
                 }
+            }
+            // A swipe is easily made by mistake, and a deleted playlist can't be brought back.
+            .confirmationDialog(
+                String(
+                    localized: "Delete \(doomed.first?.name ?? "")?", bundle: .module,
+                    comment: "Asks before deleting a playlist."),
+                isPresented: Binding(get: { !doomed.isEmpty }, set: { if !$0 { doomed = [] } }),
+                titleVisibility: .visible, presenting: doomed
+            ) { playlists in
+                Button(
+                    String(localized: "Delete Playlist", bundle: .module, comment: "Button."), role: .destructive
+                ) {
+                    Task { await delete(playlists) }
+                }
+            } message: { _ in
+                Text(String(localized: "The songs stay in your library.", bundle: .module, comment: "Delete note."))
             }
             .alert(String(localized: "New Playlist", bundle: .module, comment: "Alert title."), isPresented: $naming) {
                 TextField(String(localized: "Name", bundle: .module, comment: "Playlist name field."), text: $name)
@@ -386,6 +418,7 @@ import SwiftUI
         @State private var confirmingDelete = false
         @State private var editMode: EditMode = .inactive
         @State private var changes = 0
+        @State private var isScrolled = false
 
         private var title: String { name ?? playlist.name ?? "" }
         /// On Repeat is remade by the app itself, and nothing can change while offline.
@@ -395,12 +428,19 @@ import SwiftUI
             LoadedList(state: songs, retry: load) { songs in
                 List {
                     header(songs)
+                    if songs.isEmpty {
+                        ContentUnavailableView(
+                            String(localized: "No Songs Yet", bundle: .module, comment: "An empty playlist."),
+                            systemImage: "music.note.list")
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
                     ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                         SongRow(
                             song: song, showsCover: true,
                             removeFromPlaylist: canEdit ? { remove(at: IndexSet(integer: offset)) } : nil
                         ) {
-                            audio?.play(songs: songs, startingAt: offset)
+                            audio?.play(songs: songs, startingAt: offset, source: title)
                         }
                     }
                     .onDelete(perform: canEdit ? { remove(at: $0) } : nil)
@@ -411,6 +451,11 @@ import SwiftUI
             }
             .toolbar { toolbar }
             .navigationBarTitleDisplayMode(.inline)
+            .pageBar(
+                title, after: 250, isScrolled: $isScrolled,
+                play: currentSongs.isEmpty || editMode.isEditing
+                    ? nil : { playAll() }
+            )
             .sheet(isPresented: $addingSongs, onDismiss: { Task { await load(fresh: true) } }) {
                 if let id = playlist.id {
                     AddSongsSheet(playlistID: id, existing: Set(currentSongs.compactMap(\.id)))
@@ -443,6 +488,10 @@ import SwiftUI
             .onConnectionChange { await load() }
         }
 
+        private func playAll() {
+            audio?.play(songs: currentSongs, source: title)
+        }
+
         private var currentSongs: [BaseItemDto] {
             if case .loaded(let songs) = songs { return songs }
             return []
@@ -463,7 +512,7 @@ import SwiftUI
                 Text(title)
                     .font(.title2.bold())
                     .frame(maxWidth: .infinity, alignment: .leading)
-                PlayShuffleButtons(songs: songs)
+                PlayShuffleButtons(songs: songs, source: title)
                 if canEdit {
                     Button {
                         addingSongs = true
@@ -482,7 +531,7 @@ import SwiftUI
         }
 
         @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-            if case .loaded(let songs) = songs, !editMode.isEditing {
+            if case .loaded(let songs) = songs, !editMode.isEditing, !isScrolled {
                 ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: songs, collection: playlist) }
             }
             if canEdit {
@@ -752,13 +801,23 @@ import SwiftUI
                 .padding()
                 LoadedList(state: favourites, retry: load) { found in
                     switch kind {
+                    case .songs where found.songs.isEmpty, .albums where found.albums.isEmpty,
+                        .artists where found.artists.isEmpty:
+                        ContentUnavailableView(
+                            String(localized: "No Favourites Yet", bundle: .module, comment: "No favourites of a kind."),
+                            systemImage: "heart",
+                            description: Text(
+                                String(
+                                    localized: "Tap the heart on something you like and it shows here.", bundle: .module,
+                                    comment: "How to add a favourite.")))
                     case .songs:
-                        SongList(songs: found.songs)
+                        SongList(songs: found.songs, source: MusicSection.favourites.title)
                     case .albums:
                         ScrollView { AlbumGrid(albums: found.albums).padding() }
                     case .artists:
                         List(found.artists, id: \.id) { artist in
                             AudioLink(AudioRoute.artist(artist)) { ArtistRowLabel(artist: artist) }
+                                .listRowBackground(Color.clear)
                         }
                         .listStyle(.plain)
                     }
@@ -857,7 +916,7 @@ import SwiftUI
                     Section(MusicSection.songs.title) {
                         ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                             SongRow(song: song, showsCover: true) {
-                                audio?.play(songs: songs, startingAt: offset)
+                                audio?.play(songs: songs, startingAt: offset, source: MusicSource.search)
                             }
                         }
                     }
@@ -909,11 +968,15 @@ import SwiftUI
     /// Shuffle and a big round Play on the right.
     struct PlayShuffleButtons: View {
         let songs: [BaseItemDto]
+        /// What the songs are from, for the player's "Playing from".
+        var source: String? = nil
         @Environment(AudioEngine.self) private var audio: AudioEngine?
 
         private var summary: String {
             let ticks = songs.compactMap(\.runTimeTicks).reduce(0, +)
-            let count = String(localized: "\(songs.count) songs", bundle: .module, comment: "Number of songs in a list.")
+            guard !songs.isEmpty else { return "" }
+            let count = String(
+                localized: "\(songs.count) songs", bundle: .module, comment: "Number of songs in a list.")
             guard ticks > 0 else { return count }
             return "\(count) · \(AudioTime.length(Ticks.duration(ticks)))"
         }
@@ -925,7 +988,7 @@ import SwiftUI
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 Button {
-                    audio?.play(songs: songs, shuffled: true)
+                    audio?.play(songs: songs, shuffled: true, source: source)
                 } label: {
                     Image(systemName: "shuffle")
                         .font(.title2.weight(.semibold))
@@ -935,7 +998,7 @@ import SwiftUI
                 }
                 .accessibilityLabel(String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."))
                 Button {
-                    audio?.play(songs: songs)
+                    audio?.play(songs: songs, source: source)
                 } label: {
                     Image(systemName: "play.fill")
                         .font(.title2.weight(.bold))
@@ -997,6 +1060,8 @@ import SwiftUI
     struct SongRow: View {
         let song: BaseItemDto
         var showsCover = false
+        /// The song's number on its album, shown where the cover would be.
+        var number: Int? = nil
         var showsArtist = true
         /// Takes the song out of the playlist it's shown in. Nil outside a playlist.
         var removeFromPlaylist: (() -> Void)? = nil
@@ -1023,6 +1088,11 @@ import SwiftUI
                     HStack(spacing: 14) {
                         if showsCover {
                             AudioCover(item: song, cornerRadius: 4).frame(width: 52)
+                        } else if let number {
+                            Text(String(number))
+                                .font(.body.monospacedDigit())
+                                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                                .frame(minWidth: 24, alignment: .trailing)
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.name ?? "")
@@ -1066,7 +1136,7 @@ import SwiftUI
                     Image(systemName: "ellipsis")
                         .font(.body.weight(.bold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 36, height: 44)
+                        .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
                 .tint(.secondary)
@@ -1150,6 +1220,27 @@ import SwiftUI
                     systemImage: "dot.radiowaves.left.and.right")
             }
             Divider()
+            // Not on the album's own page, where the numbers stand in for covers.
+            if number == nil, let album = AudioRoute.album(of: song) {
+                Button {
+                    AudioNavigator.shared.open(album)
+                } label: {
+                    Label(
+                        String(localized: "Go to Album", bundle: .module, comment: "Menu item that opens a song's album."),
+                        systemImage: "square.stack")
+                }
+            }
+            if let artist = AudioRoute.artist(of: song) {
+                Button {
+                    AudioNavigator.shared.open(artist)
+                } label: {
+                    Label(
+                        String(
+                            localized: "Go to Artist", bundle: .module, comment: "Menu item that opens a song's artist."),
+                        systemImage: "music.mic")
+                }
+            }
+            Divider()
             Button {
                 audio?.playNext([song])
             } label: {
@@ -1169,7 +1260,9 @@ import SwiftUI
         private func startMix() {
             guard let library, let audio else { return }
             Task {
-                if let mix = try? await library.smartMix(from: song, in: viewID), !mix.isEmpty { audio.play(songs: mix) }
+                if let mix = try? await library.smartMix(from: song, in: viewID), !mix.isEmpty {
+                    audio.play(songs: mix, source: MusicSource.mix(of: song))
+                }
             }
         }
     }
@@ -1183,6 +1276,9 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var tracks: Loadable<[BaseItemDto]> = .loading
+        /// The album with its year and favourite mark, for one opened from a song, which carries only its name.
+        @State private var details: BaseItemDto?
+        @State private var isScrolled = false
         @State private var addingToPlaylist = false
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
@@ -1195,7 +1291,7 @@ import SwiftUI
                         .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
                         .padding(.top, 8)
                     header
-                    PlayShuffleButtons(songs: loadedTracks)
+                    PlayShuffleButtons(songs: loadedTracks, source: album.name)
                 }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -1204,10 +1300,18 @@ import SwiftUI
             .listStyle(.plain)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: loadedTracks, collection: album) }
-                ToolbarItem(placement: .primaryAction) { FavouriteButton(item: album) }
+                if !isScrolled {
+                    ToolbarItem(placement: .primaryAction) {
+                        DownloadToolbarButton(items: loadedTracks, collection: album)
+                    }
+                    ToolbarItem(placement: .primaryAction) { FavouriteButton(item: details ?? album) }
+                }
                 ToolbarItem(placement: .primaryAction) { albumMenu }
             }
+            .pageBar(
+                album.name ?? "", after: 310, isScrolled: $isScrolled,
+                play: loadedTracks.isEmpty ? nil : { playAll() }
+            )
             .sheet(isPresented: $addingToPlaylist) {
                 AddToPlaylistSheet(songIDs: loadedTracks.compactMap(\.id))
             }
@@ -1264,6 +1368,10 @@ import SwiftUI
             }
         }
 
+        private func playAll() {
+            audio?.play(songs: loadedTracks, source: album.name)
+        }
+
         private var loadedTracks: [BaseItemDto] {
             if case .loaded(let songs) = tracks { return songs }
             return []
@@ -1271,8 +1379,7 @@ import SwiftUI
 
         private var details: String {
             var parts: [String] = []
-            if let year = album.productionYear { parts.append(String(year)) }
-            if let length = AudioTime.length(ticks: album.runTimeTicks) { parts.append(length) }
+            if let year = (details ?? album).productionYear { parts.append(String(year)) }
             return parts.joined(separator: " · ")
         }
 
@@ -1304,8 +1411,8 @@ import SwiftUI
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     }
-                    SongRow(song: song) {
-                        audio?.play(songs: songs, startingAt: offset)
+                    SongRow(song: song, number: song.indexNumber ?? offset + 1) {
+                        audio?.play(songs: songs, startingAt: offset, source: album.name)
                     }
                 }
             }
@@ -1314,6 +1421,9 @@ import SwiftUI
         private func load() async {
             guard let library, let id = album.id else { return }
             if musicIsOffline, let downloads { return tracks = .loaded(downloads.offlineSongs(ofAlbum: id)) }
+            if album.userData == nil, details == nil {
+                Task { details = try? await library.audioItem(id: id) }
+            }
             do {
                 tracks = .loaded(try await library.tracks(ofAlbum: id))
             } catch is CancellationError {
@@ -1326,10 +1436,12 @@ import SwiftUI
             guard let library, let audio else { return }
             if musicIsOffline, let downloads {
                 let songs = downloads.songs.shuffled()
-                if !songs.isEmpty { audio.play(songs: songs) }
+                if !songs.isEmpty { audio.play(songs: songs, source: MusicSource.mix(of: album)) }
                 return
             }
-            if let songs = try? await library.smartMix(from: album, in: viewID), !songs.isEmpty { audio.play(songs: songs) }
+            if let songs = try? await library.smartMix(from: album, in: viewID), !songs.isEmpty {
+                audio.play(songs: songs, source: MusicSource.mix(of: album))
+            }
         }
     }
 
@@ -1340,6 +1452,7 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var details: BaseItemDto?
+        @State private var isScrolled = false
         @State private var albums: Loadable<[BaseItemDto]> = .loading
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
@@ -1363,6 +1476,9 @@ import SwiftUI
             .toolbar {
                 ToolbarItem(placement: .primaryAction) { FavouriteButton(item: details ?? artist) }
             }
+            .pageBar(
+                artist.name ?? "", after: 230, isScrolled: $isScrolled, play: { Task { await shuffle() } }
+            )
             .task { await load() }
             .onConnectionChange { await load() }
         }
@@ -1412,6 +1528,13 @@ import SwiftUI
                     title: String(localized: "Couldn't Load Albums", bundle: .module, comment: "Artist failure title."),
                     symbol: "exclamationmark.triangle", message: message
                 ) { Task { await load() } }
+            case .loaded(let albums) where albums.isEmpty:
+                Text(
+                    String(
+                        localized: "No albums of theirs are in your library yet.", bundle: .module,
+                        comment: "An artist's page with no albums.")
+                )
+                .foregroundStyle(.secondary)
             case .loaded(let albums):
                 Text(String(localized: "Discography", bundle: .module, comment: "Heading over albums."))
                     .font(.title3.bold())
@@ -1435,21 +1558,23 @@ import SwiftUI
             guard let library, let audio else { return }
             if musicIsOffline, let downloads {
                 let songs = downloads.offlineSongs(ofArtist: artist.id).shuffled()
-                if !songs.isEmpty { audio.play(songs: songs) }
+                if !songs.isEmpty { audio.play(songs: songs, source: MusicSource.mix(of: artist)) }
                 return
             }
-            if let songs = try? await library.smartMix(from: details ?? artist, in: viewID), !songs.isEmpty { audio.play(songs: songs) }
+            if let songs = try? await library.smartMix(from: details ?? artist, in: viewID), !songs.isEmpty {
+                audio.play(songs: songs, source: MusicSource.mix(of: artist))
+            }
         }
 
         private func shuffle() async {
             guard let library, let audio, let id = artist.id else { return }
             if musicIsOffline, let downloads {
                 let songs = downloads.offlineSongs(ofArtist: id).shuffled()
-                if !songs.isEmpty { audio.play(songs: songs) }
+                if !songs.isEmpty { audio.play(songs: songs, source: artist.name) }
                 return
             }
             if let songs = try? await library.shuffledSongs(in: nil, artistID: id), !songs.isEmpty {
-                audio.play(songs: songs)
+                audio.play(songs: songs, source: artist.name)
             }
         }
     }

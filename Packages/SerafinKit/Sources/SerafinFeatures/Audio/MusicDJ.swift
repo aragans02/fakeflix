@@ -62,7 +62,7 @@ import SwiftUI
             let songs = sets.flatMap(\.songs)
             remember(sets)
             isOn = true
-            audio.play(songs: songs)
+            audio.play(songs: songs, source: String(localized: "DJ", bundle: .module, comment: "The DJ card's title."))
             watch()
             speakIfDue()
         }

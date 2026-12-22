@@ -126,9 +126,10 @@ public enum PlaybackSpeed {
 /// skip back, play or pause and skip forward in the middle; the scrubber, the speed and the audio and subtitle
 /// button along the bottom.
 ///
-/// All controls share one glass container and always render in dark appearance. Nothing darkens the video behind
-/// them: the glass gives them their contrast, and a tap on the video between them still reaches the screen
-/// underneath. The AirPlay control is a slot, because the real route picker is a UIKit view that SerafinPlayback
+/// All controls share one glass container and always render in dark appearance. The glass gives them their contrast;
+/// only the title has none of its own, so a soft shade along the top keeps it readable over a bright scene. A tap on
+/// the video between the controls still reaches the screen underneath. On an iPhone held upright the title sits under
+/// the top buttons, with the whole width to itself. The AirPlay control is a slot, because the real route picker is a UIKit view that SerafinPlayback
 /// provides.
 ///
 /// Hidden controls fade out but stay in place, so a menu open on one of them stays usable. The skip pill, its notice
@@ -172,6 +173,13 @@ public struct PlayerControls<RoutePicker: View>: View {
     @State private var scrubberGeometry = ScrubberGeometry()
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    /// Whether the screen is too narrow for the title to share a line with the buttons: an iPhone held upright.
+    private var isNarrow: Bool {
+        horizontalSizeClass == .compact && verticalSizeClass == .regular
+    }
 
     /// Creates the player controls.
     ///
@@ -227,6 +235,9 @@ public struct PlayerControls<RoutePicker: View>: View {
 
     public var body: some View {
         ZStack {
+            shade
+                .shown(showsControls && !isScrubbing)
+                .animation(scrubbingFade, value: isScrubbing)
             controls
                 .shown(showsControls)
             GlassEffectContainer {
@@ -255,6 +266,16 @@ public struct PlayerControls<RoutePicker: View>: View {
         // Like the system player, the overlay stops growing at the largest standard size; the buttons offer the
         // Large Content Viewer instead.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    /// The soft shade behind the title, which has no glass under it. It never takes a touch.
+    private var shade: some View {
+        LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom)
+            .frame(height: 170)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// The bars and the transport between them. The bottom bar has a glass container of its own, so the rest can
@@ -315,63 +336,89 @@ public struct PlayerControls<RoutePicker: View>: View {
     }
 
     private var topBar: some View {
-        HStack(spacing: Spacing.small) {
-            GlassIconButton(
-                systemImage: "chevron.down",
-                label: String(
-                    localized: "Minimize Player",
-                    bundle: .module,
-                    comment:
-                        "Button that puts the player away; a video that's playing carries on in Picture in Picture."
-                ),
-                action: actions.minimize
-            )
-            .keyboardShortcut("f", modifiers: [])
-            VStack(spacing: 2) {
-                Text(title)
-                    .typography(.headline)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                if let subtitle {
-                    Text(subtitle)
-                        .typography(.caption)
-                        .foregroundStyle(contrast == .increased ? .primary : .secondary)
-                        .lineLimit(1)
-                }
-            }
-            // Lifted off bright video, as the hero's title is.
-            .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .combine)
-            if let fillsScreen {
+        VStack(spacing: Spacing.small) {
+            HStack(spacing: Spacing.small) {
                 GlassIconButton(
-                    systemImage: fillsScreen
-                        ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                    label: fillsScreen
-                        ? String(
-                            localized: "Fit to Screen", bundle: .module,
-                            comment: "Button that shrinks the video to fit inside the screen, with black bars.")
-                        : String(
-                            localized: "Fill Screen", bundle: .module,
-                            comment: "Button that enlarges the video to fill the screen, cropping its edges."),
-                    action: actions.toggleFill
-                )
-                .contentTransition(.symbolEffect(.replace))
-            }
-            if showsPictureInPicture {
-                GlassIconButton(
-                    systemImage: "pip.enter",
+                    systemImage: "chevron.down",
                     label: String(
-                        localized: "Picture in Picture",
+                        localized: "Minimize Player",
                         bundle: .module,
-                        comment: "Button that moves the video into a floating window."
+                        comment:
+                            "Button that puts the player away; a video that's playing carries on in Picture in Picture."
                     ),
-                    action: actions.togglePictureInPicture
+                    action: actions.minimize
                 )
+                .keyboardShortcut("f", modifiers: [])
+                if isNarrow {
+                    Spacer(minLength: 0)
+                } else {
+                    titles
+                }
+                topTrailingButtons
             }
-            routePicker
-                .frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: .circle)
+            if isNarrow {
+                titles
+            }
+        }
+    }
+
+    private var titles: some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .typography(.headline)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            if let subtitle {
+                Text(subtitle)
+                    .typography(.caption)
+                    .foregroundStyle(contrast == .increased ? .primary : .secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(isNarrow ? 2 : 1)
+            }
+        }
+        // Lifted off bright video, as the hero's title is.
+        .shadow(color: .black.opacity(0.35), radius: 8, y: 2)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Fill, Picture in Picture and AirPlay, at the top trailing corner.
+    @ViewBuilder private var topTrailingButtons: some View {
+        if let fillsScreen {
+            GlassIconButton(
+                systemImage: fillsScreen
+                    ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                label: fillsScreen
+                    ? String(
+                        localized: "Fit to Screen", bundle: .module,
+                        comment: "Button that shrinks the video to fit inside the screen, with black bars.")
+                    : String(
+                        localized: "Fill Screen", bundle: .module,
+                        comment: "Button that enlarges the video to fill the screen, cropping its edges."),
+                action: actions.toggleFill
+            )
+            .contentTransition(.symbolEffect(.replace))
+        }
+        if showsPictureInPicture {
+            GlassIconButton(
+                systemImage: "pip.enter",
+                label: String(
+                    localized: "Picture in Picture",
+                    bundle: .module,
+                    comment: "Button that moves the video into a floating window."
+                ),
+                action: actions.togglePictureInPicture
+            )
+        }
+        if RoutePicker.self != EmptyView.self {
+            // A hidden button gives the route picker, which is UIKit's, exactly the size of its neighbours.
+            GlassIconButton(systemImage: "airplayvideo", label: "") {}
+                .hidden()
+                .overlay {
+                    routePicker
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
         }
     }
 

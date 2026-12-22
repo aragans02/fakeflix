@@ -288,6 +288,8 @@ struct MainTabs: View {
         .environment(\.searchRequest, searchRequest)
         .modifier(TabChrome(playback: playback, playerZoom: playerZoom))
         .modifier(AudioChrome(playback: playback))
+        // Go to Album or Artist, from the player or a song's menu, opens in the Music tab.
+        .onChange(of: AudioNavigator.shared.requests) { selection = .music }
         .environment(\.playerZoomNamespace, playerZoom)
         .environment(playback)
         .environment(actions)

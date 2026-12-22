@@ -130,8 +130,9 @@ private struct BooksHome: View {
                                 String(
                                     localized: "Continue Listening", bundle: .module,
                                     comment: "Row of books the user has started."))
-                                .font(.title3.bold())
+                                .font(.title2.bold())
                                 .padding(.horizontal)
+                                .accessibilityAddTraits(.isHeader)
                             ScrollView(.horizontal) {
                                 LazyHStack(alignment: .top, spacing: 16) {
                                     ForEach(listening) { book in
@@ -146,8 +147,9 @@ private struct BooksHome: View {
                     if !series.isEmpty, filter.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(String(localized: "Series", bundle: .module, comment: "Row of book series."))
-                                .font(.title3.bold())
+                                .font(.title2.bold())
                                 .padding(.horizontal)
+                                .accessibilityAddTraits(.isHeader)
                             ScrollView(.horizontal) {
                                 LazyHStack(alignment: .top, spacing: 16) {
                                     ForEach(series) { one in SeriesCard(series: one) }
@@ -161,12 +163,18 @@ private struct BooksHome: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if !listening.isEmpty, filter.isEmpty {
                             Text(String(localized: "All Books", bundle: .module, comment: "Heading over every book."))
-                                .font(.title3.bold())
+                                .font(.title2.bold())
                                 .padding(.bottom, 8)
+                                .accessibilityAddTraits(.isHeader)
                         }
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(shown(all)) { book in
-                                BookRow(book: book)
+                        let books = shown(all)
+                        if books.isEmpty {
+                            nothingShown
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(books) { book in
+                                    BookRow(book: book)
+                                }
                             }
                         }
                     }
@@ -174,6 +182,32 @@ private struct BooksHome: View {
                 }
                 .padding(.bottom, 24)
             }
+        }
+    }
+
+    /// Why no books are listed: the search matches none, or the filter leaves none, with a button that lifts it.
+    @ViewBuilder private var nothingShown: some View {
+        let term = filter.trimmingCharacters(in: .whitespaces)
+        if term.isEmpty {
+            ContentUnavailableView {
+                Label(
+                    String(localized: "No Books Here", bundle: .module, comment: "Title when a filter leaves no books."),
+                    systemImage: "line.3.horizontal.decrease")
+            } description: {
+                Text(
+                    String(
+                        localized: "None of your books match this filter.", bundle: .module,
+                        comment: "Explanation when a filter leaves no books."))
+            } actions: {
+                Button(
+                    String(localized: "Show All Books", bundle: .module, comment: "Button that lifts the books filter.")
+                ) {
+                    withAnimation(.snappy) { show = .all }
+                }
+                .buttonStyle(.bordered)
+            }
+        } else {
+            ContentUnavailableView.search(text: term)
         }
     }
 
@@ -204,7 +238,8 @@ private struct BooksHome: View {
                         systemImage: "line.3.horizontal.decrease")
                 }
             } label: {
-                Image(systemName: "line.3.horizontal.decrease.circle")
+                // Filled while a filter hides some books, so a short list isn't a mystery.
+                Image(systemName: "line.3.horizontal.decrease.circle\(show == .all ? "" : ".fill")")
                     .accessibilityLabel(String(localized: "Sort and Filter", bundle: .module, comment: "Menu button."))
             }
         }
@@ -331,7 +366,7 @@ struct BookCover: View {
     }
 }
 
-/// A book in the list: cover, title, author and year, as plappa lists them.
+/// A book in the list: cover, title, author, how long it is or how much is left, and year.
 struct BookRow: View {
     let book: Audiobook
     @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
@@ -352,6 +387,11 @@ struct BookRow: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                    }
+                    if let time {
+                        Text(time)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     if downloads?.areDownloaded(book.parts) == true {
                         Label(
@@ -376,9 +416,20 @@ struct BookRow: View {
         .hoverEffect(.highlight)
         .accessibilityElement(children: .combine)
     }
+
+    /// How much is left of a started book, that it's finished, or how long it is.
+    private var time: String? {
+        let progress = BookProgress(book)
+        if book.isFinished, !progress.isInProgress(book) {
+            return String(localized: "Finished", bundle: .module, comment: "A book heard to the end.")
+        }
+        guard let total = book.durationTicks else { return nil }
+        guard progress.isInProgress(book) else { return AudioTime.length(Ticks.duration(total)) }
+        let left = AudioTime.length(Ticks.duration(total - progress.listenedTicks))
+        return String(localized: "\(left) left", bundle: .module, comment: "Time left in a book.")
+    }
 }
 
-/// A started book, with a button that carries on listening.
 /// A series in the Books tab: its first book's cover, its name and how many books.
 private struct SeriesCard: View {
     let series: BookSeries
@@ -460,6 +511,7 @@ struct BookSeriesView: View {
     }
 }
 
+/// A started book, with a button that carries on listening.
 private struct ContinueCard: View {
     let book: Audiobook
     @Environment(AudioEngine.self) private var audio: AudioEngine?
@@ -506,6 +558,7 @@ struct BookView: View {
     @Environment(AudioEngine.self) private var audio: AudioEngine?
     @State private var detailed: [BaseItemDto]?
     @State private var showsWholeOverview = false
+    @State private var isScrolled = false
     @Environment(\.dismiss) private var dismiss
 
     private var parts: [BaseItemDto] { detailed ?? book.parts }
@@ -619,12 +672,17 @@ struct BookView: View {
             .readableWidth()
         }
         .navigationBarTitleDisplayMode(.inline)
+        .pageBar(book.title, after: 300, isScrolled: $isScrolled, play: isThisBookPlaying ? nil : playBook)
         .toolbar {
             ToolbarItem(placement: .primaryAction) { DownloadToolbarButton(items: parts) }
         }
         .task { await loadDetails() }
         .onAppear(perform: listChapters)
         .onChange(of: detailed?.count) { listChapters() }
+    }
+
+    private func playBook() {
+        audio?.play(book: book)
     }
 
     private var playTitle: String {
@@ -657,8 +715,9 @@ struct BookView: View {
         if listed.count > 1 {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Text(String(localized: "Chapters", bundle: .module, comment: "Heading over a book's chapters."))
-                    .font(.title3.bold())
+                    .font(.title2.bold())
                     .padding(.bottom, 8)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(listed, id: \.chapter.id) { entry in
                     BookChapterRow(
                         chapter: entry.chapter, length: entry.length, bookPartIDs: book.parts.map(\.id)

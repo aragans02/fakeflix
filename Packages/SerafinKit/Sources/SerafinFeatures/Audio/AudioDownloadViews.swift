@@ -139,10 +139,10 @@ import SwiftUI
                             .foregroundStyle(.secondary)
                             .listRowBackground(Color.clear)
                     } else {
-                        PlayShuffleButtons(songs: songs)
+                        PlayShuffleButtons(songs: songs, source: MusicSection.downloaded.title)
                         ForEach(Array(songs.enumerated()), id: \.offset) { offset, song in
                             SongRow(song: song, showsCover: true) {
-                                audio?.play(songs: songs, startingAt: offset)
+                                audio?.play(songs: songs, startingAt: offset, source: MusicSection.downloaded.title)
                             }
                         }
                     }

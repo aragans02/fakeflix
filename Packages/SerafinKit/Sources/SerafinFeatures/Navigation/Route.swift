@@ -46,6 +46,8 @@ enum Route: Hashable {
     case audioAndSubtitles
     /// Which stretches the server marks, such as intros, skip by themselves, from Settings.
     case skipSegments
+    /// One page of Settings, such as Music.
+    case settings(SettingsPage)
     /// The accent colour, from Settings.
     case accentColour
     /// The account's downloads, from Settings or the Library tab.
@@ -183,6 +185,8 @@ private struct RouteDestination: View {
             AudioAndSubtitlesView()
         case .skipSegments:
             SkipSegmentsView()
+        case .settings(let page):
+            SettingsPageView(page: page)
         case .accentColour:
             AccentColourView()
         case .downloads:

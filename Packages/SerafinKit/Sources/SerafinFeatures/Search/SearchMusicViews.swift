@@ -9,9 +9,10 @@ import SwiftUI
 
 #if os(iOS)
 
-    /// The music a search finds, in the library and beyond it.
-    struct SearchMusicSection: View {
+    /// The music a search finds, in the library and beyond it, with anything else to discover between the two.
+    struct SearchMusicSection<Discover: View>: View {
         let term: String
+        @ViewBuilder let discover: Discover
         @Environment(\.audioLibrary) private var library
         @Environment(AudioEngine.self) private var audio: AudioEngine?
         @State private var found: [BaseItemDto] = []
@@ -66,11 +67,12 @@ import SwiftUI
                         let shown = Array(songs.prefix(6))
                         ForEach(Array(shown.enumerated()), id: \.offset) { offset, song in
                             SongRow(song: song, showsCover: true) {
-                                audio?.play(songs: shown, startingAt: offset)
+                                audio?.play(songs: shown, startingAt: offset, source: MusicSource.search)
                             }
                         }
                     }
                 }
+                discover
                 if !missingSongs.isEmpty {
                     VStack(alignment: .leading, spacing: Spacing.small) {
                         heading(String(localized: "Discover Songs", bundle: .module, comment: "Heading over songs found beyond the library."))

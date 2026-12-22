@@ -1,0 +1,42 @@
+import JellyfinAPI
+import Observation
+
+/// Opens a music screen from outside the Music tab's own pages: from the player, or from a song's menu in any tab.
+/// The app switches to the Music tab, which pushes the screen.
+@Observable @MainActor final class AudioNavigator {
+    static let shared = AudioNavigator()
+
+    /// The screen waiting for the Music tab to push it.
+    private(set) var pending: AudioRoute?
+    /// Goes up with each screen asked for, for switching to the Music tab whether or not it has taken the screen yet.
+    private(set) var requests = 0
+
+    func open(_ route: AudioRoute) {
+        pending = route
+        requests += 1
+    }
+
+    /// Hands the waiting screen over, once.
+    func take() -> AudioRoute? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
+extension AudioRoute {
+    /// The album `song` is on, or nil when the server doesn't say.
+    static func album(of song: BaseItemDto) -> AudioRoute? {
+        guard let id = song.albumID else { return nil }
+        var album = BaseItemDto(id: id, name: song.album, type: .musicAlbum)
+        album.albumArtist = song.albumArtist
+        album.albumArtists = song.albumArtists
+        album.imageTags = song.albumPrimaryImageTag.map { ["Primary": $0] }
+        return .album(album)
+    }
+
+    /// The first artist of `song`, or nil when the server doesn't say.
+    static func artist(of song: BaseItemDto) -> AudioRoute? {
+        guard let artist = song.albumArtists?.first ?? song.artistItems?.first, let id = artist.id else { return nil }
+        return .artist(BaseItemDto(id: id, name: artist.name ?? song.albumArtist, type: .musicArtist))
+    }
+}
