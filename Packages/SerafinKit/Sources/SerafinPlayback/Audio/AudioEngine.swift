@@ -1377,8 +1377,8 @@ public enum AudioFailure: Sendable, Hashable {
     func details(of parts: [BaseItemDto]) async -> [BaseItemDto] {
         let client = client
         let userID = userID
-        // Answers go by the part's ID, not its place in the book: optimised builds with Xcode 27 can give every task
-        // the first part's place, which would put another part's audio there.
+        // Answers go by the part's ID, not its place in the book, as in ``LibraryRepository/bookPlaylists()``, where an
+        // optimised build gave every task the first place. Here that would put another part's audio first.
         return await withTaskGroup(of: BaseItemDto?.self) { group in
             var answered: [String: BaseItemDto] = [:]
             var asked = 0
