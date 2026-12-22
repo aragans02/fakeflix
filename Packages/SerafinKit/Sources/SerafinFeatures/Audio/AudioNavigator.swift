@@ -34,9 +34,10 @@ extension AudioRoute {
         return .album(album)
     }
 
-    /// The first artist of `song`, or nil when the server doesn't say.
+    /// The first artist of `song`, its own rather than its album's, which on a compilation is "Various Artists". Nil
+    /// when the server doesn't say.
     static func artist(of song: BaseItemDto) -> AudioRoute? {
-        guard let artist = song.albumArtists?.first ?? song.artistItems?.first, let id = artist.id else { return nil }
+        guard let artist = song.artistItems?.first ?? song.albumArtists?.first, let id = artist.id else { return nil }
         return .artist(BaseItemDto(id: id, name: artist.name ?? song.albumArtist, type: .musicArtist))
     }
 }

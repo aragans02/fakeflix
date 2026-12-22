@@ -61,6 +61,7 @@ public struct RootView: View {
         .modifier(AddressCheck())
         .modifier(BackgroundWarming())
         .modifier(JamUpkeep())
+        .modifier(CarFavourites(favourites: musicFavourites))
         .appLock(lock)
         // Here rather than on the tabs, so a result tapped while the app is still starting isn't lost.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -100,6 +101,25 @@ public struct RootView: View {
                 await PosterThumbnail.jpeg(of: item, from: artwork)
             }
         }
+    }
+}
+
+/// Lets the car's Now Playing screen show whether the song is a favourite, and change it.
+private struct CarFavourites: ViewModifier {
+    let favourites: MusicFavourites
+    @Environment(AppSession.self) private var session
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: session.audio.map(ObjectIdentifier.init), initial: true) {
+                session.audio?.favouriteTitle = String(
+                    localized: "Favourite", bundle: .module, comment: "Button that makes a song a favourite.")
+                session.audio?.isFavourite = { [favourites] in favourites.isFavourite($0) }
+                session.audio?.toggleFavourite = { [favourites, weak session] song in
+                    favourites.toggle(song, library: session?.library)
+                }
+            }
+            .onChange(of: favourites.isFavourite(session.audio?.current)) { session.audio?.favouritesChanged() }
     }
 }
 

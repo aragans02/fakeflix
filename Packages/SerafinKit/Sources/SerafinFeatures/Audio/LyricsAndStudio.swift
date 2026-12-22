@@ -134,7 +134,7 @@ import SwiftUI
                     VStack(alignment: .leading, spacing: 6) {
                         Text(audio.current?.name ?? "")
                             .font(.largeTitle.bold())
-                        Text(audio.current?.albumArtist ?? audio.current?.artists?.first ?? "")
+                        Text(audio.current.map(AudioEngine.artists(of:)) ?? "")
                             .font(.title3)
                             .opacity(0.8)
                     }

@@ -38,22 +38,6 @@ private let bareEpisode = BaseItemDto(
                 == "https://media.example.com/Items/aaaa1111/Images/Primary?maxWidth=300&quality=90&tag=poster-tag")
     }
 
-    @Test func songsShareAPictureOnlyWhenTheirCoverIsTheSame() {
-        var first = BaseItemDto(id: "cccc3333", type: .audio)
-        first.albumID = "dddd4444"
-        first.albumPrimaryImageTag = "album-tag"
-        var second = first
-        second.id = "eeee5555"
-        #expect(Artwork.pictureID(.poster, of: first) == Artwork.pictureID(.poster, of: second))
-        // A track with a cover of its own, and an album whose cover was changed.
-        second.imageTags = ["Primary": "track-tag"]
-        #expect(Artwork.pictureID(.poster, of: first) != Artwork.pictureID(.poster, of: second))
-        var changed = first
-        changed.albumPrimaryImageTag = "new-tag"
-        #expect(Artwork.pictureID(.poster, of: first) != Artwork.pictureID(.poster, of: changed))
-        #expect(Artwork.pictureID(.poster, of: BaseItemDto(id: "ffff6666", type: .audio)) == nil)
-    }
-
     @Test func episodesWithoutTheirOwnArtUseTheShows() throws {
         #expect(
             try #require(urls.url(.poster, of: bareEpisode, maxWidth: 300)).path() == "/Items/show1111/Images/Primary")
@@ -71,6 +55,26 @@ private let bareEpisode = BaseItemDto(
         #expect(try #require(urls.url(.poster, of: episode, maxWidth: 300)).path() == "/Items/show1111/Images/Primary")
         episode.seriesPrimaryImageTag = nil
         #expect(try #require(urls.url(.poster, of: episode, maxWidth: 300)).path() == "/Items/bbbb2222/Images/Primary")
+    }
+
+    @Test func aSongShowsItsAlbumsCoverAndItsOwnPictureOnlyWithoutOne() throws {
+        var song = BaseItemDto(
+            albumID: "dddd4444", albumPrimaryImageTag: "album-tag", id: "eeee5555", imageTags: ["Primary": "song-tag"],
+            type: .audio)
+        #expect(try #require(urls.url(.poster, of: song, maxWidth: 300)).path() == "/Items/dddd4444/Images/Primary")
+        song.albumPrimaryImageTag = nil
+        #expect(try #require(urls.url(.poster, of: song, maxWidth: 300)).path() == "/Items/eeee5555/Images/Primary")
+    }
+
+    @Test func aPicturesIDIsSharedByAnAlbumAndChangesWithTheCover() {
+        func song(_ id: String, tag: String) -> BaseItemDto {
+            BaseItemDto(albumID: "dddd4444", albumPrimaryImageTag: tag, id: id, type: .audio)
+        }
+        let first = Artwork.pictureID(.poster, of: song("eeee5555", tag: "old"))
+        #expect(first != nil)
+        #expect(first == Artwork.pictureID(.poster, of: song("eeee6666", tag: "old")))
+        #expect(first != Artwork.pictureID(.poster, of: song("eeee5555", tag: "new")))
+        #expect(Artwork.pictureID(.poster, of: BaseItemDto(id: "eeee5555", type: .audio)) == nil)
     }
 
     @Test func landscapeCardsPreferAnEpisodesOwnStill() throws {

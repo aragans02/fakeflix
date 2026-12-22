@@ -125,10 +125,16 @@ public struct ImageURLs: Hashable, Sendable {
         switch role {
         case .poster:
             let show = source(item.seriesID, .primary, item.seriesPrimaryImageTag)
-            // A song or an audiobook part without its own picture takes its album's cover.
             let album = source(item.albumID, .primary, item.albumPrimaryImageTag)
             candidates =
-                item.type == .episode ? [show, own(.primary, of: item)] : [own(.primary, of: item), show, album]
+                switch item.type {
+                case .episode: [show, own(.primary, of: item)]
+                // A song shows its album's cover, the one a listener sees and changes on the server. The picture inside
+                // the song's own file can be an old one or a video's still, and is loaded song by song.
+                case .audio: [album, own(.primary, of: item)]
+                // An audiobook part without its own picture takes its album's.
+                default: [own(.primary, of: item), show, album]
+                }
         case .landscape:
             candidates = [
                 item.type == .episode ? own(.primary, of: item) : nil,

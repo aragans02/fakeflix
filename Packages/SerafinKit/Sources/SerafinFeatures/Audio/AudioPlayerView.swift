@@ -73,7 +73,7 @@ struct AudioMiniPlayer: View {
     private var subtitle: String? {
         if let failure = audio.failure { return failure.message }
         switch audio.kind {
-        case .music: return audio.current?.albumArtist ?? audio.current?.artists?.first
+        case .music: return audio.current.map(AudioEngine.artists(of:))
         case .audiobook: return audio.currentChapter?.displayTitle ?? audio.bookAuthor
         }
     }
@@ -488,8 +488,8 @@ struct AudioPlayerView: View {
     private var byline: some View {
         let song = audio.current
         let parts: [String?] =
-            isBook ? [audio.bookTitle, audio.bookAuthor] : [song?.albumArtist ?? song?.artists?.first, song?.album]
-        return Text(parts.compactMap { $0 }.joined(separator: " · "))
+            isBook ? [audio.bookTitle, audio.bookAuthor] : [song.map(AudioEngine.artists(of:)), song?.album]
+        return Text(parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
             .font(.body)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -926,7 +926,7 @@ private struct QueueRow: View {
                 Text(song.name ?? "")
                     .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                     .lineLimit(1)
-                Text((song.artists ?? []).isEmpty ? (song.albumArtist ?? "") : (song.artists ?? []).joined(separator: ", "))
+                Text(AudioEngine.artists(of: song))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
