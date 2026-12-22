@@ -1584,7 +1584,7 @@ public enum AudioFailure: Sendable, Hashable {
             guard let id = Self.coverID(item), covers[id] == nil else { return }
             if again { coverTasks.removeValue(forKey: id)?.cancel() }
             guard coverTasks[id] == nil else { return }
-            // A book's cover keeps its own shape; a song's is square, as it is in the app.
+            // A book's cover keeps its own shape; a song's is squared, since the car shows others with bars beside them.
             let isSquare = kind == .music
             coverTasks[id] = Task { [weak self] in
                 for wait in [0, 2, 8, 30, 60] {
