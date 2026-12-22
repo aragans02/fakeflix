@@ -1591,7 +1591,7 @@ public enum AudioFailure: Sendable, Hashable {
                     if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
                     guard !Task.isCancelled, let artwork = self?.artwork else { break }
                     let data = try? await artwork.data(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1)
-                    guard let data, let image = await Self.cover(from: data, square: isSquare) else { continue }
+                    guard let data, let image = await Self.cover(from: data, id: id, square: isSquare) else { continue }
                     guard !Task.isCancelled, let self else { return }
                     self.covers[id] = Self.artwork(of: image)
                     self.coverTasks[id] = nil
@@ -1682,19 +1682,27 @@ public enum AudioFailure: Sendable, Hashable {
             MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }
 
-        /// The picture in `data`, away from the main actor. When `square`, the middle of a picture of another shape,
-        /// which the car would otherwise show with bars beside it.
-        nonisolated private static func cover(from data: Data, square: Bool) async -> UIImage? {
+        /// The picture in `data`, known by `id`, away from the main actor. When `square`, a picture of another shape
+        /// loses any plain bars around its cover, then what's still outside a square in its middle, which the car
+        /// would otherwise show with bars beside it.
+        nonisolated private static func cover(from data: Data, id: String, square: Bool) async -> UIImage? {
             await Task.detached(priority: .userInitiated) {
-                guard let image = UIImage(data: data) else { return nil }
+                guard var image = UIImage(data: data) else { return nil }
+                // Only a picture that's stored upright: its bars are looked for in the file's own pixels.
+                if square, image.imageOrientation == .up, let whole = image.cgImage,
+                    let trimmed = CoverTrim.trimmed(whole, id: id)
+                {
+                    image = UIImage(cgImage: trimmed)
+                }
                 let side = min(image.size.width, image.size.height)
                 guard square, side > 0, max(image.size.width, image.size.height) > side * 1.01 else { return image }
                 let format = UIGraphicsImageRendererFormat()
                 format.scale = 1
                 format.opaque = true
+                let picture = image
                 return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-                    image.draw(
-                        at: CGPoint(x: (side - image.size.width) / 2, y: (side - image.size.height) / 2))
+                    picture.draw(
+                        at: CGPoint(x: (side - picture.size.width) / 2, y: (side - picture.size.height) / 2))
                 }
             }.value
         }
