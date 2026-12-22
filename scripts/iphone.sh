@@ -4,6 +4,10 @@
 #   scripts/iphone.sh            build what is in this folder and install it
 #   scripts/iphone.sh <branch>   first move the folder to that branch of the fork (see update.sh)
 #
+# If the Mac knows more than one iPhone and it isn't clear which to use, it asks once and remembers. To change it later:
+#
+#   FAKEFLIX_IPHONE='its name' scripts/iphone.sh
+#
 # The iPhone must be unlocked, and on the same Wi-Fi as the Mac or plugged in. It builds Release, the way the app is
 # meant to run; the Debug build that Xcode's Run button installs is slower.
 #
@@ -29,7 +33,7 @@ your Apple ID under Signing & Capabilities for the Fakeflix target, then run thi
   xcrun devicectl list devices --quiet --json-output "$work/devices.json" > /dev/null \
     || fail "couldn't look for iPhones. Open Xcode once, let it finish setting up, and try again."
   local phone
-  phone=$(python3 scripts/find_iphone.py "$work/devices.json") || exit 1
+  phone=$(python3 scripts/find_iphone.py "$work/devices.json" .iphone) || exit 1
 
   retire_old_profiles
   say "Building Fakeflix for ${phone#* }... this takes a few minutes."

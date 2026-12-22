@@ -40,7 +40,7 @@ jobs:
           xcrun devicectl list devices --quiet --json-output devices.json > /dev/null
           python3 -c 'import json; [print(d["deviceProperties"].get("name"), d["hardwareProperties"], d["connectionProperties"])
             for d in json.load(open("devices.json"))["result"]["devices"]]'
-          python3 scripts/find_iphone.py devices.json 2>&1 | tee found.txt || true
+          python3 scripts/find_iphone.py devices.json .iphone 2>&1 | tee found.txt || true
           grep -q "no paired iPhone" found.txt
 
       - name: Warnings in Fakeflix's own code
