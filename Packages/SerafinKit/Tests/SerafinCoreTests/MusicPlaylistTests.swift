@@ -92,7 +92,8 @@ import Testing
     /// A series has its own name and books in the playlist's order, a book in many files counting once.
     @Test func seriesPairEachNameWithItsBooks() {
         let books = ["one", "two", "three"].map { name in
-            Audiobook(id: name, parts: (1...2).map { BaseItemDto(id: "\(name)-\($0)", indexNumber: $0) })
+            let parts = (1...2).map { (part: Int) in BaseItemDto(id: "\(name)-\(part)", indexNumber: part) }
+            return Audiobook(id: name, parts: parts)
         }
         let playlists = [
             BookPlaylist(id: "a", name: "First", partIDs: ["two-1", "two-2", "one-1", "one-2"]),

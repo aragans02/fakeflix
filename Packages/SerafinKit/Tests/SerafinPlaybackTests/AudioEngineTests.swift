@@ -93,6 +93,21 @@ import Testing
         #expect(audio.queue.map(\.name) == ["Song 1", "Renamed", "Song 3"])
     }
 
+    /// Each part of a book gets its own details, in the book's order, whichever the server answers first.
+    @Test func aBooksPartsKeepTheirPlacesWhenTheirDetailsArrive() async throws {
+        let host = "book-parts.example.com"
+        for number in 1...6 {
+            StubURLProtocol.stub(
+                "\(host):443", path: "/Items/\(id(number))",
+                .json(200, #"{"Id":"\#(id(number))","Name":"Detailed \#(number)","Type":"AudioBook"}"#))
+        }
+        let audio = AudioEngine(client: try stubClient(on: host), userID: UUID().uuidString, artwork: nil)
+        defer { audio.stop() }
+        let detailed = await audio.details(of: songs(1...6))
+        #expect(detailed.map(\.id) == (1...6).map(id))
+        #expect(detailed.map(\.name) == (1...6).map { "Detailed \($0)" })
+    }
+
     @Test func aSongOnACompilationNamesItsOwnArtists() {
         #expect(
             AudioEngine.artists(of: BaseItemDto(albumArtist: "Various Artists", artists: ["Holst", "Elgar"]))
@@ -158,21 +173,6 @@ import Testing
             processor.process(&list, frames: bytes.count / 4)
         }
         return samples
-    }
-
-    /// Each part of a book gets its own details, in the book's order, whichever the server answers first.
-    @Test func aBooksPartsKeepTheirPlacesWhenTheirDetailsArrive() async throws {
-        let host = "book-parts.example.com"
-        for number in 1...6 {
-            StubURLProtocol.stub(
-                "\(host):443", path: "/Items/\(id(number))",
-                .json(200, #"{"Id":"\#(id(number))","Name":"Detailed \#(number)","Type":"AudioBook"}"#))
-        }
-        let audio = AudioEngine(client: try stubClient(on: host), userID: UUID().uuidString, artwork: nil)
-        defer { audio.stop() }
-        let detailed = await audio.details(of: songs(1...6))
-        #expect(detailed.map(\.id) == (1...6).map(id))
-        #expect(detailed.map(\.name) == (1...6).map { "Detailed \($0)" })
     }
 
     @Test func eachSongHasItsOwnFilters() {
