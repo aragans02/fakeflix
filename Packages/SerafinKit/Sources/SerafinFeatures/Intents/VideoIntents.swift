@@ -39,17 +39,7 @@ import SerafinPlayback
 
         @MainActor public func perform() async throws -> some IntentResult {
             let desk = try await IntentDesk.open(session)
-            let titles = try await desk.asking { library in
-                try await LiveMediaSource(library: library, downloads: nil).suggestions()
-            }
-            let fitting = titles.filter { title in
-                switch kind {
-                case .anything: true
-                case .movie: title.card.kind == .movie
-                case .show: title.card.kind == .series
-                }
-            }
-            guard let pick = fitting.randomElement() else { throw IntentError.nothingFound }
+            let pick = try await desk.randomTitle(kind)
             try await continueInForeground(alwaysConfirm: false)
             requests.send(.play(itemID: pick.id))
             return .result()
@@ -239,34 +229,8 @@ import SerafinPlayback
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
             let desk = try await IntentDesk.open(session)
-            guard let downloads = desk.session.downloads else { throw IntentError.signedOut }
-            let id = item.id
-            let title = try await desk.asking { library in
-                try await LiveMediaSource(library: library, downloads: nil).item(id)
-            }
-            await downloads.checkPermissionIfUnknown()
-            downloads.failure = nil
-            if title.card.kind == .series {
-                await downloads.downloadNextUnwatched(episodes, of: id)
-            } else if downloads.canStart(title) {
-                await downloads.download(title)
-            } else if downloads.state(of: id) == .notDownloaded {
-                throw IntentError.failed(
-                    String(
-                        localized: "This can't be downloaded with your account.", bundle: .module,
-                        comment: "What Siri says when the server doesn't let the account download, or there's no file.")
-                )
-            }
-            if let failure = downloads.failure {
-                // Siri says it, so the app doesn't as well.
-                downloads.failure = nil
-                throw IntentError.failed(failure.message)
-            }
-            return .result(
-                dialog: say(
-                    String(
-                        localized: "Downloading \(item.title).", bundle: .module,
-                        comment: "What Siri says once a download has started, with the title.")))
+            let words = try await desk.downloadVideo(id: item.id, title: item.title, episodes: episodes)
+            return .result(dialog: say(words))
         }
     }
 
@@ -299,20 +263,7 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            guard let downloads = desk.session.audioDownloads else { throw IntentError.signedOut }
-            let songs = try await desk.songs(of: music)
-            if music.kind == .album || music.kind == .playlist,
-                let whole = try await desk.asking({ try await $0.musicItems(ids: [music.id]) }).first
-            {
-                downloads.remember(whole, songs: songs)
-            }
-            downloads.download(songs)
-            return .result(
-                dialog: say(
-                    String(
-                        localized: "Downloading \(music.title).", bundle: .module,
-                        comment: "What Siri says once a download has started, with the title.")))
+            return .result(dialog: try await say(IntentDesk.open(session).download(music)))
         }
     }
 
@@ -348,13 +299,8 @@ import SerafinPlayback
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
             let desk = try await IntentDesk.open(session)
-            guard let downloads = desk.session.audioDownloads else { throw IntentError.signedOut }
-            downloads.download(try await desk.book(book.id).parts)
-            return .result(
-                dialog: say(
-                    String(
-                        localized: "Downloading \(book.title).", bundle: .module,
-                        comment: "What Siri says once a download has started, with the title.")))
+            let found = try await desk.book(book.id)
+            return .result(dialog: say(try desk.download(found)))
         }
     }
 

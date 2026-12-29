@@ -88,7 +88,7 @@ struct IntentLibrary: Sendable {
     }
 
     /// A title folded for comparison: lowercase, without accents or a leading article.
-    private static func comparable(_ title: String) -> String {
+    static func comparable(_ title: String) -> String {
         let folded = title.trimmingCharacters(in: .whitespaces)
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         return SampleMediaSource.sortName(folded)
