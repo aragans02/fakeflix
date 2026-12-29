@@ -566,6 +566,7 @@ struct BookView: View {
     /// for every row as it's drawn froze the page.
     @State private var listed: [(chapter: AudioChapter, length: Duration)] = []
     @State private var listedFor: [String?] = []
+    @State private var list = BookList.chapters
 
     private func listChapters() {
         let ids = parts.map(\.id)
@@ -665,7 +666,7 @@ struct BookView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                chapterList
+                lists
             }
             .padding(.horizontal)
             .padding(.bottom, 24)
@@ -713,21 +714,41 @@ struct BookView: View {
         return parts.joined(separator: " · ")
     }
 
-    @ViewBuilder private var chapterList: some View {
-        if listed.count > 1 {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                Text(String(localized: "Chapters", bundle: .module, comment: "Heading over a book's chapters."))
-                    .font(.title2.bold())
-                    .padding(.bottom, 8)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(listed, id: \.chapter.id) { entry in
-                    BookChapterRow(
-                        chapter: entry.chapter, length: entry.length, bookPartIDs: book.parts.map(\.id)
-                    ) {
-                        audio?.play(
-                            book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: entry.chapter)
-                    }
+    /// The book's chapters, bookmarks and listening history, one at a time.
+    @ViewBuilder private var lists: some View {
+        let offered: [BookList] = listed.count > 1 ? BookList.allCases : [.bookmarks, .history]
+        let shown = offered.contains(list) ? list : .history
+        BookListPicker(selection: Binding(get: { shown }, set: { list = $0 }), lists: offered)
+            .padding(.top, 8)
+        LazyVStack(alignment: .leading, spacing: 0) {
+            switch shown {
+            case .chapters: chapterRows
+            case .bookmarks:
+                if let audio {
+                    BookmarkRows(
+                        journal: audio.journal, bookID: book.id, parts: parts, chapters: listed.map(\.chapter),
+                        isDivided: true, play: play)
                 }
+            case .history:
+                if let audio {
+                    BookHistoryRows(journal: audio.journal, bookID: book.id, isDivided: true, play: play)
+                }
+            }
+        }
+        .onAppear { audio?.journal.load(book.id) }
+    }
+
+    private func play(from place: BookPlace) {
+        audio?.play(book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: place)
+    }
+
+    private var chapterRows: some View {
+        ForEach(listed, id: \.chapter.id) { entry in
+            BookChapterRow(
+                chapter: entry.chapter, length: entry.length, bookPartIDs: book.parts.map(\.id)
+            ) {
+                audio?.play(
+                    book: Audiobook(id: book.id, parts: parts, folderName: book.folderName), from: entry.chapter)
             }
         }
     }

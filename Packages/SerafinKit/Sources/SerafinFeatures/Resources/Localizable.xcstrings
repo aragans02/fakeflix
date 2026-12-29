@@ -4,6 +4,9 @@
     "%@" : {
       "comment" : "Text from the library or the app, shown as it is."
     },
+    "%@ heard" : {
+      "comment" : "How much of a book was heard in one go."
+    },
     "%@ · %@" : {
       "comment" : "A title's kind and year in Siri, Shortcuts and Spotlight, such as Movie · 2010.",
       "localizations" : {
@@ -316,6 +319,9 @@
     "Add Address" : {
       "comment" : "Title of the screen that adds an address to a server, its row in Settings, and the button that adds an address a server gives for itself."
     },
+    "Add Bookmark" : {
+      "comment" : "Button that marks this moment in a book."
+    },
     "Add Playlist" : {
       "comment" : "Button."
     },
@@ -442,6 +448,15 @@
     "Below Maximum, your server converts videos above the download quality, so they take less space. Downloads are kept on this device only, not in your backups, and are removed when you sign out." : {
       "comment" : "Settings footer under the download quality and the downloads row."
     },
+    "Bookmark" : {
+      "comment" : "A bookmark without a name."
+    },
+    "Bookmark Added" : {
+      "comment" : "Title after marking a moment in a book."
+    },
+    "Bookmarks" : {
+      "comment" : "Title of a book's bookmarks."
+    },
     "Books" : {
       "comment" : "Settings section header.\nTitle of the books tab."
     },
@@ -509,6 +524,9 @@
     },
     "Chapters" : {
       "comment" : "Button that lists chapters.\nHeading over a book's chapters.\nRow of a movie's or episode's chapters.\nTitle of the chapter list."
+    },
+    "Chapters, Bookmarks and History" : {
+      "comment" : "Button that shows a book's lists."
     },
     "Check that the server is running and that you're connected to the internet." : {
       "comment" : "Explanation when the server doesn't answer."
@@ -648,6 +666,9 @@
     "Delete All Music and Book Downloads" : {
       "comment" : "Button."
     },
+    "Delete Bookmark" : {
+      "comment" : "Menu item."
+    },
     "Delete Download" : {
       "comment" : "Menu item that deletes a downloaded video from the device."
     },
@@ -656,6 +677,9 @@
     },
     "Delete every downloaded song and book?" : {
       "comment" : "Confirmation title."
+    },
+    "Delete from History" : {
+      "comment" : "Menu item on a stretch of listening."
     },
     "Delete Playlist" : {
       "comment" : "Button."
@@ -699,6 +723,9 @@
     "Doesn't answer" : {
       "comment" : "Spoken for an address that didn't answer the test."
     },
+    "Done" : {
+      "comment" : "Button that keeps a new bookmark."
+    },
     "Download" : {
       "comment" : "Button.\nMenu item that downloads a video.\nMenu item."
     },
@@ -741,6 +768,9 @@
     "Downloads use %@ on this device." : {
       "comment" : "Footer on the downloads screen. The value is a size, such as 4.2 GB."
     },
+    "Each time you listen to this book on this device, it shows here." : {
+      "comment" : "A book has no listening history."
+    },
     "Encrypted" : {
       "comment" : "Spoken for the lock beside an HTTPS server's address in Settings."
     },
@@ -761,6 +791,9 @@
     },
     "Episodes" : {
       "comment" : "Heading over a list of episodes."
+    },
+    "Equaliser" : {
+      "comment" : "Menu item that opens the equaliser."
     },
     "Every movie and show here has been watched." : {
       "comment" : "Explanation when every movie and show has been watched."
@@ -890,6 +923,9 @@
     },
     "Highest First" : {
       "comment" : "Library sort direction for ratings."
+    },
+    "History" : {
+      "comment" : "Title of a book's listening history."
     },
     "Home" : {
       "comment" : "Title of the home tab."
@@ -1095,6 +1131,9 @@
     "Name" : {
       "comment" : "Library sort option: alphabetical.\nPlaylist name field.\nSort order."
     },
+    "Name (optional)" : {
+      "comment" : "A new bookmark's name."
+    },
     "New in Your Library" : {
       "comment" : "Home row."
     },
@@ -1290,6 +1329,12 @@
     "Play ${item}" : {
 
     },
+    "Play from the start" : {
+      "comment" : "Where listening started."
+    },
+    "Play from the stop" : {
+      "comment" : "Where listening stopped."
+    },
     "Play Genre Mix" : {
       "comment" : "Button."
     },
@@ -1325,6 +1370,9 @@
     },
     "Plays a movie or episode in Fakeflix from where you left off, or a show from its next episode." : {
       "comment" : "Description of the Play shortcut."
+    },
+    "Plays from here" : {
+      "comment" : "Hint on a bookmark."
     },
     "Plays from this chapter" : {
       "comment" : "Hint on a chapter card, which plays the movie or episode from the chapter's start."
@@ -1458,6 +1506,12 @@
     "Removes saved artwork, and the copy of Home that shows when your server can't be reached. Both download again as you browse." : {
       "comment" : "Settings footer under Clear Cache."
     },
+    "Rename Bookmark" : {
+      "comment" : "Title over a bookmark's name."
+    },
+    "Rename…" : {
+      "comment" : "Menu item that names a bookmark."
+    },
     "Repeat" : {
       "comment" : "Button that repeats."
     },
@@ -1505,6 +1559,9 @@
     },
     "S" : {
 
+    },
+    "Save" : {
+      "comment" : "Button that saves a name."
     },
     "Save as Playlist" : {
       "comment" : "Button."
@@ -1742,6 +1799,9 @@
     },
     "Tailscale" : {
       "comment" : "Kind of a server address on the user's tailnet. Tailscale is a product name."
+    },
+    "Tap the bookmark in the player to mark a moment. It shows here." : {
+      "comment" : "A book has no bookmarks."
     },
     "Tap the heart on something you like and it shows here." : {
       "comment" : "How to add a favourite."

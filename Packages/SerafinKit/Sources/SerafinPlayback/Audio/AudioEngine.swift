@@ -147,6 +147,9 @@ public enum AudioFailure: Sendable, Hashable {
     /// Whether the current item's listen has been counted.
     private var listenCounted = false
 
+    /// Each book's listening history and bookmarks.
+    public let journal: BookJournal
+
     /// The item playing, if any.
     public var current: BaseItemDto? { queue.indices.contains(index) ? queue[index] : nil }
     /// Whether anything is loaded, playing or paused.
@@ -180,6 +183,12 @@ public enum AudioFailure: Sendable, Hashable {
     /// How long the whole book runs.
     public var bookDuration: Duration {
         queue.reduce(Duration.zero) { $0 + Self.runTime(of: $1) }
+    }
+
+    /// Where the listener is in the book playing, for a bookmark there or its history. Nil for music.
+    public var bookPlace: BookPlace? {
+        guard kind == .audiobook, let itemID = current?.id else { return nil }
+        return BookPlace(itemID: itemID, ticks: Ticks.from(position), bookTicks: Ticks.from(bookPosition))
     }
 
     private static let logger = Logger(serafinCategory: "audio")
@@ -256,6 +265,7 @@ public enum AudioFailure: Sendable, Hashable {
         self.client = client
         self.userID = userID
         self.artwork = artwork
+        journal = BookJournal(userID: userID)
         for candidate in players {
             candidate.automaticallyWaitsToMinimizeStalling = true
             let owner = ObjectIdentifier(candidate)
@@ -461,6 +471,19 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// Plays a book where the listener left off, or from `chapter` when one is given.
     public func play(book: Audiobook, from chapter: AudioChapter? = nil) {
+        play(book: book, startingAt: chapter.map { ($0.part, $0.start) })
+    }
+
+    /// Plays a book from `place`, such as a bookmark. The book that's already on moves there.
+    public func play(book: Audiobook, from place: BookPlace) {
+        if kind == .audiobook, bookID == book.id, queue.map(\.id) == book.parts.map(\.id) {
+            jump(to: place)
+        } else if let start = Self.start(of: place, in: book.parts) {
+            play(book: book, startingAt: start)
+        }
+    }
+
+    private func play(book: Audiobook, startingAt start: (part: Int, position: Duration)?) {
         loadTask?.cancel()
         setAside()
         unshuffled = nil
@@ -481,12 +504,12 @@ public enum AudioFailure: Sendable, Hashable {
         duration = Self.runTime(of: current)
         isPlaying = true
         isBuffering = true
-        isFindingPlace = chapter == nil
+        isFindingPlace = start == nil
         // The parts' chapters come with each part's details, which lists don't carry.
         loadTask = Task { [weak self] in
             guard let self else { return }
-            if let chapter {
-                self.load(index: chapter.part, at: chapter.start, autoplay: true)
+            if let start {
+                self.load(index: start.part, at: start.position, autoplay: true)
             } else {
                 // Where the book was left on any device: the server's place is read fresh first, so a book carries
                 // on where another Jellyfin app left it, not where a cached list last saw it.
@@ -561,12 +584,43 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// Plays from a chapter's start.
     public func jump(to chapter: AudioChapter) {
-        if chapter.part == index, !hasEnded, pendingStart == nil, failure == nil, player.currentItem != nil {
-            Task { await seek(to: chapter.start) }
+        jump(toPart: chapter.part, at: chapter.start)
+    }
+
+    /// Plays the book that's on from `place`, such as a bookmark.
+    public func jump(to place: BookPlace) {
+        guard kind == .audiobook, let start = Self.start(of: place, in: queue) else { return }
+        jump(toPart: start.part, at: start.position)
+    }
+
+    private func jump(toPart part: Int, at start: Duration) {
+        if part == index, !hasEnded, pendingStart == nil, failure == nil, player.currentItem != nil {
+            Task { await seek(to: start) }
             play()
         } else {
-            load(index: chapter.part, at: chapter.start, autoplay: true)
+            load(index: part, at: start, autoplay: true)
         }
+    }
+
+    /// Where playing from `place` starts in `parts`. Never in the last ten seconds of the book: starting where a book
+    /// ended would only end it again.
+    static func start(of place: BookPlace, in parts: [BaseItemDto]) -> (part: Int, position: Duration)? {
+        guard let found = place.find(in: parts.map { ($0.id, $0.runTimeTicks ?? 0) }) else { return nil }
+        var position = Ticks.duration(found.ticks)
+        let length = runTime(of: parts[found.part])
+        if found.part == parts.count - 1, length > .zero {
+            position = min(position, max(.zero, length - .seconds(10)))
+        }
+        return (found.part, position)
+    }
+
+    /// The chapter of `chapters`, those of `parts`, that `place` is in.
+    public static func chapter(at place: BookPlace, in chapters: [AudioChapter], of parts: [BaseItemDto])
+        -> AudioChapter?
+    {
+        guard let found = place.find(in: parts.map { ($0.id, $0.runTimeTicks ?? 0) }) else { return nil }
+        let position = Ticks.duration(found.ticks)
+        return chapters.last { $0.part < found.part || ($0.part == found.part && $0.start <= position) }
     }
 
     /// Adds songs to play after the current one.
@@ -1241,6 +1295,7 @@ public enum AudioFailure: Sendable, Hashable {
                 setSleepTimer(minutes: nil)
                 // Heard to the end: the next listen starts from the beginning.
                 if let bookID { BookPositions.remove(bookID) }
+                journal.save()
             }
         }
     }
@@ -1297,6 +1352,7 @@ public enum AudioFailure: Sendable, Hashable {
             lastChapterID = chapter.id
             updateNowPlaying()
         }
+        if isPlaying, !isBuffering, !isSeeking, let bookID, let bookPlace { journal.heard(bookID, at: bookPlace) }
         report(force: false)
     }
 
@@ -1323,8 +1379,9 @@ public enum AudioFailure: Sendable, Hashable {
         ].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Saves the place in the book playing on the device.
+    /// Saves the place in the book playing, and its listening history, on the device.
     private func savePlace() {
+        journal.save()
         guard kind == .audiobook, let bookID, let itemID = current?.id, pendingStart == nil, !isFindingPlace,
             !hasEnded
         else { return }

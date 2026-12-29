@@ -238,7 +238,7 @@ struct AudioPlayerView: View {
         .sheet(isPresented: $showsList) {
             NavigationStack {
                 Group {
-                    if isBook { ChapterList(audio: audio) } else { QueueList(audio: audio) }
+                    if isBook { PlayerBookLists(audio: audio) } else { QueueList(audio: audio) }
                 }
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
@@ -658,6 +658,8 @@ struct AudioPlayerView: View {
                 Spacer()
                 sleepMenu
                 Spacer()
+                BookmarkButton(audio: audio)
+                Spacer()
             } else {
                 toggle(
                     "quote.bubble", on: showsLyrics,
@@ -682,7 +684,9 @@ struct AudioPlayerView: View {
             }
             .accessibilityLabel(
                 isBook
-                    ? String(localized: "Chapters", bundle: .module, comment: "Button that lists chapters.")
+                    ? String(
+                        localized: "Chapters, Bookmarks and History", bundle: .module,
+                        comment: "Button that shows a book's lists.")
                     : String(localized: "Up Next", bundle: .module, comment: "Button that shows the queue."))
         }
         .buttonStyle(.plain)
@@ -761,6 +765,42 @@ struct AudioPlayerView: View {
     }
 }
 
+/// The book's chapters, bookmarks and listening history, each starting playback there.
+private struct PlayerBookLists: View {
+    let audio: AudioEngine
+    @State private var list = BookList.chapters
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Group {
+            switch list {
+            case .chapters: ChapterList(audio: audio)
+            case .bookmarks:
+                List {
+                    BookmarkRows(
+                        journal: audio.journal, bookID: audio.bookID ?? "", parts: audio.queue,
+                        chapters: audio.chapters, play: play)
+                }
+            case .history:
+                List { BookHistoryRows(journal: audio.journal, bookID: audio.bookID ?? "", play: play) }
+            }
+        }
+        .navigationTitle(list.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) { BookListPicker(selection: $list) }
+        }
+        .task(id: audio.bookID) {
+            if let bookID = audio.bookID { audio.journal.load(bookID) }
+        }
+    }
+
+    private func play(from place: BookPlace) {
+        audio.jump(to: place)
+        dismiss()
+    }
+}
+
 /// A book's chapters, the current one marked, each starting playback there.
 private struct ChapterList: View {
     let audio: AudioEngine
@@ -779,8 +819,6 @@ private struct ChapterList: View {
                 if let current = audio.currentChapter { proxy.scrollTo(current.id, anchor: .center) }
             }
         }
-        .navigationTitle(String(localized: "Chapters", bundle: .module, comment: "Title of the chapter list."))
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

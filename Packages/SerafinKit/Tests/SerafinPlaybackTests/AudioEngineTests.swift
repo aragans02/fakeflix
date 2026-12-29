@@ -108,6 +108,27 @@ import Testing
         #expect(detailed.map(\.name) == (1...6).map { "Detailed \($0)" })
     }
 
+    @Test func aBookmarkPlaysFromItsPlaceInTheBookThatsOn() throws {
+        let audio = try engine()
+        defer { audio.stop() }
+        #expect(audio.bookPlace == nil)
+        let book = Audiobook(id: UUID().uuidString, parts: songs(1...3))
+        let place = BookPlace(itemID: id(2), ticks: 500_000_000, bookTicks: 2_500_000_000)
+        audio.play(book: book, from: AudioChapter(id: 0, part: 0, start: .zero, title: nil))
+        audio.play(book: book, from: place)
+        #expect(audio.index == 1)
+        #expect(audio.position == .seconds(50))
+        #expect(audio.isPlaying)
+        #expect(audio.bookPlace == place)
+    }
+
+    /// Where a finished book stopped is its very end, and playing from there would only end it again.
+    @Test func aPlaceAtTheEndOfABookStartsALittleBefore() throws {
+        let end = BookPlace(itemID: id(3), ticks: 2_000_000_000, bookTicks: 6_000_000_000)
+        let start = try #require(AudioEngine.start(of: end, in: songs(1...3)))
+        #expect(start.part == 2 && start.position == .seconds(190))
+    }
+
     @Test func aSongOnACompilationNamesItsOwnArtists() {
         #expect(
             AudioEngine.artists(of: BaseItemDto(albumArtist: "Various Artists", artists: ["Holst", "Elgar"]))
