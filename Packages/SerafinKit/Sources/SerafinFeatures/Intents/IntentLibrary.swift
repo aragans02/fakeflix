@@ -163,6 +163,18 @@ enum IntentError: Error, Equatable, CustomLocalizedStringResourceConvertible {
     case locked
     /// Continue Watching and Next Up are empty.
     case nothingToContinue
+    /// No audiobook has been started and not finished.
+    case noBookStarted
+    /// The library has nothing of that name, or what was asked for is empty.
+    case nothingFound
+    /// The device has no connection and what was asked for isn't downloaded.
+    case offline
+    /// Nothing is playing, or paused, to act on.
+    case nothingPlaying
+    /// It only works on music, and a book or nothing is on.
+    case notMusic
+    /// It only works on an audiobook, and music or nothing is on.
+    case notABook
     /// Anything else, with what the app would say about it.
     case failed(String)
 
@@ -212,6 +224,42 @@ enum IntentError: Error, Equatable, CustomLocalizedStringResourceConvertible {
                 localized: "There's nothing to continue. Start a movie or show in Fakeflix first.",
                 bundle: .module,
                 comment: "What Siri says when Continue Watching and Next Up are empty."
+            )
+        case .noBookStarted:
+            String(
+                localized: "There's no audiobook to carry on with. Start one in Fakeflix first.",
+                bundle: .module,
+                comment: "What Siri says when Continue Listening finds no started audiobook."
+            )
+        case .nothingFound:
+            String(
+                localized: "There's nothing like that in your Fakeflix library.",
+                bundle: .module,
+                comment: "What Siri says when the library has nothing of that name, or what was asked for is empty."
+            )
+        case .offline:
+            String(
+                localized: "You're offline, and that isn't downloaded.",
+                bundle: .module,
+                comment: "What Siri says when there's no connection and what was asked for isn't on the device."
+            )
+        case .nothingPlaying:
+            String(
+                localized: "Nothing is playing in Fakeflix.",
+                bundle: .module,
+                comment: "What Siri says when asked to change what's playing and nothing is."
+            )
+        case .notMusic:
+            String(
+                localized: "That only works while music is playing in Fakeflix.",
+                bundle: .module,
+                comment: "What Siri says when asked to shuffle, repeat or add to a playlist with no music on."
+            )
+        case .notABook:
+            String(
+                localized: "That only works while an audiobook is playing in Fakeflix.",
+                bundle: .module,
+                comment: "What Siri says when asked for a chapter or bookmark with no audiobook on."
             )
         case .failed(let message):
             message

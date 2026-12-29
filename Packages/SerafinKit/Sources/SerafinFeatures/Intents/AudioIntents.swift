@@ -1,7 +1,4 @@
 import AppIntents
-import JellyfinAPI
-import SerafinCore
-import SerafinPlayback
 
 #if os(iOS)
 
@@ -20,20 +17,9 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult {
-            await session.load()
-            guard let library = session.library, let audio = session.audio else { throw IntentError.signedOut }
-            var books: [Audiobook] = []
-            do {
-                for view in try await library.audioViews(.books) {
-                    books += try await library.audiobooks(in: view.id)
-                }
-            } catch {
-                throw IntentError(error)
-            }
-            let book = books.filter { BookProgress($0).isInProgress($0) }
-                .max { (BookProgress($0).lastPlayed ?? .distantPast) < (BookProgress($1).lastPlayed ?? .distantPast) }
-            guard let book else { throw IntentError.nothingToContinue }
-            audio.play(book: book)
+            let desk = try await IntentDesk.open(session)
+            let book = try await desk.latestBook()
+            try await desk.start { $0.play(book: book) }
             return .result()
         }
     }
@@ -53,16 +39,7 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult {
-            await session.load()
-            guard let library = session.library, let audio = session.audio else { throw IntentError.signedOut }
-            let songs: [BaseItemDto]
-            do {
-                songs = try await library.mixSongs(in: nil)
-            } catch {
-                throw IntentError(error)
-            }
-            guard !songs.isEmpty else { throw IntentError.nothingToContinue }
-            audio.play(songs: Array(songs.shuffled().prefix(200)))
+            try await MixPlayer(desk: IntentDesk.open(session)).play(.shuffle)
             return .result()
         }
     }

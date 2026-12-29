@@ -1784,7 +1784,7 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// Who sings a song: everyone the song itself names, or else its album's artist. A song on a compilation has its
     /// own artists rather than "Various Artists".
-    public static func artists(of song: BaseItemDto) -> String {
+    public nonisolated static func artists(of song: BaseItemDto) -> String {
         let names = (song.artists ?? []).filter { !$0.isEmpty }
         return names.isEmpty ? song.albumArtist ?? "" : names.joined(separator: ", ")
     }

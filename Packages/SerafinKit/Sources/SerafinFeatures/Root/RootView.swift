@@ -502,6 +502,7 @@ private struct OutsideRequests: ViewModifier {
     @Environment(AppRequests.self) private var requests: AppRequests?
     @Environment(AppLock.self) private var lock: AppLock?
     @Environment(\.media) private var media
+    @Environment(\.audioLibrary) private var library
 
     func body(content: Content) -> some View {
         content
@@ -527,6 +528,20 @@ private struct OutsideRequests: ViewModifier {
             // The player can't cover Settings while Settings is up.
             showsSettings = false
             Task { await play(id) }
+        case .playFromStart(let id):
+            showsSettings = false
+            Task { await play(id, from: .beginning) }
+        case .nextEpisode:
+            playback.playNext()
+        case .open(let section):
+            putPlayerAway()
+            open(section)
+        case .openMusic(let id):
+            putPlayerAway()
+            Task { await openMusic(id) }
+        case .openBook(let id):
+            putPlayerAway()
+            Task { await openBook(id) }
         case .search(let term):
             putPlayerAway()
             selection = .search
@@ -545,19 +560,84 @@ private struct OutsideRequests: ViewModifier {
         }
     }
 
+    /// Shows a tab, or one of its lists.
+    private func open(_ section: AppSection) {
+        switch section {
+        case .home:
+            paths.home = []
+            selection = .home
+        case .library:
+            paths.library = []
+            selection = .library
+        case .favourites: push(.shortcut(.favourites), on: .library)
+        case .unwatched: push(.shortcut(.unwatched), on: .library)
+        case .downloads: push(.downloads, on: .library)
+        case .settings: showsSettings = true
+        case .search:
+            selection = .search
+            searchRequest = SearchRequest(number: searchRequest.number + 1)
+        case .music: selection = .music
+        case .books: selection = .books
+        case .playlists: AudioNavigator.shared.open(.musicSection(.playlists))
+        case .albums: AudioNavigator.shared.open(.musicSection(.albums))
+        case .artists: AudioNavigator.shared.open(.musicSection(.artists))
+        case .songs: AudioNavigator.shared.open(.musicSection(.songs))
+        case .genres: AudioNavigator.shared.open(.musicSection(.genres))
+        case .favouriteSongs: AudioNavigator.shared.open(.musicSection(.favourites))
+        }
+    }
+
+    private func push(_ route: Route, on tab: AppTab) {
+        if paths[tab].last != route { paths[tab].append(route) }
+        selection = tab
+    }
+
+    /// Shows an album's, artist's or playlist's page, or the page of the album a song is on, in the Music tab.
+    private func openMusic(_ id: String) async {
+        guard let library else { return }
+        do {
+            guard let item = try await library.musicItems(ids: [id]).first else { return selection = .music }
+            let route: AudioRoute? =
+                switch item.type {
+                case .musicAlbum: .album(item)
+                case .musicArtist: .artist(item)
+                case .playlist: .playlist(item)
+                default: .album(of: item)
+                }
+            if let route { AudioNavigator.shared.open(route) } else { selection = .music }
+        } catch {
+            actions.failure = UserMessage(error)
+        }
+    }
+
+    /// Shows an audiobook's page in the Books tab.
+    private func openBook(_ id: String) async {
+        selection = .books
+        guard let library else { return }
+        do {
+            for view in try await library.audioViews(.books) {
+                if let book = try await library.audiobooks(in: view.id).first(where: { $0.id == id }) {
+                    return AudioNavigator.shared.open(book)
+                }
+            }
+        } catch {
+            actions.failure = UserMessage(error)
+        }
+    }
+
     /// Plays a movie or episode where the user left off, or a show's next episode. Anything else opens its page. A
     /// downloaded movie or episode plays from its download when the server can't be reached.
-    private func play(_ id: String) async {
+    private func play(_ id: String, from start: PlaybackCoordinator.Start = .resume) async {
         do {
             let details = try await media.details(of: id)
             guard let playable = details.playable else {
                 selection = paths.show(id, from: selection)
                 return
             }
-            playback.play(playable)
+            playback.play(playable, from: start)
         } catch {
             if let playable = await media.savedDetails(of: id)?.playable {
-                playback.play(playable)
+                playback.play(playable, from: start)
             } else {
                 actions.failure = UserMessage(error)
             }

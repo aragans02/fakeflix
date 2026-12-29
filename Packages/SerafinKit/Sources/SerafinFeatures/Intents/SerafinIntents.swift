@@ -1,6 +1,10 @@
 import AppIntents
 
-/// Fakeflix's App Intents: Continue Watching, Play, Search and Open, for Siri, Shortcuts and Spotlight.
+/// Fakeflix's App Intents, for Siri, Shortcuts and Spotlight: this file's play, search and open the video library, and
+/// the others in this folder control what's playing, music, audiobooks, downloads, requests and settings.
+///
+/// The app target offers ten of them to Siri with phrases of their own, which is the most iOS allows. The rest are
+/// actions in the Shortcuts app, and on iOS 27.3 and later Siri can use most of them in the user's own words.
 ///
 /// The app target lists this package in its own `AppIntentsPackage`, and calls ``register(session:lock:requests:)``
 /// as it starts.
@@ -64,8 +68,19 @@ public struct PlayMediaIntent: AppIntent {
     )
     public var item: MediaEntity
 
+    /// Whether to start over instead of carrying on.
+    @Parameter(
+        title: LocalizedStringResource("From the Beginning", comment: "Name of a shortcut's option."),
+        description: LocalizedStringResource(
+            "Whether to start a movie or episode over instead of carrying on.",
+            comment: "Explains a shortcut's option."),
+        default: false)
+    public var fromStart: Bool
+
     public static var parameterSummary: some ParameterSummary {
-        Summary("Play \(\.$item)")
+        Summary("Play \(\.$item)") {
+            \.$fromStart
+        }
     }
 
     @Dependency private var requests: AppRequests
@@ -74,7 +89,7 @@ public struct PlayMediaIntent: AppIntent {
     public init() {}
 
     @MainActor public func perform() async throws -> some IntentResult {
-        requests.send(.play(itemID: item.id))
+        requests.send(fromStart ? .playFromStart(itemID: item.id) : .play(itemID: item.id))
         return .result()
     }
 }
@@ -114,6 +129,10 @@ public struct SearchLibraryIntent: ShowInAppSearchResultsIntent {
 public struct OpenMediaIntent: OpenIntent {
     public static let title = LocalizedStringResource(
         "Open Movie or Show", comment: "Title of the shortcut that opens a title's page.")
+    public static let description = IntentDescription(
+        LocalizedStringResource(
+            "Opens the page of a movie, show or episode in Fakeflix.",
+            comment: "Description of the Open Movie or Show shortcut."))
     public static let supportedModes: IntentModes = .foreground(.immediate)
 
     /// What to open.

@@ -207,8 +207,13 @@ extension LibraryRepository {
 
     /// Asks Seerr for a film, or every season of a show.
     public func seerrRequest(_ result: SeerrResult) async throws {
+        try await seerrRequest(tmdbID: result.id, mediaType: result.mediaType)
+    }
+
+    /// Asks Seerr for the film, or every season of the show, with this TMDB ID. `mediaType` is "movie" or "tv".
+    public func seerrRequest(tmdbID: Int, mediaType: String) async throws {
         let body = SeerrRequestBody(
-            mediaType: result.mediaType, mediaId: result.id, seasons: result.mediaType == "tv" ? "all" : nil)
+            mediaType: mediaType, mediaId: tmdbID, seasons: mediaType == "tv" ? "all" : nil)
         _ = try await seerr("/request", method: "POST", body: body, as: SeerrRequest.self)
         // The next search says it's been asked for.
         clearCache()

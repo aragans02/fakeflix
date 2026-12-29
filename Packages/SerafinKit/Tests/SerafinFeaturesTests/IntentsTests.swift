@@ -1,7 +1,9 @@
 import CoreSpotlight
 import Foundation
+import JellyfinAPI
 import SerafinCore
 import SerafinDesign
+import SerafinPlayback
 import Testing
 
 @testable import SerafinFeatures
@@ -149,3 +151,147 @@ import Testing
         #expect(paths.home == [.item(id: "movie-sintel")])
     }
 }
+
+@MainActor
+@Suite struct OutsideRequestTests {
+    @Test func aBookIsAskedForByItsFolderWhichIsNoItemID() {
+        let requests = AppRequests()
+        requests.send(.openBook(id: "folder/The Time Machine"))
+        #expect(requests.take() == .openBook(id: "folder/The Time Machine"))
+    }
+
+    @Test(arguments: ["../../System/Info", ""])
+    func musicAndPlayingFromTheStartNeedAnItemIDToo(id: String) {
+        let requests = AppRequests()
+        requests.send(.openMusic(itemID: id))
+        requests.send(.playFromStart(itemID: id))
+        #expect(requests.pending == nil)
+    }
+}
+
+@Suite struct MusicEntityTests {
+    private let song = BaseItemDto(
+        albumArtist: "Scott Joplin", artists: ["Scott Joplin"], id: "song1", name: "Maple Leaf Rag", type: .audio)
+
+    @Test func aSongSaysWhoItIsBy() throws {
+        let entity = try #require(MusicEntity(song))
+        #expect(entity.kind == .song)
+        #expect(entity.caption == "Song · Scott Joplin")
+    }
+
+    @Test func onlyMusicBecomesMusic() {
+        #expect(MusicEntity(BaseItemDto(id: "movie1", name: "Sintel", type: .movie)) == nil)
+        #expect(MusicEntity(BaseItemDto(id: "book1", name: "The Time Machine", type: .audioBook)) == nil)
+        #expect(MusicEntity(BaseItemDto(id: "a/b", name: "Maple Leaf Rag", type: .audio)) == nil)
+    }
+
+    @Test func eachMatchIsOfferedOnceInOrder() {
+        let album = BaseItemDto(id: "album1", name: "Ragtime", type: .musicAlbum)
+        #expect(MusicEntity.matches([album, song, album]).map(\.id) == ["album1", "song1"])
+    }
+
+    @Test func aNameAndItsArtistComeApartAtTheLastBy() throws {
+        let split = try #require(MusicEntity.splitArtist("Stand by Me by The Example Band"))
+        #expect(split.name == "Stand by Me")
+        #expect(split.artist == "The Example Band")
+        #expect(MusicEntity.splitArtist("Maple Leaf Rag") == nil)
+    }
+}
+
+@Suite struct RequestableEntityTests {
+    @Test func theIDCarriesTheKindAndNumber() throws {
+        let entity = RequestableEntity(tmdbID: 45745, mediaType: "movie", name: "Sintel", year: "2010")
+        #expect(entity.nameAndYear == "Sintel (2010)")
+        let parts = try #require(RequestableEntity.parts(of: entity.id))
+        #expect(parts.mediaType == "movie")
+        #expect(parts.tmdbID == 45745)
+    }
+
+    @Test(arguments: ["", "movie", "person-3", "movie-x", "tv--4", "movie-0"])
+    func anythingElseIsNotATitle(id: String) {
+        #expect(RequestableEntity.parts(of: id) == nil)
+    }
+}
+
+@MainActor
+@Suite struct IntentChoiceTests {
+    @Test func aSwitchCanBeSetOrTurnedTheOtherWay() {
+        #expect(SwitchChoice.on.value(from: true))
+        #expect(!SwitchChoice.off.value(from: true))
+        #expect(!SwitchChoice.toggle.value(from: true))
+        #expect(SwitchChoice.toggle.value(from: false))
+    }
+
+    @Test func everyEqualiserPresetCanBeChosen() {
+        let choices = Set(EqualiserChoice.allCases.map(\.rawValue)).subtracting(["off"])
+        #expect(choices == Set(Equaliser.Preset.allCases.map(\.rawValue)))
+    }
+
+    @Test func everyStreamingQualityCanBeChosen() {
+        #expect(Set(StreamingQualityChoice.allCases.map(\.quality)) == Set(PlaybackQuality.allCases))
+    }
+
+    @Test func everySettingButTheEqualiserHasAPlaceOfItsOwn() {
+        let keys = SettingChoice.allCases.compactMap(\.key)
+        #expect(keys.count == SettingChoice.allCases.count - 1)
+        #expect(Set(keys).count == keys.count)
+        #expect(SettingChoice.equaliser.key == nil)
+    }
+
+    @Test func everyChoiceHasAName() {
+        #expect(MixChoice.caseDisplayRepresentations.count == MixChoice.allCases.count)
+        #expect(AppSection.caseDisplayRepresentations.count == AppSection.allCases.count)
+        #expect(SleepTimerChoice.caseDisplayRepresentations.count == SleepTimerChoice.allCases.count)
+        #expect(SettingChoice.caseDisplayRepresentations.count == SettingChoice.allCases.count)
+        #expect(EqualiserChoice.caseDisplayRepresentations.count == EqualiserChoice.allCases.count)
+        #expect(StreamingQualityChoice.caseDisplayRepresentations.count == StreamingQualityChoice.allCases.count)
+    }
+}
+
+#if os(iOS)
+    @Suite struct NowPlayingWordsTests {
+        @Test func aSongNamesItsArtistAndAlbum() {
+            #expect(
+                NowPlayingWords.song(title: "Maple Leaf Rag", artist: "Scott Joplin", album: "Ragtime")
+                    == "Maple Leaf Rag by Scott Joplin, from Ragtime")
+            #expect(NowPlayingWords.song(title: "Maple Leaf Rag", artist: "", album: nil) == "Maple Leaf Rag")
+        }
+
+        @Test func aBookNamesItsAuthorAndChapter() {
+            #expect(
+                NowPlayingWords.book(title: "The Time Machine", author: "H. G. Wells", chapter: "Chapter 3")
+                    == "The Time Machine by H. G. Wells, Chapter 3")
+            #expect(
+                NowPlayingWords.book(title: "The Time Machine", author: nil, chapter: "The Time Machine")
+                    == "The Time Machine")
+        }
+
+        @Test func anEpisodeNamesItsShow() {
+            #expect(NowPlayingWords.video(title: "Llama Drama", series: "Caminandes") == "Caminandes, Llama Drama")
+            #expect(NowPlayingWords.video(title: "Sintel", series: nil) == "Sintel")
+        }
+    }
+
+    @Suite struct AudiobookEntityTests {
+        private let books = ["A Trip in The Time Machine", "The Time Machine", "The Lost World"].map { title in
+            Audiobook(
+                id: title,
+                parts: [
+                    BaseItemDto(
+                        albumArtist: title == "The Lost World" ? "Arthur Conan Doyle" : "H. G. Wells", id: title,
+                        name: title, type: .audioBook)
+                ])
+        }
+
+        @Test func titlesThatStartWithTheWordsComeFirst() {
+            #expect(
+                AudiobookEntity.matches(books, for: "the time machine").map(\.title)
+                    == ["The Time Machine", "A Trip in The Time Machine"])
+        }
+
+        @Test func anAuthorFindsTheirBooks() {
+            #expect(AudiobookEntity.matches(books, for: "conan doyle").map(\.title) == ["The Lost World"])
+            #expect(AudiobookEntity.matches(books, for: "The Lost World by Arthur Conan Doyle").count == 1)
+        }
+    }
+#endif

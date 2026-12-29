@@ -1,6 +1,23 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Continue listening in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Continue listening in ${applicationName}",
+              "Continue my audiobook in ${applicationName}",
+              "Resume my book in ${applicationName}",
+              "Carry on listening in ${applicationName}",
+              "Continue my book in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
     "Continue watching in ${applicationName}" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12,6 +29,59 @@
               "Continue watching on ${applicationName}",
               "Keep watching in ${applicationName}",
               "Resume watching in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Like this song in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Like this song in ${applicationName}",
+              "Like this in ${applicationName}",
+              "Favourite this song in ${applicationName}",
+              "Favorite this song in ${applicationName}",
+              "Bookmark this in ${applicationName}",
+              "Add a bookmark in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Listen to ${music} in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Listen to ${music} in ${applicationName}",
+              "Listen to ${music} on ${applicationName}",
+              "Play music by ${music} in ${applicationName}",
+              "Play the music ${music} in ${applicationName}",
+              "Play the playlist ${music} in ${applicationName}",
+              "Play the album ${music} in ${applicationName}",
+              "Choose music in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Open ${target} in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Open ${target} in ${applicationName}",
+              "Show ${target} in ${applicationName}",
+              "Go to ${target} in ${applicationName}",
+              "Open my ${applicationName}"
             ]
           }
         }
@@ -35,6 +105,23 @@
         }
       }
     },
+    "Read ${book} in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Read ${book} in ${applicationName}",
+              "Read me ${book} in ${applicationName}",
+              "Play the book ${book} in ${applicationName}",
+              "Play the audiobook ${book} in ${applicationName}",
+              "Play an audiobook in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
     "Search ${applicationName}" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -45,6 +132,42 @@
               "Search ${applicationName}",
               "Search in ${applicationName}",
               "Find something in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
+    "Set a sleep timer in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Set a sleep timer in ${applicationName}",
+              "Set the ${applicationName} sleep timer",
+              "Set the ${applicationName} sleep timer to ${timer}",
+              "Sleep timer ${timer} in ${applicationName}",
+              "Pause ${applicationName} in ${timer}"
+            ]
+          }
+        }
+      }
+    },
+    "Shuffle my music in ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "new",
+            "values" : [
+              "Shuffle my music in ${applicationName}",
+              "Shuffle music in ${applicationName}",
+              "Play my music in ${applicationName}",
+              "Play some music in ${applicationName}",
+              "Shuffle ${mix} in ${applicationName}",
+              "Start ${mix} in ${applicationName}",
+              "Put on ${mix} in ${applicationName}"
             ]
           }
         }

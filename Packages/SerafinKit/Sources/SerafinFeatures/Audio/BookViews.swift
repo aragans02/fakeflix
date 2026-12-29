@@ -54,6 +54,11 @@ struct BooksTab: View {
                     AudioDestination(route: route)
                 }
         }
+        // Open Audiobook, from Siri or Shortcuts.
+        .onChange(of: AudioNavigator.shared.pendingBook, initial: true) {
+            guard let book = AudioNavigator.shared.takeBook(), path.last != .book(book) else { return }
+            path.append(.book(book))
+        }
     }
 }
 
