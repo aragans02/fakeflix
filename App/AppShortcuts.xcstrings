@@ -6,7 +6,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Continue listening in ${applicationName}",
               "Continue my audiobook in ${applicationName}",
@@ -23,7 +23,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Continue watching in ${applicationName}",
               "Continue watching on ${applicationName}",
@@ -39,7 +39,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Like this song in ${applicationName}",
               "Like this in ${applicationName}",
@@ -57,7 +57,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Listen to ${music} in ${applicationName}",
               "Listen to ${music} on ${applicationName}",
@@ -76,7 +76,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Open ${target} in ${applicationName}",
               "Show ${target} in ${applicationName}",
@@ -92,7 +92,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Play ${item} in ${applicationName}",
               "Play ${item} on ${applicationName}",
@@ -110,7 +110,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Read ${book} in ${applicationName}",
               "Read me ${book} in ${applicationName}",
@@ -127,7 +127,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Search ${applicationName}",
               "Search in ${applicationName}",
@@ -142,7 +142,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Set a sleep timer in ${applicationName}",
               "Set the ${applicationName} sleep timer",
@@ -159,7 +159,7 @@
       "localizations" : {
         "en" : {
           "stringSet" : {
-            "state" : "new",
+            "state" : "translated",
             "values" : [
               "Shuffle my music in ${applicationName}",
               "Shuffle music in ${applicationName}",
