@@ -2208,7 +2208,7 @@ enum PlayerReading: Equatable {
 
     static func of(_ seconds: Double, isReady: Bool, after last: Duration) -> PlayerReading {
         guard isReady, seconds.isFinite, seconds >= 0 else { return .unknown }
-        if seconds < 1, last > .seconds(3) { return .lost }
+        if last > .seconds(3), seconds < 1 { return .lost }
         return .moved(.milliseconds(Int64(seconds * 1000)))
     }
 }
