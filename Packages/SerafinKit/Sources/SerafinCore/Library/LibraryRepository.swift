@@ -34,7 +34,7 @@ public actor LibraryRepository {
     /// The reads on their way, by cache key.
     private var reads: [String: SharedRead] = [:]
     /// Where this account's last Home is kept, or nil to keep none.
-    private let homeSnapshots: HomeSnapshotStore.Slot?
+    let homeSnapshots: HomeSnapshotStore.Slot?
     /// Where answers are kept between launches, or nil to keep none.
     private let disk: DiskResponseCache?
     /// The keys being fetched again behind an answer already shown.

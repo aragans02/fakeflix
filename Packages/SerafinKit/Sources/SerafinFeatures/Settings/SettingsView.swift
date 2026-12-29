@@ -112,6 +112,7 @@ struct SettingsPageView: View {
                 }
             case .data:
                 DataLoadingSection()
+                LearningSection()
                 StorageSection()
             }
         }
@@ -565,6 +566,63 @@ private struct DownloadsSection: View {
 }
 
 /// Clearing the cached artwork, saved Home and library answers.
+/// Whether Fakeflix learns what the user likes, and starting again.
+private struct LearningSection: View {
+    @Environment(AppSession.self) private var session
+    @AppStorage(HabitStore.learningKey) private var isLearning = true
+    @State private var isConfirming = false
+    @State private var startCount = 0
+
+    var body: some View {
+        Section {
+            Toggle(
+                String(localized: "Learn What I Like", bundle: .module, comment: "Setting toggle."), isOn: $isLearning)
+            Button(role: .destructive) {
+                isConfirming = true
+            } label: {
+                LabeledContent {
+                    if startCount > 0 {
+                        Text(
+                            String(
+                                localized: "Started Again", bundle: .module,
+                                comment: "Shown after forgetting what was learnt about the user."))
+                    }
+                } label: {
+                    Text(String(localized: "Start Again", bundle: .module, comment: "Settings button."))
+                }
+            }
+            .confirmationDialog(
+                String(
+                    localized: "Forget what Fakeflix has learnt about you?", bundle: .module,
+                    comment: "Asks before forgetting."),
+                isPresented: $isConfirming, titleVisibility: .visible
+            ) {
+                Button(
+                    String(localized: "Start Again", bundle: .module, comment: "Settings button."), role: .destructive
+                ) {
+                    Task { await startAgain() }
+                }
+            }
+            .sensoryFeedback(.success, trigger: startCount)
+        } header: {
+            Text(String(localized: "Suggestions", bundle: .module, comment: "Settings section header."))
+        } footer: {
+            Text(
+                String(
+                    localized:
+                        "Fakeflix notices what you play, skip and watch, and when, to choose your mixes, the DJ's songs, and movies and shows to suggest. What it learns stays on this iPhone.",
+                    bundle: .module, comment: "Settings footer under Learn What I Like."))
+        }
+    }
+
+    private func startAgain() async {
+        guard let userID = session.account?.user.id else { return }
+        await HabitStore.shared.startAgain(for: userID)
+        await session.forgetSuggestedTitles()
+        startCount += 1
+    }
+}
+
 private struct StorageSection: View {
     @Environment(AppSession.self) private var session
     @State private var clearCount = 0

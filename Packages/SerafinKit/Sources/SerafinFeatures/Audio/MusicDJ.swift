@@ -9,6 +9,9 @@ import SwiftUI
     /// A DJ made on the device, in the spirit of Spotify's: it picks songs in short sets from what the listener plays
     /// and what's in the library, and between sets a voice says what's coming, the music dipping under it.
     ///
+    /// It learns as it goes: each round is chosen afresh from what's been played and skipped, so what goes down well at
+    /// this time of day comes up more, and what gets skipped stops coming.
+    ///
     /// The sets come from the listen log (the songs and artists played most lately), songs not played in a while,
     /// songs new to the library, and the listener's leading genres. When the queue nears its end, another round is
     /// added. Shuffling or moving songs around keeps working: an introduction belongs to the song that starts its set,
@@ -29,10 +32,13 @@ import SwiftUI
         @ObservationIgnored private var spoken: Set<String> = []
         @ObservationIgnored private var pool: [BaseItemDto] = []
         @ObservationIgnored private var listens: [String: [Int]] = [:]
+        @ObservationIgnored private var library: LibraryRepository?
         @ObservationIgnored private var listenerName = ""
         @ObservationIgnored private weak var audio: AudioEngine?
         @ObservationIgnored private let voice = DJVoice()
         @ObservationIgnored private var round = 0
+        /// Whether another round is being chosen.
+        @ObservationIgnored private var isExtending = false
         /// Counts starts and stops, so the DJ follows playback once however often it's started again.
         @ObservationIgnored private var run = 0
 
@@ -45,6 +51,7 @@ import SwiftUI
             isPreparing = true
             defer { isPreparing = false }
             self.audio = audio
+            self.library = library
             listenerName = name
             round = 0
             spoken = []
@@ -59,7 +66,7 @@ import SwiftUI
                 pool = await songs ?? downloads?.songs ?? []
                 listens = await log ?? [:]
             }
-            let sets = makeSets()
+            let sets = makeSets(await habits())
             guard !sets.isEmpty else { return }
             let songs = sets.flatMap(\.songs)
             remember(sets)
@@ -105,7 +112,7 @@ import SwiftUI
                 return stop()
             }
             speakIfDue()
-            if audio.queue.count - audio.index <= 3 { extend() }
+            if audio.queue.count - audio.index <= 3 { Task { await extend(run) } }
         }
 
         private func speakIfDue() {
@@ -118,12 +125,22 @@ import SwiftUI
         }
 
         /// Another round of sets after the queue, leaving out what's already been played.
-        private func extend() {
-            guard let audio else { return }
-            let sets = makeSets()
+        private func extend(_ run: Int) async {
+            guard !isExtending else { return }
+            isExtending = true
+            defer { isExtending = false }
+            let habits = await habits()
+            guard let audio, isOn, self.run == run else { return }
+            let sets = makeSets(habits)
             guard !sets.isEmpty else { return }
             remember(sets)
             audio.addToQueue(sets.flatMap(\.songs))
+        }
+
+        /// What the listener likes at this time of day, with everything played and skipped up to now.
+        private func habits() async -> MusicHabits {
+            guard let library else { return MusicHabits(plays: [], library: []) }
+            return await library.musicHabits(in: pool, listens: listens)
         }
 
         private func remember(_ sets: [DJSet]) {
@@ -141,8 +158,10 @@ import SwiftUI
         }
 
         /// Up to six sets of about five songs, none already queued.
-        private func makeSets() -> [DJSet] {
+        private func makeSets(_ habits: MusicHabits) -> [DJSet] {
             round += 1
+            let pool = pool.filter { !habits.isUnwanted($0) }
+            let time = habits.knowsThisTime ? MomentWords.spoken(habits.moment) : nil
             var used = queued
             var sets: [DJSet] = []
             func take(_ candidates: [BaseItemDto], count: Int = 5) -> [BaseItemDto] {
@@ -159,18 +178,27 @@ import SwiftUI
             }
             let byID = Dictionary(pool.compactMap { song in song.id.map { ($0, song) } }, uniquingKeysWith: { a, _ in a })
             let count = { (song: BaseItemDto) in self.listens[song.id ?? ""]?.count ?? 0 }
+            /// The best of `songs` for now, in no particular order.
+            func pick(_ songs: [BaseItemDto]) -> [BaseItemDto] { habits.ranked(songs).prefix(12).shuffled() }
             let name = listenerName.isEmpty ? "" : ", \(listenerName)"
 
-            // The songs played most lately.
+            // The songs that go with this time of day, once that's known, or else those played most lately.
             let favourites = listens.sorted { $0.value.count > $1.value.count }.compactMap { byID[$0.key] }
+            if let time {
+                let suited = favourites.filter { habits.score($0) > 0.3 }
+                add(
+                    round == 1
+                        ? "Hey\(name), it's your DJ. Here's what you like on a \(time)." : "More for your \(time).",
+                    take(pick(suited)))
+            }
             let opening =
-                round == 1
+                round == 1 && sets.isEmpty
                 ? "Hey\(name), it's your DJ. Let's start with the songs you can't stop playing."
                 : "Back to the ones you keep coming back to."
-            add(opening, take(Array(favourites.prefix(12)).shuffled()))
+            add(opening, take(pick(Array(favourites.prefix(20)))))
 
             // The artists played most lately.
-            let artists = MixMaker.topArtists(in: pool, listens: listens, limit: 4).shuffled()
+            let artists = MixMaker.topArtists(in: pool, listens: listens, habits: habits, limit: 4).shuffled()
             if let artist = artists.first {
                 let songs = pool.filter { MixMaker.song($0, isBy: artist.id) }.sorted { count($0) < count($1) }
                 add("Up next, some \(artist.name). You've had them on repeat lately.", take(Array(songs.prefix(15)).shuffled()))
@@ -181,18 +209,20 @@ import SwiftUI
             let old = pool.filter {
                 ($0.userData?.playCount ?? 0) >= 2 && ($0.userData?.lastPlayedDate).map { $0 < cutoff } == true
             }
-            add("Here's a throwback. Songs you haven't played in a while.", take(old.shuffled()))
+            add("Here's a throwback. Songs you haven't played in a while.", take(pick(old)))
 
             // New to the library and not played yet.
             let fresh = pool.filter { ($0.userData?.playCount ?? 0) == 0 }
                 .sorted { ($0.dateCreated ?? .distantPast) > ($1.dateCreated ?? .distantPast) }
-            add("Something new in your library. Give these a go.", take(Array(fresh.prefix(20)).shuffled()))
+            add("Something new in your library. Give these a go.", take(pick(Array(fresh.prefix(40)))))
 
-            // The genre of what's been played most.
+            // A genre that goes with this time of day, or one of what's been played most.
             let played = pool.filter { count($0) > 0 }
-            if let genre = MixMaker.topGenres(in: played.isEmpty ? pool : played, minimumSongs: 2).randomElement() {
+            let genres = MixMaker.topGenres(in: played.isEmpty ? pool : played, minimumSongs: 2)
+            let fitting = genres.filter { habits.knowsThisTime && habits.genres.prefix(3).contains($0.key) }
+            if let genre = (fitting.isEmpty ? genres : fitting).randomElement() {
                 let songs = pool.filter { MixMaker.genres(of: $0)[genre.key] != nil }
-                add("Keeping the \(genre.name) going.", take(songs.shuffled()))
+                add("Keeping the \(genre.name) going.", take(pick(songs)))
             }
 
             if artists.count > 1 {

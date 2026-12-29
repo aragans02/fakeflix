@@ -273,6 +273,11 @@ import os
         await accounts.clearCaches()
     }
 
+    /// Picks movies and shows to suggest again, with nothing watched so far counting.
+    func forgetSuggestedTitles() async {
+        await library?.forgetSuggestedTitles()
+    }
+
     // MARK: - Helpers
 
     /// Runs a change, then re-reads the servers and the current account whether it worked or not.
@@ -354,9 +359,20 @@ import os
             engine.localFile = { [weak saved] id in saved?.fileURL(for: id) }
             engine.savedDetails = { [weak saved] id in saved?.savedItem(id) }
             // Listens go to the server's log for On Repeat; a failed write just loses that one listen.
-            engine.onListen = { [weak self] songID in
-                guard let library = self?.library else { return }
-                Task { try? await library.recordListen(songID) }
+            // They, and what's skipped, also teach the device what the user likes and when.
+            let userID = current.user.id
+            engine.onListen = { [weak self, weak engine] songID in
+                let outcome = Self.isMusicShared ? MusicPlay.Outcome.shared : .heard
+                let source = engine?.source
+                let library = self?.library
+                Task {
+                    await HabitStore.shared.note(songID, outcome, from: source, for: userID)
+                    try? await library?.recordListen(songID)
+                }
+            }
+            engine.onSkip = { songID in
+                guard !Self.isMusicShared else { return }
+                Task { await HabitStore.shared.note(songID, .skipped, for: userID) }
             }
             // A stream that stops coming may mean the phone has left home with the music on. The screens look for the
             // server only while the app is open, so with the phone in a pocket the player has to ask.
@@ -377,6 +393,15 @@ import os
             playbackPreferences: { try await library.playbackPreferences() }
         )
         await previous?.stop()
+    }
+
+    /// Whether friends are choosing the music, in a Jam.
+    private static var isMusicShared: Bool {
+        #if os(iOS)
+            Jam.shared.isOn
+        #else
+            false
+        #endif
     }
 
     private func signOutScreens() async {

@@ -192,7 +192,20 @@ struct LiveMediaSource: MediaSource {
     }
 
     func suggestions() async throws -> [MediaItem] {
-        MediaItem.from(try await library.suggestions())
+        // Half what suits the user, half chance, so there's always something they wouldn't have been given.
+        let limit = 12
+        let picked = MediaItem.from(await library.suggestedTitles()).prefix(limit / 2)
+        let others = MediaItem.from(try await library.suggestions(limit: limit))
+        let ids = Set(picked.map(\.id))
+        return Array((picked + others.filter { !ids.contains($0.id) }).prefix(limit))
+    }
+
+    func suggestedForYou() async -> [MediaItem] {
+        MediaItem.from(await library.suggestedTitles())
+    }
+
+    func refreshSuggestedForYou(force: Bool) async -> Bool {
+        await library.refreshSuggestedTitles(force: force)
     }
 
     /// A person the search found, as a card that opens their page.

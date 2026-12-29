@@ -133,6 +133,8 @@ public enum AudioFailure: Sendable, Hashable {
     /// Called with a song's ID once it has played for 30 seconds or half its length, whichever comes first, for the
     /// listen log behind On Repeat.
     public var onListen: (@MainActor (String) -> Void)?
+    /// Called with a song's ID when the listener skips to the next one before it counts as listened to.
+    public var onSkip: (@MainActor (String) -> Void)?
     /// The file saved on the device for an item, if it's been downloaded: played instead of the stream.
     public var localFile: (@MainActor (String) -> URL?)?
     /// A downloaded item's saved details, such as a book part's chapters, for when the server can't be asked.
@@ -812,6 +814,8 @@ public enum AudioFailure: Sendable, Hashable {
 
     /// The next song, or in a book the next chapter.
     public func next() {
+        // A song that hasn't started, as when tapping through the queue, was never given a chance.
+        if kind == .music, !listenCounted, position >= .seconds(1), let id = current?.id { onSkip?(id) }
         if kind == .audiobook, let chapter = currentChapter, let following = chapters.first(where: {
             $0.id == chapter.id + 1
         }) {

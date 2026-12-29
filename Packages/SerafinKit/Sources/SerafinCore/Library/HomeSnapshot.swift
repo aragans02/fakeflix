@@ -100,9 +100,30 @@ public actor HomeSnapshotStore {
         }
     }
 
-    /// Deletes `account`'s snapshot, as when they sign out.
+    /// The movies and shows last picked for `account`, kept beside its snapshot and deleted with it, or nil when there
+    /// are none that can be read.
+    func suggestions(for account: SessionKey) -> SuggestedTitles? {
+        guard let data = try? Data(contentsOf: suggestionsURL(for: account)), data.count <= Self.maximumFileSize else {
+            return nil
+        }
+        return try? JSONDecoder().decode(SuggestedTitles.self, from: data)
+    }
+
+    /// Keeps `suggestions` as `account`'s, in place of the ones before.
+    func save(_ suggestions: SuggestedTitles, for account: SessionKey) {
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try JSONEncoder().encode(suggestions).write(
+                to: suggestionsURL(for: account), options: [.atomic, .completeFileProtection])
+        } catch {
+            Self.logger.error("Could not save suggestions: \(error.localizedDescription, privacy: .private)")
+        }
+    }
+
+    /// Deletes `account`'s snapshot and suggestions, as when they sign out.
     func remove(for account: SessionKey) {
         try? FileManager.default.removeItem(at: fileURL(for: account))
+        try? FileManager.default.removeItem(at: suggestionsURL(for: account))
     }
 
     /// Deletes every account's snapshot, for Clear Cache in Settings.
@@ -116,6 +137,10 @@ public actor HomeSnapshotStore {
         let identity = "\(account.serverID.utf8.count):\(account.serverID)\(account.userID)"
         let name = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory.appending(path: "\(name).json", directoryHint: .notDirectory)
+    }
+
+    private func suggestionsURL(for account: SessionKey) -> URL {
+        fileURL(for: account).deletingPathExtension().appendingPathExtension("suggestions.json")
     }
 }
 
@@ -131,6 +156,14 @@ extension HomeSnapshotStore {
 
         func save(_ snapshot: HomeSnapshot) async {
             await store.save(snapshot, for: account)
+        }
+
+        func loadSuggestions() async -> SuggestedTitles? {
+            await store.suggestions(for: account)
+        }
+
+        func saveSuggestions(_ suggestions: SuggestedTitles) async {
+            await store.save(suggestions, for: account)
         }
     }
 }

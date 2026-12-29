@@ -37,6 +37,10 @@ import SerafinDesign
     var serverName: String?
     /// Set when a load fails while rows are showing, and cleared when one succeeds.
     private(set) var notice: Notice?
+    /// Movies and shows picked for the user, for a row of their own. Empty until enough has been watched.
+    private(set) var suggested: [MediaItem] = []
+    /// The library change the suggestions were last picked after.
+    private var suggestedRevision = 0
     /// How many loads are running. Pull to refresh can run one beside another.
     private var loads = 0
 
@@ -84,6 +88,28 @@ import SerafinDesign
                 phase = .failed(message)
             }
         }
+    }
+
+    /// Shows the suggestions kept on the device, then picks new ones while the connection is spare, if it's another
+    /// part of the day or something in the library has changed since.
+    ///
+    /// - Parameter libraryRevision: Goes up when the user watches or marks something.
+    func loadSuggested(from media: any MediaSource, libraryRevision: Int) async {
+        suggested = await media.suggestedForYou()
+        let force = libraryRevision != suggestedRevision
+        let ran = await LoadScheduler.shared.run(.later, key: "suggested-titles", cooldown: .seconds(120)) {
+            _ = await media.refreshSuggestedForYou(force: force)
+        }
+        guard ran, !Task.isCancelled else { return }
+        suggestedRevision = libraryRevision
+        suggested = await media.suggestedForYou()
+    }
+
+    /// The suggestions that aren't in Continue Watching or Next Up already.
+    func suggested(beside home: HomeContent) -> [MediaItem] {
+        let watching = home.continueWatching + home.nextUp
+        let ids = Set(watching.map(\.id) + watching.compactMap(\.source?.seriesID))
+        return suggested.filter { !ids.contains($0.id) }
     }
 
     /// Asks the server again, skipping the cache, for pull to refresh.

@@ -69,6 +69,34 @@ import SwiftUI
         private(set) var onRepeat: BaseItemDto?
         private(set) var artistMixes: [MusicMix] = []
         private(set) var dailyMixes: [MusicMix] = []
+        /// What suits this time of day, once there's a habit to go by.
+        private var moment: Moment?
+        /// The mix for now, such as Friday Evening Mix.
+        var momentMix: MusicMix? { isMomentCurrent ? moment?.mix : nil }
+        /// The playlists, those usually played at this time of day first.
+        var playlistsForNow: [BaseItemDto] {
+            guard isMomentCurrent, let usual = moment?.playlists else { return playlists }
+            let first = usual.compactMap { name in playlists.first { $0.name == name } }
+            return first + playlists.filter { playlist in !first.contains { $0.id == playlist.id } }
+        }
+        private var isMomentCurrent: Bool { HabitStore.isLearning && moment?.stretch == HabitMoment(.now).stretch }
+        /// Whether the home was made for an earlier part of the day.
+        var isFromEarlier: Bool { moment.map { $0.stretch != HabitMoment(.now).stretch } ?? false }
+
+        /// What suits one part of one day.
+        private struct Moment: Codable {
+            var stretch: Int
+            var mix: MusicMix?
+            var playlists: [String]
+
+            init(_ habits: MusicHabits, songs: [BaseItemDto]) {
+                stretch = habits.moment.stretch
+                mix = habits.mix(
+                    title: MomentWords.title(habits.moment), label: MomentWords.label(habits.moment.part), from: songs)
+                playlists = habits.sources
+            }
+        }
+
         /// A mix for each of the library's genres, for browsing.
         private(set) var genres: [MusicMix] = []
         private var lastLoad: (viewID: String?, at: Date)?
@@ -86,6 +114,7 @@ import SwiftUI
             var artistMixes: [MusicMix]
             var dailyMixes: [MusicMix]
             var genres: [MusicMix]
+            var moment: Moment?
         }
 
         private static func snapshotFile(for userID: String) -> URL? {
@@ -110,6 +139,7 @@ import SwiftUI
             artistMixes = snapshot.artistMixes
             dailyMixes = snapshot.dailyMixes
             genres = snapshot.genres
+            moment = snapshot.moment
             isLoaded = true
             return .some(snapshot.viewID)
         }
@@ -120,7 +150,7 @@ import SwiftUI
             guard let file = Self.snapshotFile(for: userID) else { return }
             let snapshot = Snapshot(
                 viewID: viewID, recentlyPlayed: recentlyPlayed, recentlyAdded: recentlyAdded, playlists: playlists,
-                onRepeat: onRepeat, artistMixes: artistMixes, dailyMixes: dailyMixes, genres: genres)
+                onRepeat: onRepeat, artistMixes: artistMixes, dailyMixes: dailyMixes, genres: genres, moment: moment)
             Task.detached(priority: .utility) {
                 guard let data = try? JSONEncoder().encode(snapshot) else { return }
                 try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -144,16 +174,21 @@ import SwiftUI
             onRepeat = lists.first { $0.name == LibraryRepository.onRepeatName }
             playlists = lists.filter { $0.id != onRepeat?.id }
             let log = (try? await library?.listens()) ?? [:]
+            let habits = await library?.musicHabits(in: all, listens: log)
             let made = await Task.detached(priority: .userInitiated) {
-                let artists = MixMaker.topArtists(in: all, listens: log)
+                let wanted = all.filter { habits?.isUnwanted($0) != true }
+                let artists = MixMaker.topArtists(in: all, listens: log, habits: habits)
                 let artistMixes = artists.map {
-                    MixMaker.artistMix(artistID: $0.id, name: $0.name, cover: nil, from: all)
+                    MixMaker.artistMix(artistID: $0.id, name: $0.name, cover: nil, from: wanted)
                 }
                 let genres = MixMaker.topGenres(in: all).prefix(30).map {
                     MixMaker.genreMix(key: $0.key, name: $0.name, from: all)
                 }
-                return (artistMixes, MixMaker.dailyMixes(from: all), Array(genres))
+                return (
+                    artistMixes, MixMaker.dailyMixes(from: wanted), Array(genres), habits.map { Moment($0, songs: all) }
+                )
             }.value
+            moment = made.3
             artistMixes = made.0
             dailyMixes = made.1
             genres = made.2
@@ -199,26 +234,32 @@ import SwiftUI
                 isLoaded = true
                 return
             }
+            let habits = await library.musicHabits(in: all, listens: log)
             let made = await Task.detached(priority: .userInitiated) {
-                let artists = MixMaker.topArtists(in: all, listens: log)
+                // Songs that always get skipped stay out of the mixes; browsing a genre still has everything.
+                let wanted = all.filter { !habits.isUnwanted($0) }
+                let artists = MixMaker.topArtists(in: all, listens: log, habits: habits)
                 let artistMixes = artists.map {
-                    MixMaker.artistMix(artistID: $0.id, name: $0.name, cover: nil, from: all)
+                    MixMaker.artistMix(artistID: $0.id, name: $0.name, cover: nil, from: wanted)
                 }
-                let daily = MixMaker.dailyMixes(from: all)
+                let daily = MixMaker.dailyMixes(from: wanted)
                 let genres = MixMaker.topGenres(in: all).prefix(30).map {
                     MixMaker.genreMix(key: $0.key, name: $0.name, from: all)
                 }
-                return (artistMixes, daily, Array(genres))
+                return (artistMixes, daily, Array(genres), Moment(habits, songs: all))
             }.value
             // Covers need the artist items themselves, which carry their pictures.
             let coverIDs = made.0.compactMap { $0.id.replacingOccurrences(of: "artist-", with: "") }
-                + made.1.compactMap(\.cover?.id)
+                + (made.1 + [made.3.mix].compactMap { $0 }).compactMap(\.cover?.id)
             // Without an answer, the covers already here do.
             let covers = (try? await library.musicItems(ids: Array(Set(coverIDs))))
-                ?? (artistMixes + dailyMixes).compactMap(\.cover)
+                ?? (artistMixes + dailyMixes + [moment?.mix].compactMap { $0 }).compactMap(\.cover)
             func cover(_ id: String?) -> BaseItemDto? { covers.first { $0.id == id } }
             artistMixes = made.0.map { $0.with(cover: cover($0.id.replacingOccurrences(of: "artist-", with: ""))) }
             dailyMixes = made.1.map { $0.with(cover: cover($0.cover?.id)) }
+            var newMoment = made.3
+            newMoment.mix = newMoment.mix.map { $0.with(cover: cover($0.cover?.id)) }
+            moment = newMoment
             genres = made.2
             isLoaded = true
             saveSnapshot(viewID: viewID, userID: library.userID)
@@ -248,6 +289,7 @@ import SwiftUI
         @Environment(MusicHomeModel.self) private var model
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @Environment(\.artwork) private var artwork
+        @Environment(\.scenePhase) private var scenePhase
         @State private var views: Loadable<[BaseItemDto]> = .loading
 
         var body: some View {
@@ -295,6 +337,12 @@ import SwiftUI
                 .onAppear {
                     guard viewID != nil, !musicIsOffline else { return }
                     Task { await model.load(viewID, library: library) }
+                }
+                // Coming back in the evening to a home made for the morning.
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active, model.isFromEarlier, viewID != nil, !musicIsOffline, !model.isOffline
+                    else { return }
+                    Task { await model.load(viewID, library: library, force: true, quick: true) }
                 }
                 // A new download shows on the home while offline.
                 .onChange(of: downloads?.songs.count) {
@@ -542,6 +590,7 @@ import SwiftUI
                 ? String(localized: "Made For You", bundle: .module, comment: "Home row of personal mixes.")
                 : String(localized: "Made For \(name)", bundle: .module, comment: "Home row of a listener's mixes.")
             return CardRow(title: title) {
+                if let mix = model.momentMix { BigMixCard(mix: mix) }
                 DJCard(viewID: viewID)
                 if let onRepeat = model.onRepeat {
                     AudioLink(AudioRoute.playlist(onRepeat)) {
@@ -579,8 +628,8 @@ import SwiftUI
                 Tile(
                     id: "favourites", title: MusicSection.favourites.title, route: .musicSection(.favourites),
                     cover: AnyView(FavouritesCover())))
-            var mixes = model.artistMixes.makeIterator()
-            var playlists = model.playlists.makeIterator()
+            var mixes = ([model.momentMix].compactMap { $0 } + model.artistMixes).makeIterator()
+            var playlists = model.playlistsForNow.makeIterator()
             var albums = model.recentlyPlayed.makeIterator()
             // Mix, playlist and album in turn, so the grid holds a little of each.
             while tiles.count < 8 {
@@ -1058,3 +1107,45 @@ import SwiftUI
     }
 
 #endif
+
+/// Names for what's suggested at a time of day.
+enum MomentWords {
+    /// A mix's name for the day and time, such as "Friday Evening Mix".
+    static func title(_ moment: HabitMoment, calendar: Calendar = .current) -> String {
+        let day = calendar.standaloneWeekdaySymbols[moment.weekday]
+        return switch moment.part {
+        case .morning:
+            String(localized: "\(day) Morning Mix", bundle: .module, comment: "A mix's name, such as Friday Morning Mix.")
+        case .afternoon:
+            String(
+                localized: "\(day) Afternoon Mix", bundle: .module, comment: "A mix's name, such as Friday Afternoon Mix.")
+        case .evening:
+            String(localized: "\(day) Evening Mix", bundle: .module, comment: "A mix's name, such as Friday Evening Mix.")
+        case .night:
+            String(localized: "\(day) Night Mix", bundle: .module, comment: "A mix's name, such as Friday Night Mix.")
+        }
+    }
+
+    /// The short name on the mix's cover.
+    static func label(_ part: HabitMoment.Part) -> String {
+        switch part {
+        case .morning: String(localized: "Morning Mix", bundle: .module, comment: "Short name on a mix's cover.")
+        case .afternoon: String(localized: "Afternoon Mix", bundle: .module, comment: "Short name on a mix's cover.")
+        case .evening: String(localized: "Evening Mix", bundle: .module, comment: "Short name on a mix's cover.")
+        case .night: String(localized: "Night Mix", bundle: .module, comment: "Short name on a mix's cover.")
+        }
+    }
+
+    /// The time as the DJ says it, such as "Friday evening". The DJ speaks English, whatever the device does.
+    static func spoken(_ moment: HabitMoment) -> String {
+        let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        let part =
+            switch moment.part {
+            case .morning: "morning"
+            case .afternoon: "afternoon"
+            case .evening: "evening"
+            case .night: "night"
+            }
+        return "\(days[moment.weekday]) \(part)"
+    }
+}

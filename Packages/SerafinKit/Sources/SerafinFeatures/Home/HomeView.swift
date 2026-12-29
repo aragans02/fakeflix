@@ -24,6 +24,7 @@ struct HomeView: View {
     @State private var isRefreshing = false
     /// Changes each time Home asks again without pull to refresh, which starts a new load.
     @State private var attempt = 0
+    @AppStorage(HabitStore.learningKey) private var isLearning = true
     @Environment(\.media) private var media
     @Environment(\.artwork) private var artwork
     @Environment(MediaActions.self) private var actions
@@ -66,6 +67,10 @@ struct HomeView: View {
             .task(id: model.revision) {
                 prefetchNextPage()
                 await hero.refreshShows(from: media)
+            }
+            .task(id: Suggesting(revision: model.revision, stretch: HabitMoment(.now).stretch, isLearning: isLearning)) {
+                guard isLearning, model.revision > 0 else { return }
+                await model.loadSuggested(from: media, libraryRevision: actions.revision)
             }
             .onChange(of: hero.selection) { prefetchNextPage() }
             .onChange(of: heroSize) { prefetchNextPage() }
@@ -151,6 +156,11 @@ struct HomeView: View {
                             WatchingLink(item: $0)
                         }
                     }
+                    if isLearning, !model.suggested(beside: home).isEmpty {
+                        MediaRow(Self.suggestedTitle, style: .posters, items: model.suggested(beside: home)) {
+                            PosterLink(item: $0)
+                        }
+                    }
                     ForEach(home.latest.filter { !$0.items.isEmpty }) { row in
                         LatestRowView(row: row)
                     }
@@ -234,6 +244,13 @@ struct HomeView: View {
         String(localized: "Next Up", bundle: .module, comment: "Home row of next episodes.")
     }
 
+    /// The title of Home's row of movies and shows picked from what the user watches.
+    static var suggestedTitle: String {
+        String(
+            localized: "Suggested for You", bundle: .module,
+            comment: "Home row of movies and shows picked from what the user watches.")
+    }
+
     private func prefetchNextPage() {
         hero.prefetchPage(after: hero.selection, size: heroSize, scale: displayScale, artwork: artwork)
     }
@@ -242,6 +259,13 @@ struct HomeView: View {
     private func tryAgainAfterAFailure() {
         guard model.isWorthRetrying, !model.isLoading else { return }
         attempt += 1
+    }
+
+    /// What picks the suggestions again: new rows, another part of the day, or being switched on.
+    private struct Suggesting: Equatable {
+        let revision: Int
+        let stretch: Int
+        let isLearning: Bool
     }
 
     /// What starts a load: something changing in the library, or asking again.

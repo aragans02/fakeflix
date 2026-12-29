@@ -5,7 +5,7 @@ import JellyfinAPI
 /// browse. Jellyfin's own instant mixes match whole genre tags, and tags like "Hip Hop;Uk Drill" match almost
 /// nothing, so Fakeflix splits the tags and makes its own.
 public struct MusicMix: Hashable, Sendable, Identifiable, Codable {
-    public enum Kind: Hashable, Sendable, Codable { case artist, daily, genre }
+    public enum Kind: Hashable, Sendable, Codable { case artist, daily, genre, moment }
 
     public let id: String
     public let kind: Kind
@@ -144,9 +144,10 @@ public enum MixMaker {
     }
 
     /// Artists ranked by how much they're listened to: the device's listen log first, then the server's play counts.
-    public static func topArtists(in library: [BaseItemDto], listens: [String: [Int]], limit: Int = 6) -> [(
-        id: String, name: String
-    )] {
+    /// Once there are habits for this time of day, the artists that go with it come before the rest.
+    public static func topArtists(
+        in library: [BaseItemDto], listens: [String: [Int]], habits: MusicHabits? = nil, limit: Int = 6
+    ) -> [(id: String, name: String)] {
         var score: [String: Int] = [:]
         var names: [String: String] = [:]
         for song in library {
@@ -160,6 +161,10 @@ public enum MixMaker {
             var songCounts: [String: Int] = [:]
             for song in library { if let id = artistID(of: song) { songCounts[id, default: 0] += 1 } }
             ranked += songCounts.sorted { $0.value > $1.value }.map(\.key).filter { !ranked.contains($0) }
+        }
+        if let habits, habits.knowsThisTime {
+            let fitting = habits.artists.prefix(limit / 2).filter { names[$0] != nil }
+            ranked = fitting + ranked.filter { !fitting.contains($0) }
         }
         return ranked.prefix(limit).compactMap { id in names[id].map { (id: id, name: $0) } }
     }

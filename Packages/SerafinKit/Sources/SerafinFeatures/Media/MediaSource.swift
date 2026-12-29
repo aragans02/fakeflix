@@ -310,6 +310,12 @@ protocol MediaSource: Sendable {
     func prepareSearch() async -> Bool
     /// A few movies and shows the user hasn't watched, for the search tab to suggest before anything is typed.
     func suggestions() async throws -> [MediaItem]
+    /// Movies and shows picked for the user from what they watch and when, kept on the device, or none while too little
+    /// is known.
+    func suggestedForYou() async -> [MediaItem]
+    /// Picks them again if it's time to, or if `force` is true, as after something was watched. Returns whether they
+    /// changed.
+    func refreshSuggestedForYou(force: Bool) async -> Bool
     /// Whether the signed-in user may ask the server to refresh an item's metadata, which administrators can.
     func canRefreshMetadata() async -> Bool
     /// Asks the server to look up an item's metadata again.
@@ -327,6 +333,8 @@ extension MediaSource {
     func search(exactly term: String) async throws -> MediaSearchResults { try await search(term) }
     func searchNow(_ term: String) async -> MediaSearchResults? { nil }
     func prepareSearch() async -> Bool { false }
+    func suggestedForYou() async -> [MediaItem] { [] }
+    func refreshSuggestedForYou(force: Bool) async -> Bool { false }
 }
 
 extension EnvironmentValues {
