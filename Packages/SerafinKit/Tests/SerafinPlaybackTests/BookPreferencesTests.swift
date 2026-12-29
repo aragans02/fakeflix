@@ -39,7 +39,7 @@ import Testing
         }
     }
 
-    @Test func goingBackCarriesIntoThePartBefore() {
+    @Test @MainActor func goingBackCarriesIntoThePartBefore() {
         let parts = (1...2).map { BaseItemDto(id: "\($0)", runTimeTicks: 1000 * Ticks.perSecond) }
         let within = AudioEngine.back(.seconds(15), from: .seconds(40), inPart: 1, of: parts)
         #expect(within.part == 1 && within.position == .seconds(25))
