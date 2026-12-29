@@ -59,7 +59,7 @@ import Testing
     }
 
     @Test func fileNamesHaveNoSlashes() {
-        #expect(CoverLoops.fileName("ab12/Primary/ff", .tall) == "ab12-Primary-ff-tall-2")
+        #expect(CoverLoops.fileName("ab12/Primary/ff", .tall) == "ab12-Primary-ff-tall-3")
     }
 
     @Test func videoIsTallAndIsMadeOnce() async throws {

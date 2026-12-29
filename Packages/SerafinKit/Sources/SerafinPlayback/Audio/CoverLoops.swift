@@ -81,7 +81,7 @@ public actor CoverLoops {
     /// A file name for a picture's ID, which has characters a file name can't.
     static func fileName(_ id: String, _ shape: CoverMotion.Shape) -> String {
         let plain = id.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }
-        return "\(String(plain))-\(shape.rawValue)-2"
+        return "\(String(plain))-\(shape.rawValue)-3"
     }
 
     private func files(_ name: String, _ shape: CoverMotion.Shape) -> Loop {
@@ -174,7 +174,7 @@ public actor CoverLoops {
                 // Said outright, so the video's colours match the still cover's.
                 AVVideoColorPropertiesKey: [
                     AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
-                    AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                    AVVideoTransferFunctionKey: AVVideoTransferFunction_IEC_sRGB,
                     AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
                 ],
                 AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: 3_000_000],
