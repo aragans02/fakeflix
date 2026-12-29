@@ -259,6 +259,15 @@ import Testing
         #expect(!silent.contains(true))
     }
 
+    @Test func aStreamThatFailedDoesNotSendTheSongBackToItsStart() {
+        #expect(PlayerReading.of(0, isReady: false, after: .seconds(90)) == .unknown)
+        #expect(PlayerReading.of(.nan, isReady: true, after: .seconds(90)) == .unknown)
+        #expect(PlayerReading.of(0.2, isReady: true, after: .seconds(90)) == .lost)
+        #expect(PlayerReading.of(90.5, isReady: true, after: .seconds(90)) == .moved(.milliseconds(90_500)))
+        // A jump to the start moves the place there first.
+        #expect(PlayerReading.of(0.5, isReady: true, after: .zero) == .moved(.milliseconds(500)))
+    }
+
     @Test func theLockScreensClockIsSetAgainOnlyWhenItsWrong() {
         let start = ContinuousClock.now
         func clock(_ seconds: Double, rate: Float = 1, length: Double = 200, after: Double = 0) -> PublishedClock {

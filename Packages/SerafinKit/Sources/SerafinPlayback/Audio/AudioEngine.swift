@@ -239,6 +239,9 @@ public enum AudioFailure: Sendable, Hashable {
     /// Counts jumps, so a slow one that lands after a newer one started is ignored.
     @ObservationIgnored private var seekNumber = 0
     @ObservationIgnored private var landedSeek = 0
+    /// Whether the current item was already put back where it was after the player lost its place. Only once each, so
+    /// one that can't be put back isn't tried for ever.
+    @ObservationIgnored private var hasFoundPlace = false
     /// Whether the last item played to its end with nothing after it.
     @ObservationIgnored private var hasEnded = false
     /// Whether the server is being asked where a book was left, before anything of it loads.
@@ -1029,6 +1032,7 @@ public enum AudioFailure: Sendable, Hashable {
         isFindingPlace = false
         movedSinceLoad = false
         index = newIndex
+        hasFoundPlace = false
         listenCounted = false
         position = start
         duration = Self.runTime(of: queue[newIndex])
@@ -1210,6 +1214,7 @@ public enum AudioFailure: Sendable, Hashable {
         active = 1 - active
         failure = nil
         index = upNext.index
+        hasFoundPlace = false
         listenCounted = false
         position = .zero
         duration = Self.runTime(of: queue[index])
@@ -1472,8 +1477,22 @@ public enum AudioFailure: Sendable, Hashable {
         guard player.currentItem != nil, pendingStart == nil, !hasEnded else { return }
         let seconds = player.currentTime().seconds
         // Until a jump lands the player's clock shows where it was, which would move the slider back.
-        if seconds.isFinite, seconds >= 0, !isSeeking {
-            position = .milliseconds(Int64(seconds * 1000))
+        if !isSeeking {
+            switch PlayerReading.of(
+                seconds, isReady: player.currentItem?.status == .readyToPlay && player.currentItem?.error == nil,
+                after: position)
+            {
+            case .moved(let place): position = place
+            case .unknown: break
+            case .lost where hasFoundPlace: position = .zero
+            case .lost:
+                // Nothing here moved it: the player lost its place, as when its stream was dropped during a pause.
+                Self.logger.error("The player went back to the start by itself; going back to where it was")
+                hasFoundPlace = true
+                let place = position
+                Task { await seek(to: place) }
+                return
+            }
         }
         countListen()
         if kind == .music {
@@ -2176,6 +2195,21 @@ struct PublishedClock {
         guard itemID == now.itemID, rate == now.rate, abs(length - now.length) < 0.5 else { return false }
         let elapsed = (now.at - at) / .seconds(1)
         return abs(seconds + elapsed * Double(rate) - now.seconds) < 1
+    }
+}
+
+/// What the player's clock says about where a song is.
+enum PlayerReading: Equatable {
+    case moved(Duration)
+    /// Nothing to go by. A stream that has failed or isn't ready reads as zero, which isn't where the listener is.
+    case unknown
+    /// Back at the start, though nobody asked for that.
+    case lost
+
+    static func of(_ seconds: Double, isReady: Bool, after last: Duration) -> PlayerReading {
+        guard isReady, seconds.isFinite, seconds >= 0 else { return .unknown }
+        if seconds < 1, last > .seconds(3) { return .lost }
+        return .moved(.milliseconds(Int64(seconds * 1000)))
     }
 }
 
