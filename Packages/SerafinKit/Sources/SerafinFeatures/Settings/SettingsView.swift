@@ -679,7 +679,7 @@ private struct MusicSettingsSection: View {
                     Text(String(localized: "Animated Covers", bundle: .module, comment: "Setting toggle."))
                     Text(
                         String(
-                            localized: "Album covers move in the player and on the Lock Screen. Made on this iPhone, so nothing extra is downloaded.",
+                            localized: "Covers with a clear subject move in the player and on the Lock Screen. Made on this iPhone, so nothing extra is downloaded.",
                             bundle: .module, comment: "Explanation under the animated covers toggle."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)

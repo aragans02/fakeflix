@@ -30,6 +30,10 @@ public actor CoverLoops {
     /// How many videos are kept, a few megabytes each. The ones not used for longest go first.
     private let limit: Int
     private let framesPerSecond: Int32
+    /// Whether a cover on which nothing stands out is left still.
+    private let needsSubject: Bool
+    /// The covers found to have nothing standing out, so they aren't looked at again until the app next starts.
+    private var stillCovers: Set<String> = []
     private var videoTasks: [String: Task<Loop?, Never>] = [:]
     /// The last video being made. The next waits for it, so there's only ever one.
     private var lastVideo: Task<Loop?, Never>?
@@ -37,18 +41,20 @@ public actor CoverLoops {
     /// Creates a store that keeps up to `limit` videos in `folder`.
     init(
         folder: URL = .cachesDirectory.appending(path: "uk.aragan.fakeflix.covers", directoryHint: .isDirectory),
-        limit: Int = 30, framesPerSecond: Int32 = 30
+        limit: Int = 30, framesPerSecond: Int32 = 30, needsSubject: Bool = true
     ) {
         self.folder = folder
         self.limit = limit
         self.framesPerSecond = framesPerSecond
+        self.needsSubject = needsSubject
     }
 
-    /// The looping video of `cover`, known by `id`: the one on disk, or else a new one. Nil when it can't be made, or
-    /// shouldn't be now because the phone is hot or saving power.
+    /// The looping video of `cover`, known by `id`: the one on disk, or else a new one. Nil when nothing on
+    /// the cover stands out, when it can't be made, or when it shouldn't be now because the phone is hot or saving power.
     public func loop(of cover: CGImage, id: String, shape: CoverMotion.Shape) async -> Loop? {
         let name = Self.fileName(id, shape)
         if let kept = kept(name, shape) { return kept }
+        if stillCovers.contains(name) { return nil }
         if let running = videoTasks[name] { return await running.value }
         let process = ProcessInfo.processInfo
         guard !process.isLowPowerModeEnabled, process.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
@@ -110,13 +116,16 @@ public actor CoverLoops {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: attributes)
             try? manager.removeItem(at: draft)
             try await Self.render(
-                cover, shape: shape, framesPerSecond: framesPerSecond, still: loop.still, video: draft)
+                cover, shape: shape, framesPerSecond: framesPerSecond, needsSubject: needsSubject, still: loop.still, video: draft)
             try? manager.removeItem(at: loop.video)
             try manager.moveItem(at: draft, to: loop.video)
             try manager.setAttributes(attributes, ofItemAtPath: loop.video.path)
             try manager.setAttributes(attributes, ofItemAtPath: loop.still.path)
             forgetOldest()
             return loop
+        } catch Failure.nothingStandsOut {
+            stillCovers.insert(name)
+            return nil
         } catch {
             try? manager.removeItem(at: draft)
             Logger.playback.error("Could not make a moving cover: \(error.localizedDescription, privacy: .public)")
@@ -144,14 +153,16 @@ public actor CoverLoops {
 
     /// Why a video couldn't be made.
     enum Failure: Error {
-        case drawing, encoding
+        case drawing, encoding, nothingStandsOut
     }
 
     /// Draws one loop into a video file at `video`, and its first frame into a JPEG at `still`.
     @concurrent private static func render(
-        _ cover: CGImage, shape: CoverMotion.Shape, framesPerSecond: Int32, still: URL, video: URL
+        _ cover: CGImage, shape: CoverMotion.Shape, framesPerSecond: Int32, needsSubject: Bool, still: URL,
+        video: URL
     ) async throws {
-        guard let picture = CoverMotion.Picture(cover: cover, shape: shape) else { throw Failure.drawing }
+        guard let picture = try CoverMotion.Picture(cover: cover, shape: shape) else { throw Failure.drawing }
+        guard picture.hasSubject || !needsSubject else { throw Failure.nothingStandsOut }
         let size = shape.size
         let writer = try AVAssetWriter(outputURL: video, fileType: .mp4)
         let input = AVAssetWriterInput(

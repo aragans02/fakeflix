@@ -86,14 +86,15 @@ public enum CoverMotion {
     /// The side of the small square the subject is looked at in.
     static let maskSide = 180
 
-    /// Finds the people and things that stand out on `cover`. Nil when there are none or they can't be looked for.
-    static func subject(of cover: CGImage) -> Mask? {
+    /// Finds the people and things that stand out on `cover`. Nil when there are none.
+    ///
+    /// - Throws: Vision's error when it couldn't look, as it may not in the background.
+    static func subject(of cover: CGImage) throws -> Mask? {
         let request = VNGenerateForegroundInstanceMaskRequest()
         let handler = VNImageRequestHandler(cgImage: cover)
-        guard (try? handler.perform([request])) != nil, let found = request.results?.first,
-            !found.allInstances.isEmpty,
-            let buffer = try? found.generateScaledMaskForImage(forInstances: found.allInstances, from: handler)
-        else { return nil }
+        try handler.perform([request])
+        guard let found = request.results?.first, !found.allInstances.isEmpty else { return nil }
+        let buffer = try found.generateScaledMaskForImage(forInstances: found.allInstances, from: handler)
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let (width, height) = (CVPixelBufferGetWidth(buffer), CVPixelBufferGetHeight(buffer))
@@ -131,12 +132,12 @@ public enum CoverMotion {
         var hasSubject: Bool { !bendX.isEmpty }
 
         /// - Parameter cover: The cover, upright. One that isn't square is cropped to its middle.
-        init?(cover: CGImage, shape: Shape) {
-            self.init(cover: cover, shape: shape, mask: CoverMotion.subject(of:))
+        init?(cover: CGImage, shape: Shape) throws {
+            try self.init(cover: cover, shape: shape, mask: CoverMotion.subject(of:))
         }
 
         /// As above, with the subject found by `mask`, which gets the cover as a square.
-        init?(cover: CGImage, shape: Shape, mask find: (CGImage) -> Mask?) {
+        init?(cover: CGImage, shape: Shape, mask find: (CGImage) throws -> Mask?) rethrows {
             width = Int(shape.size.width)
             height = Int(shape.size.height)
             let top = Int(shape.coverTop)
@@ -145,7 +146,7 @@ public enum CoverMotion {
             else { return nil }
             if height > width { pixels = CoverMotion.extended(pixels, width: width, height: height, top: top) }
             self.pixels = pixels
-            if let mask = find(square), (0.03...0.85).contains(mask.coverage), let bounds = mask.bounds {
+            if let mask = try find(square), (0.03...0.85).contains(mask.coverage), let bounds = mask.bounds {
                 (bendX, bendY) = Self.bend(mask, bounds, width: width, height: height, top: top)
             } else {
                 (bendX, bendY) = ([], [])

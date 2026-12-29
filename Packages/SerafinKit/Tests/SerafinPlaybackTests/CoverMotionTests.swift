@@ -66,7 +66,7 @@ import Testing
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
         // One frame a second, since a test build draws them slowly.
-        let store = CoverLoops(folder: folder, framesPerSecond: 1)
+        let store = CoverLoops(folder: folder, framesPerSecond: 1, needsSubject: false)
         let cover = try stripes(side: 400)
         // Nothing is made in Low Power Mode or when the machine is hot.
         guard !ProcessInfo.processInfo.isLowPowerModeEnabled, ProcessInfo.processInfo.thermalState.rawValue < 2 else {
