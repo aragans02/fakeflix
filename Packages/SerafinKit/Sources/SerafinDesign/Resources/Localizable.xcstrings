@@ -1,0 +1,326 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ left" : {
+      "comment" : "Time left to watch, such as 32 min left."
+    },
+    "%@ of %@" : {
+      "comment" : "Spoken playback position, such as 12:34 of 1:39:00."
+    },
+    "%@ watched" : {
+      "comment" : "Spoken progress, such as 40% watched."
+    },
+    "%@ · %@" : {
+      "comment" : "Two parts of a line joined by a dot: a series title and episode code above an episode title (Caminandes · S1 E2), or a show's next episode under its details (S2 E4 · The Final Problem)."
+    },
+    "%@, %@" : {
+      "comment" : "VoiceOver label for a cast member: their name, then their role.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, in %@" : {
+      "comment" : "Spoken playback position and the chapter it's in, such as 12:34 of 1:39:00, in Opening Titles."
+    },
+    "%@, see all" : {
+      "comment" : "Spoken name of a row's title, which opens the whole row, such as Movies, see all."
+    },
+    "%@×" : {
+      "comment" : "A playback speed, such as 1.25×."
+    },
+    "Amber" : {
+      "comment" : "Accent colour: a deep golden yellow."
+    },
+    "Audio" : {
+      "comment" : "Heading of the audio tracks."
+    },
+    "Audio and Subtitles" : {
+      "comment" : "Button that opens the audio and subtitle picker."
+    },
+    "Blue" : {
+      "comment" : "Accent colour."
+    },
+    "Cancel" : {
+      "comment" : "Button that puts away the next episode's card, so it doesn't play by itself."
+    },
+    "Close Player" : {
+      "comment" : "Button that stops and hides the mini player."
+    },
+    "Collection" : {
+      "comment" : "Spoken kind of a card that opens a collection of movies."
+    },
+    "Crimson" : {
+      "comment" : "Accent colour: a deep pinkish red."
+    },
+    "Cyan" : {
+      "comment" : "Accent colour."
+    },
+    "Direct play" : {
+      "comment" : "How a video plays: the original file as it is."
+    },
+    "Downloaded" : {
+      "comment" : "Spoken state of a movie or an episode saved on the device."
+    },
+    "Downloading" : {
+      "comment" : "Spoken state of a download on its way or waiting, when how much has arrived isn't known."
+    },
+    "Downloading, %@" : {
+      "comment" : "Spoken state of a download on its way. The value is a percentage, such as 40%."
+    },
+    "Episode %lld" : {
+      "comment" : "The number over an episode's title on its show's page, such as Episode 3. Shown in capitals."
+    },
+    "Favorite" : {
+      "comment" : "Spoken state of a favorite item."
+    },
+    "Featured" : {
+      "comment" : "Spoken name of Home's featured items' page dots."
+    },
+    "Featured: %@" : {
+      "comment" : "Spoken label of a featured item on Home, such as Featured: Sherlock Holmes, A Case of Identity."
+    },
+    "Fill Screen" : {
+      "comment" : "Button that enlarges the video to fill the screen, cropping its edges."
+    },
+    "Fit to Screen" : {
+      "comment" : "Button that shrinks the video to fit inside the screen, with black bars."
+    },
+    "Graphite" : {
+      "comment" : "Accent colour: a neutral grey."
+    },
+    "Green" : {
+      "comment" : "Accent colour."
+    },
+    "Index" : {
+      "comment" : "Spoken name of the letter index."
+    },
+    "Indigo" : {
+      "comment" : "Accent colour."
+    },
+    "Loading" : {
+      "comment" : "Spoken while content loads."
+    },
+    "Magenta" : {
+      "comment" : "Accent colour."
+    },
+    "Minimize Player" : {
+      "comment" : "Button that puts the player away; a video that's playing carries on in Picture in Picture."
+    },
+    "Mint" : {
+      "comment" : "Accent colour: a blue-green."
+    },
+    "More" : {
+      "comment" : "Shows the rest of a description."
+    },
+    "More for %@" : {
+      "comment" : "Spoken label of the ellipsis button that opens an episode's menu, such as More for Silver Blaze."
+    },
+    "Next Episode" : {
+      "comment" : "Heading over the next episode."
+    },
+    "Next episode, %@" : {
+      "comment" : "Spoken description of the next episode's card, which waits to be played: Next episode, title."
+    },
+    "Next episode, %@, plays in %@" : {
+      "comment" : "Spoken description of the next episode's card while it counts down: Next episode, title, plays in 8 seconds."
+    },
+    "Off" : {
+      "comment" : "Choice that turns subtitles off."
+    },
+    "Olive" : {
+      "comment" : "Accent colour: a yellow-green."
+    },
+    "Opens the player" : {
+      "comment" : "Hint on the mini player's title."
+    },
+    "Orange" : {
+      "comment" : "Accent colour."
+    },
+    "Page %lld of %lld" : {
+      "comment" : "Which featured item on Home is showing, such as Page 2 of 4.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Page %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Pause" : {
+      "comment" : "Button that pauses playback."
+    },
+    "Picture in Picture" : {
+      "comment" : "Button that moves the video into a floating window."
+    },
+    "Pink" : {
+      "comment" : "Accent colour."
+    },
+    "Play" : {
+      "comment" : "Button that starts playback."
+    },
+    "Play %@" : {
+      "comment" : "Button that plays an episode, such as Play S1 E1: on Home's featured item and on a detail screen."
+    },
+    "Play Now" : {
+      "comment" : "Button that plays the next episode."
+    },
+    "Play from Beginning" : {
+      "comment" : "Menu item and action that plays an item from the beginning."
+    },
+    "Playback Speed" : {
+      "comment" : "Menu that changes how fast the video plays."
+    },
+    "Playback position" : {
+      "comment" : "Spoken name of the player scrubber."
+    },
+    "Plays the episode" : {
+      "comment" : "Hint on an episode card on a show's page."
+    },
+    "Purple" : {
+      "comment" : "Accent colour."
+    },
+    "Rated %@" : {
+      "comment" : "Spoken age rating, such as Rated PG."
+    },
+    "Red" : {
+      "comment" : "Accent colour."
+    },
+    "Repackaged on server (no quality loss)" : {
+      "comment" : "How a video plays: the server moves the original video and audio into a new container."
+    },
+    "Resume" : {
+      "comment" : "Accessibility action that resumes a featured item on Home."
+    },
+    "Resume %@ · %@" : {
+      "comment" : "Button on a show's page that resumes its episode, such as Resume S2 E2 · 23 min left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Resume %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "Resume %@, %@" : {
+      "comment" : "Spoken label of a show's resume button, such as Resume S2 E2, 23 min left.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Resume %1$@, %2$@"
+          }
+        }
+      }
+    },
+    "Resume · %@" : {
+      "comment" : "Button that resumes playback, such as Resume · 32 min left."
+    },
+    "Resume, %@" : {
+      "comment" : "Spoken label of the resume button, such as Resume, 32 min left."
+    },
+    "S%lld E%lld" : {
+      "comment" : "Season and episode code on cards, such as S2 E4."
+    },
+    "Season %lld, episode %lld" : {
+      "comment" : "Spoken season and episode number of an episode."
+    },
+    "Show Details" : {
+      "comment" : "Accessibility action that opens a featured item's detail screen on Home."
+    },
+    "Shows the other seasons" : {
+      "comment" : "Hint on the season menu over a show's episodes."
+    },
+    "Shows the whole description" : {
+      "comment" : "Hint on the More button at the end of a shortened description."
+    },
+    "Skip" : {
+      "comment" : "Button that skips a stretch of the video the server marked without naming it."
+    },
+    "Skip Ad" : {
+      "comment" : "Button that skips an advert."
+    },
+    "Skip Credits" : {
+      "comment" : "Button that skips the closing credits."
+    },
+    "Skip Intro" : {
+      "comment" : "Button that skips the intro."
+    },
+    "Skip Preview" : {
+      "comment" : "Button that skips a preview."
+    },
+    "Skip Recap" : {
+      "comment" : "Button that skips a recap."
+    },
+    "Skip back 10 seconds" : {
+      "comment" : "Button that jumps back 10 seconds."
+    },
+    "Skip forward 10 seconds" : {
+      "comment" : "Button that jumps forward 10 seconds."
+    },
+    "Skipped" : {
+      "comment" : "Notice once a stretch of the video the server marked without naming it was skipped."
+    },
+    "Skipped ad" : {
+      "comment" : "Notice once an advert was skipped."
+    },
+    "Skipped credits" : {
+      "comment" : "Notice once the closing credits were skipped."
+    },
+    "Skipped intro" : {
+      "comment" : "Notice once the intro was skipped."
+    },
+    "Skipped preview" : {
+      "comment" : "Notice once a preview was skipped."
+    },
+    "Skipped recap" : {
+      "comment" : "Notice once a recap was skipped."
+    },
+    "Sky" : {
+      "comment" : "Accent colour: a light, sky blue."
+    },
+    "Special %lld" : {
+      "comment" : "Code on cards for one of a show's Specials, which aren't in a season, such as Special 2."
+    },
+    "Subtitles" : {
+      "comment" : "Heading of the subtitle tracks."
+    },
+    "Synopsis" : {
+      "comment" : "Name of the more-content item that holds an episode's synopsis, for VoiceOver."
+    },
+    "Teal" : {
+      "comment" : "Accent colour."
+    },
+    "The original file plays as it is." : {
+      "comment" : "Settings explanation of direct play."
+    },
+    "The server converts the video or audio, which takes more of its power and can lower the quality." : {
+      "comment" : "Settings explanation of transcoding on the server."
+    },
+    "The server moves the original video and audio into a format this device plays, without converting them." : {
+      "comment" : "Settings explanation of repackaging on the server."
+    },
+    "Transcoding on server" : {
+      "comment" : "How a video plays: the server converts the video or audio."
+    },
+    "Try Again" : {
+      "comment" : "Button that retries a failed load."
+    },
+    "Violet" : {
+      "comment" : "Accent colour."
+    },
+    "Watched" : {
+      "comment" : "Spoken state of a watched item."
+    },
+    "and %lld more" : {
+      "comment" : "Link after the first few items of a list, such as languages, that shows the rest: and 4 more."
+    }
+  },
+  "version" : "1.0"
+}

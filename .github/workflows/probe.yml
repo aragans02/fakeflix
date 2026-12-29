@@ -1,0 +1,23 @@
+name: Probe App Intents
+on:
+  push:
+    branches: ["probe/app-intents"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          for x in /Applications/Xcode_27*.app; do
+            [ -L "$x" ] && continue
+            export DEVELOPER_DIR=$x/Contents/Developer
+            sdk=$(xcrun --sdk iphoneos --show-sdk-path) || continue
+            echo "== $x $sdk"; xcrun swiftc --version 2>&1 | head -2
+            f=$(ls "$sdk"/System/Library/Frameworks/AppIntents.framework/Modules/AppIntents.swiftmodule/arm64-apple-ios.swiftinterface)
+            head -8 "$f" | cut -c1-900
+            grep -n "AppIntentTraits\|protocol ToolIntent" "$f" | head -30 || true
+            xcrun swiftc -typecheck -swift-version 6 -sdk "$sdk" -target arm64-apple-ios26.1 probe.swift 2>&1 | tail -30 || true
+          done

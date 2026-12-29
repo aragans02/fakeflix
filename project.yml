@@ -1,0 +1,119 @@
+name: Fakeflix
+
+options:
+  bundleIdPrefix: uk.aragan
+  deploymentTarget:
+    iOS: "26.1"
+  developmentLanguage: en
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+
+# Reads the signing team from Config/Local.xcconfig, which scripts/generate.sh writes and git ignores.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+
+settings:
+  base:
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "7"
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  SerafinKit:
+    path: Packages/SerafinKit
+
+targets:
+  Fakeflix:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: SerafinKit
+        products:
+          - SerafinFeatures
+          - SerafinDesign
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Fakeflix
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          # iOS 17 and later allow plain HTTP only to local addresses and bare names. Tailscale's addresses and its
+          # MagicDNS names need their own exceptions; nothing else gets one.
+          NSExceptionDomains:
+            "100.64.0.0/10":
+              NSExceptionAllowsInsecureHTTPLoads: true
+            ts.net:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
+        NSFaceIDUsageDescription: Fakeflix uses Face ID to unlock when you turn on its lock in Settings.
+        NSLocalNetworkUsageDescription: Fakeflix looks for Jellyfin servers on your network.
+        # One window: the player, Now Playing and Picture in Picture belong to a single scene.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes:
+          - audio
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - uk.aragan.fakeflix.refresh
+        UILaunchScreen: {}
+        # iPhone is portrait only; the player screen also turns to either side (InterfaceOrientations).
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.aragan.fakeflix
+        # The layered Icon Composer icon in App/AppIcon.icon.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # The shortcuts' titles go into Localizable.xcstrings, as SerafinKit's strings do.
+        SWIFT_EMIT_LOC_STRINGS: YES
+
+  FakeflixAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: AppTests
+    dependencies:
+      - target: Fakeflix
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: uk.aragan.fakeflix.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Fakeflix.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Fakeflix
+        BUNDLE_LOADER: $(TEST_HOST)
+
+schemes:
+  Fakeflix:
+    build:
+      targets:
+        Fakeflix: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - FakeflixAppTests
+        - package: SerafinKit/SerafinCoreTests
+        - package: SerafinKit/SerafinPlaybackTests
+        - package: SerafinKit/SerafinDesignTests
+        - package: SerafinKit/SerafinFeaturesTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

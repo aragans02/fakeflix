@@ -1,0 +1,22 @@
+[Unit]
+Description=Fakeflix Jam service
+After=network-online.target jellyfin.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/fakeflix-jam
+Environment=JAM_LISTEN=127.0.0.1:8098
+Environment=JAM_JELLYFIN=http://127.0.0.1:8096
+Restart=always
+RestartSec=2
+DynamicUser=yes
+MemoryMax=512M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
