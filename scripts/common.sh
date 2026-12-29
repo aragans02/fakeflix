@@ -21,8 +21,14 @@ show_errors() {
 
 # Runs xcodebuild with its output in a log file, and shows only the errors if it fails.
 build_app() {
-  local log=$1
+  local log=$1 app
   shift
+  # Siri's phrases moved inside the app, and Xcode leaves the old ones in an app it builds over. Without the app it
+  # puts a new one together from what it has already compiled.
+  for app in .iphonebuild .ipabuild .autobuild; do
+    app=$app/Build/Products/Release-iphoneos/Fakeflix.app
+    if [ -d "$app/Metadata.appintents/nlu" ]; then rm -rf "$app"; fi
+  done
   if ! xcodebuild -project "$project" -scheme Fakeflix -destination 'generic/platform=iOS' "$@" build > "$log" 2>&1; then
     show_errors "$log"
     fail "the build failed. The errors are above, and everything is in $log."
