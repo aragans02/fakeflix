@@ -1878,6 +1878,10 @@ public enum AudioFailure: Sendable, Hashable {
             }
         }
 
+        /// The shape of moving picture this device's Lock Screen shows, which the player shows part of as well, so each
+        /// cover's is made once. A square where the Lock Screen shows none.
+        public static var movingCoverShape: CoverMotion.Shape { movingCoverKind?.shape ?? .square }
+
         /// Which moving picture this device's Lock Screen shows, or nil when it shows none.
         private static var movingCoverKind: (key: String, shape: CoverMotion.Shape)? {
             let keys = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys

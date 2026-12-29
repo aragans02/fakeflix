@@ -225,9 +225,9 @@ import Testing
         processor.prepare(format(44_100))
         var bad = wave
         bad[100] = .nan
-        #expect(run(processor, bad).allSatisfy(\.isFinite))
+        #expect(run(processor, bad).allSatisfy { $0.isFinite })
         let after = run(processor, wave)
-        #expect(after.allSatisfy(\.isFinite))
+        #expect(after.allSatisfy { $0.isFinite })
         #expect(after.contains { $0 != 0 })
     }
 
@@ -247,7 +247,8 @@ import Testing
         var watch = SilenceWatch()
         var silent = (0...7).map { watch.isSilent(at: .milliseconds($0 * 500), buffersHeard: 5, isPlaying: true) }
         #expect(!silent.contains(true))
-        #expect(watch.isSilent(at: .seconds(4), buffersHeard: 5, isPlaying: true))
+        let isNoticed = watch.isSilent(at: .seconds(4), buffersHeard: 5, isPlaying: true)
+        #expect(isNoticed)
         // Sound, a pause or a jump back starts the count again.
         silent = [
             watch.isSilent(at: .milliseconds(4500), buffersHeard: 6, isPlaying: true),
