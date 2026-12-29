@@ -1,4 +1,4 @@
-import CoreGraphics
+import AVFoundation
 import JellyfinAPI
 import SerafinCore
 import SerafinPlayback
@@ -15,32 +15,37 @@ struct MovingCover: View {
     @AppStorage(CoverMotion.settingKey) private var isOn = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.artwork) private var artwork
-    @State private var ready: (id: String, layers: CoverMotion.Layers)?
+    @State private var ready: (id: String, loop: CoverLoops.Loop)?
     @State private var savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     private var pictureID: String? { item.flatMap { Artwork.pictureID(.poster, of: $0) } }
     private var isWanted: Bool { isOn && !reduceMotion && !savesPower }
 
     var body: some View {
-        ZStack {
-            if isWanted, let ready, ready.id == pictureID {
-                MovingLayers(layers: ready.layers, isMoving: isPlaying)
-                    .id(ready.id)
-                    .transition(.opacity)
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if isWanted, let ready, ready.id == pictureID {
+                    LoopingVideo(loop: ready.loop, isPlaying: isPlaying)
+                        .id(ready.id)
+                        .transition(.opacity)
+                }
             }
-        }
-        .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .task(id: isWanted ? pictureID : nil) { await load() }
-        .onReceive(
-            NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)
-        ) { _ in
-            savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        }
+            .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task(id: isWanted ? pictureID : nil) { await load() }
+            .task {
+                for await _ in NotificationCenter.default.notifications(named: .NSProcessInfoPowerStateDidChange)
+                    .map({ _ in () })
+                {
+                    savesPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+                }
+            }
     }
 
-    /// Takes apart the cover the still view has already loaded, so nothing more is downloaded.
+    /// Makes the video from the cover the still view has already loaded, so nothing more is downloaded, or finds the
+    /// one made before.
     private func load() async {
         guard isWanted, let item, let artwork, let id = pictureID, ready?.id != id,
             let request = artwork.request(.poster, of: item, width: Artwork.nowPlayingPixels, scale: 1),
@@ -48,51 +53,67 @@ struct MovingCover: View {
             image.imageOrientation == .up, let picture = image.cgImage
         else { return }
         let cover = CoverTrim.trimmed(picture, id: id) ?? picture
-        guard let layers = await CoverLoops.shared.layers(of: cover, id: id), !Task.isCancelled else { return }
-        withAnimation(.easeInOut(duration: 0.4)) { ready = (id, layers) }
+        guard let loop = await CoverLoops.shared.loop(of: cover, id: id, shape: AudioEngine.movingCoverShape),
+            !Task.isCancelled
+        else { return }
+        withAnimation(.easeInOut(duration: 0.6)) { ready = (id, loop) }
     }
 }
 
-/// A cover's layers moving against each other. It holds still while the music is paused and carries on from there.
-private struct MovingLayers: View {
-    let layers: CoverMotion.Layers
-    let isMoving: Bool
-    /// How far into the loop it was when it last stopped, and when it last started.
-    @State private var elapsed: Double = 0
-    @State private var started: Date?
+/// Plays the part of a loop that holds the square cover, over and over, and stops where it is while the music is
+/// paused. The video has no sound, so it leaves the music and the Lock Screen's controls alone.
+private struct LoopingVideo: UIViewRepresentable {
+    let loop: CoverLoops.Loop
+    let isPlaying: Bool
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !isMoving)) { timeline in
-            let pose = CoverMotion.Pose(at: seconds(at: timeline.date))
-            GeometryReader { geometry in
-                let side = geometry.size.width
-                ZStack {
-                    Image(decorative: layers.background, scale: 1).resizable()
-                    if let subject = layers.subject {
-                        Image(decorative: subject, scale: 1).resizable()
-                            .scaleEffect(
-                                pose.subjectScale, anchor: UnitPoint(x: layers.anchor.x, y: layers.anchor.y))
-                            .offset(x: pose.subjectOffset * side)
-                    }
-                }
-                .frame(width: side, height: side)
-                .scaleEffect(pose.scale)
-                .offset(x: pose.offset * side)
-            }
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .onChange(of: isMoving, initial: true) { _, moving in
-            if moving {
-                started = .now
-            } else {
-                elapsed = seconds(at: .now)
-                started = nil
-            }
-        }
+    func makeUIView(context: Context) -> LoopView { LoopView(loop: loop) }
+
+    func updateUIView(_ view: LoopView, context: Context) { view.setPlaying(isPlaying) }
+
+    static func dismantleUIView(_ view: LoopView, coordinator: ()) { view.stop() }
+}
+
+private final class LoopView: UIView {
+    private let shape: CoverMotion.Shape
+    private let player = AVQueuePlayer()
+    private let looper: AVPlayerLooper
+    private let video = AVPlayerLayer()
+
+    init(loop: CoverLoops.Loop) {
+        shape = loop.shape
+        player.isMuted = true
+        player.preventsDisplaySleepDuringVideoPlayback = false
+        player.allowsExternalPlayback = false
+        player.audiovisualBackgroundPlaybackPolicy = .pauses
+        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: loop.video))
+        super.init(frame: .zero)
+        clipsToBounds = true
+        video.player = player
+        video.videoGravity = .resize
+        layer.addSublayer(video)
     }
 
-    private func seconds(at date: Date) -> Double {
-        elapsed + (started.map { max(date.timeIntervalSince($0), 0) } ?? 0)
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    func setPlaying(_ isPlaying: Bool) {
+        if isPlaying { player.play() } else { player.pause() }
+    }
+
+    func stop() {
+        looper.disableLooping()
+        player.pause()
+        player.removeAllItems()
+    }
+
+    /// The video is as wide as the view, moved up so the cover in it fills the view.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = bounds.width / shape.size.width
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        video.frame = CGRect(
+            x: 0, y: -shape.coverTop * scale, width: bounds.width, height: shape.size.height * scale)
+        CATransaction.commit()
     }
 }
 
