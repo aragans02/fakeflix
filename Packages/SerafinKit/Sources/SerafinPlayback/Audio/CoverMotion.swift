@@ -283,8 +283,8 @@ public enum CoverMotion {
             }
             soft.append(blurred(values, width: columns, height: rows, radius: columns / 16))
         }
-        // The cover stays sharp to its edge, and gives way to the blur a little way past it.
-        let ramp = Float(width) * 0.06
+        // The cover stays sharp to its edge, and gives way to the blur over a few pixels past it.
+        let ramp = Float(width) * 0.035
         var result = [UInt32](repeating: 0, count: width * height)
         for y in 0..<height {
             let source = mirrored(y) * width
