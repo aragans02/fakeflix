@@ -116,6 +116,7 @@ public struct JamHome: Encodable, Hashable, Sendable {
                 case .artist: "artist"
                 case .daily: "daily"
                 case .genre: "genre"
+                case .moment: "moment"
                 }
             title = mix.title
             subtitle = mix.subtitle

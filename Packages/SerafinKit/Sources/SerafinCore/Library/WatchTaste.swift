@@ -163,7 +163,7 @@ extension LibraryRepository {
     }
 
     /// A list of titles with their genres and what the user has watched, and no pictures.
-    private func tasteParameters(
+    private nonisolated func tasteParameters(
         types: [BaseItemKind], filters: [ItemFilter]?, limit: Int
     ) -> Paths.GetItemsParameters {
         var parameters = Paths.GetItemsParameters(userID: userID)
