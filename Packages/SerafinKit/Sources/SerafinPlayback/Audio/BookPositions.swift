@@ -11,6 +11,9 @@ public enum BookPositions {
         public let itemID: String
         public let ticks: Int
         public let saved: Date
+        /// When it was last heard, earlier than ``saved`` when the book had been paused for a while by then. Nil in
+        /// places saved before this was kept.
+        public var heard: Date?
     }
 
     private static let key = "uk.aragan.fakeflix.audio.bookPositions"

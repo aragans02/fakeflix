@@ -710,7 +710,8 @@ struct AudioPlayerView: View {
     private var speedMenu: some View {
         Menu {
             Picker(selection: Binding(get: { audio.rate }, set: { audio.setRate($0) })) {
-                ForEach(AudioEngine.rates, id: \.self) { rate in
+                // The speed it plays at, even if Settings no longer offers it.
+                ForEach(Set(AudioEngine.rates + [audio.rate]).sorted(), id: \.self) { rate in
                     Text(Self.rateText(rate)).tag(rate)
                 }
             } label: {
@@ -725,7 +726,7 @@ struct AudioPlayerView: View {
     }
 
     static func rateText(_ rate: Float) -> String {
-        rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
+        AudioTime.speed(rate)
     }
 
     private var sleepMenu: some View {

@@ -77,8 +77,8 @@ public enum AudioFailure: Sendable, Hashable {
 /// play it and otherwise converts it to AAC over HLS. Where the listener is goes back to the server, so books resume
 /// on any device and songs count as played.
 @Observable @MainActor public final class AudioEngine {
-    /// The speeds a book can play at.
-    public static let rates: [Float] = [0.75, 1, 1.15, 1.25, 1.5, 1.75, 2, 2.5, 3]
+    /// The speeds a book can play at, as chosen in Settings.
+    public static var rates: [Float] { BookPreferences.rates }
     /// How far the skip buttons go in a book, as chosen in Settings.
     public static var skipBack: Duration { .seconds(BookPreferences.skipBackSeconds) }
     public static var skipForward: Duration { .seconds(BookPreferences.skipForwardSeconds) }
@@ -247,6 +247,12 @@ public enum AudioFailure: Sendable, Hashable {
     @ObservationIgnored private var recovery: Task<Void, Never>?
     /// Whether a call or another app paused what was playing.
     @ObservationIgnored private var wasInterrupted = false
+    /// When playback was paused, until it plays again or moves, and whether by an interruption: for how far a book
+    /// goes back when it carries on.
+    @ObservationIgnored private var pausedAt: Date?
+    @ObservationIgnored private var pausedByInterruption = false
+    /// Waits to see whether a player that stopped by itself stays that way.
+    @ObservationIgnored private var pauseWatch: Task<Void, Never>?
     @ObservationIgnored private var systemWatches: [any NSObjectProtocol] = []
     #if canImport(UIKit)
         @ObservationIgnored private var nowPlaying: MPNowPlayingSession?
@@ -345,6 +351,7 @@ public enum AudioFailure: Sendable, Hashable {
         guard isPlaying else { return }
         pause()
         wasInterrupted = true
+        pausedByInterruption = true
     }
 
     func interruptionEnded(resumes: Bool) {
@@ -486,6 +493,7 @@ public enum AudioFailure: Sendable, Hashable {
     private func play(book: Audiobook, startingAt start: (part: Int, position: Duration)?) {
         loadTask?.cancel()
         setAside()
+        forgetPause()
         unshuffled = nil
         isShuffled = false
         kind = .audiobook
@@ -519,7 +527,11 @@ public enum AudioFailure: Sendable, Hashable {
                 if self.isFindingPlace {
                     let resume = Self.resumePoint(
                         of: Audiobook(id: book.id, parts: latest ?? parts, folderName: book.folderName))
-                    self.load(index: resume.part, at: Ticks.duration(resume.ticks), autoplay: self.isPlaying)
+                    // Not heard for a while, it starts a little before, as after a long pause.
+                    let rewind = BookPreferences.rewind(
+                        pausedAt: Self.lastHeard(book, at: resume), interrupted: false)
+                    let from = Self.back(rewind, from: Ticks.duration(resume.ticks), inPart: resume.part, of: parts)
+                    self.load(index: from.part, at: from.position, autoplay: self.isPlaying)
                 }
             }
             let detailed = await self.details(of: parts)
@@ -576,6 +588,32 @@ public enum AudioFailure: Sendable, Hashable {
         return (part, local.ticks)
     }
 
+    /// When the place a book carries on from was heard: as this device saved it, or as the server says when the place
+    /// came from there.
+    static func lastHeard(_ book: Audiobook, at resume: (part: Int, ticks: Int)) -> Date? {
+        guard let local = BookPositions.position(of: book.id), book.parts[safe: resume.part]?.id == local.itemID,
+            abs(local.ticks - resume.ticks) <= 10 * Ticks.perSecond
+        else { return book.lastPlayed }
+        return local.heard ?? local.saved
+    }
+
+    /// The place `offset` before `position` in a book's `part`, carrying into the part before.
+    static func back(_ offset: Duration, from position: Duration, inPart part: Int, of parts: [BaseItemDto]) -> (
+        part: Int, position: Duration
+    ) {
+        let target = position - offset
+        guard target < .zero, part > 0, let before = parts[safe: part - 1], runTime(of: before) > .zero else {
+            return (part, max(.zero, target))
+        }
+        return (part - 1, max(.zero, runTime(of: before) + target))
+    }
+
+    /// Forgets the last pause, once playback has carried on or been moved somewhere by hand.
+    private func forgetPause() {
+        pausedAt = nil
+        pausedByInterruption = false
+    }
+
     /// Plays one item of the queue from the start.
     public func jump(to queueIndex: Int) {
         guard queue.indices.contains(queueIndex) else { return }
@@ -595,6 +633,7 @@ public enum AudioFailure: Sendable, Hashable {
 
     private func jump(toPart part: Int, at start: Duration) {
         if part == index, !hasEnded, pendingStart == nil, failure == nil, player.currentItem != nil {
+            forgetPause()
             Task { await seek(to: start) }
             play()
         } else {
@@ -655,11 +694,19 @@ public enum AudioFailure: Sendable, Hashable {
         }
         // Played to the end: it carries on with anything queued since, or starts again.
         if hasEnded { return load(index: hasNext ? index + 1 : 0, at: .zero, autoplay: true) }
+        // A book goes back a little after an interruption or a long pause, to pick up the thread.
+        let rewind =
+            kind == .audiobook
+            ? BookPreferences.rewind(pausedAt: pausedAt, interrupted: pausedByInterruption) : .zero
+        forgetPause()
+        let from = Self.back(rewind, from: position, inPart: index, of: queue)
+        if from.part != index { return load(index: from.part, at: from.position, autoplay: true) }
         // A queue brought back from last time has no stream yet, and one that failed needs a new one: it starts where
         // it was left.
         if player.currentItem == nil || player.currentItem?.status == .failed || failure != nil {
-            return load(index: index, at: position, autoplay: true)
+            return load(index: index, at: from.position, autoplay: true)
         }
+        if from.position != position { Task { await seek(to: from.position) } }
         Task { await activateSession() }
         player.playImmediately(atRate: kind == .audiobook ? rate : 1)
         isPlaying = true
@@ -670,6 +717,7 @@ public enum AudioFailure: Sendable, Hashable {
     public func pause() {
         finishFade()
         player.pause()
+        if isPlaying { pausedAt = .now }
         isPlaying = false
         wasInterrupted = false
         // The clock that says whether it's waiting stops while paused.
@@ -749,6 +797,7 @@ public enum AudioFailure: Sendable, Hashable {
     /// starts the item again at the target from the server's converted stream, which can begin anywhere.
     public func seek(to target: Duration) async {
         position = target
+        forgetPause()
         let seconds = Double(Ticks.from(target)) / Double(Ticks.perSecond)
         let time = CMTime(seconds: seconds, preferredTimescale: 600)
         // Jumping past a chapter's end isn't the end the sleep timer waits for.
@@ -880,6 +929,7 @@ public enum AudioFailure: Sendable, Hashable {
         quality = nil
         source = nil
         forgetCovers(except: [])
+        forgetPause()
         position = .zero
         duration = .zero
         bookID = nil
@@ -903,6 +953,7 @@ public enum AudioFailure: Sendable, Hashable {
         pendingStart = nil
         readinessWatch?.cancel()
         settleSeeks()
+        forgetPause()
         failure = nil
         hasEnded = false
         isFindingPlace = false
@@ -1344,6 +1395,7 @@ public enum AudioFailure: Sendable, Hashable {
             streamTimedOut()
             return
         }
+        if isPlaying, player.timeControlStatus == .paused, !isSeeking { watchPause() }
         if let chapter = currentChapter, chapter.id != lastChapterID {
             if sleepsAtChapterEnd, lastChapterID != nil {
                 sleepsAtChapterEnd = false
@@ -1354,6 +1406,22 @@ public enum AudioFailure: Sendable, Hashable {
         }
         if isPlaying, !isBuffering, !isSeeking, let bookID, let bookPlace { journal.heard(bookID, at: bookPlace) }
         report(force: false)
+    }
+
+    /// The player stopped though nothing here asked it to, as when headphones pause it themselves. If it stays that
+    /// way, that's a pause like any other. Not at once: a call says so a moment later, and it's carried on after.
+    private func watchPause() {
+        guard pauseWatch == nil, let item = player.currentItem else { return }
+        pauseWatch = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard let self else { return }
+            self.pauseWatch = nil
+            guard self.isPlaying, self.player.currentItem === item, item.error == nil,
+                self.player.timeControlStatus == .paused, self.pendingStart == nil, self.recovery == nil,
+                !self.hasEnded, !self.isSeeking
+            else { return }
+            self.pause()
+        }
     }
 
     private func updateDiagnostics() {
@@ -1385,7 +1453,8 @@ public enum AudioFailure: Sendable, Hashable {
         guard kind == .audiobook, let bookID, let itemID = current?.id, pendingStart == nil, !isFindingPlace,
             !hasEnded
         else { return }
-        BookPositions.save(.init(itemID: itemID, ticks: Ticks.from(position), saved: .now), for: bookID)
+        BookPositions.save(
+            .init(itemID: itemID, ticks: Ticks.from(position), saved: .now, heard: pausedAt ?? .now), for: bookID)
     }
 
     private func report(force: Bool) {
@@ -1850,6 +1919,7 @@ public enum AudioFailure: Sendable, Hashable {
             commands.skipForwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipForwardSeconds)]
             commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: BookPreferences.skipBackSeconds)]
             commands.changePlaybackRateCommand.isEnabled = isBook
+            commands.changePlaybackRateCommand.supportedPlaybackRates = Self.rates.map { NSNumber(value: $0) }
             // Shown as on or off, wherever they were changed.
             commands.changeShuffleModeCommand.isEnabled = !isBook
             commands.changeShuffleModeCommand.currentShuffleType = isShuffled ? .items : .off

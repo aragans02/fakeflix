@@ -364,6 +364,9 @@
     "After 15 Minutes" : {
       "comment" : "Lock grace period."
     },
+    "AirPods 4, AirPods Pro 2 and later can pause a book when you fall asleep. With them connected, open iOS Settings, tap their name, and turn on Pause Media When Falling Asleep." : {
+      "comment" : "How to have AirPods pause playback when the listener falls asleep."
+    },
     "Album" : {
       "comment" : "Kind of item on a card.\nKind of music search result."
     },
@@ -831,6 +834,9 @@
     "Fakeflix works with Jellyfin 10.10 or newer and is tested through %@. This server runs %@." : {
       "comment" : "Explanation when the server is too old. The first argument is the newest Jellyfin version Fakeflix is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
     },
+    "Falling Asleep" : {
+      "comment" : "Heading over how AirPods notice sleep."
+    },
     "Favorites" : {
       "comment" : "Favorites: the library filter chip, and the Library tab's row and grid."
     },
@@ -890,6 +896,17 @@
     },
     "Forward %lld Seconds" : {
       "comment" : "Button."
+    },
+    "From %@ to %@." : {
+      "comment" : "The slowest and fastest playback speeds that can be added.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@ to %2$@."
+          }
+        }
+      }
     },
     "Generated" : {
       "comment" : "Choice in the player for subtitles the device generates from the audio."
@@ -1142,6 +1159,9 @@
     },
     "New Playlist…" : {
       "comment" : "Button."
+    },
+    "New speed, such as 1.35" : {
+      "comment" : "Field for a playback speed."
     },
     "Newest First" : {
       "comment" : "Library sort direction for dates."
@@ -1554,6 +1574,9 @@
     "Resume" : {
       "comment" : "Button that carries on a book.\nButton."
     },
+    "Rewind After Interruptions" : {
+      "comment" : "Setting: how far a book goes back after a call or directions."
+    },
     "Run Time" : {
       "comment" : "Detail fact: running time."
     },
@@ -1689,6 +1712,9 @@
     "Small" : {
       "comment" : "Subtitle size."
     },
+    "Smart Rewind" : {
+      "comment" : "Setting: how far a book goes back after a long pause."
+    },
     "Some Episodes Weren't Downloaded" : {
       "comment" : "Title when some of the episodes asked to download together, as a season, didn't start."
     },
@@ -1727,6 +1753,9 @@
     },
     "Source Code" : {
       "comment" : "Link to a package's source."
+    },
+    "Speeds" : {
+      "comment" : "Setting: which playback speeds show."
     },
     "Spotify or Apple Music link" : {
       "comment" : "Link field."
@@ -2027,6 +2056,12 @@
     },
     "What do you want to watch?" : {
       "comment" : "Siri's question when Play has no title."
+    },
+    "When a book has been paused for 10 minutes or longer." : {
+      "comment" : "Explanation under Smart Rewind."
+    },
+    "When a call or spoken directions pause a book." : {
+      "comment" : "Explanation under Rewind After Interruptions."
     },
     "Who's Watching?" : {
       "comment" : "Heading over the users a server lists on its sign-in screen."

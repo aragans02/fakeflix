@@ -292,6 +292,11 @@ enum AudioTime {
         duration.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
     }
 
+    /// A playing speed: 1.25×.
+    static func speed(_ rate: Float) -> String {
+        rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
+    }
+
     /// A length from Jellyfin's ticks.
     static func length(ticks: Int?) -> String? {
         guard let ticks, ticks > 0 else { return nil }

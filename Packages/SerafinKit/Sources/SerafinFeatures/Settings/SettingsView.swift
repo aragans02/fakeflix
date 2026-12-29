@@ -771,10 +771,15 @@ private struct MusicSettingsSection: View {
     }
 #endif
 
-/// How books play: skip lengths, the scrubber, sleep timers, and keeping the screen on.
+/// How books play: skip lengths, going back after a pause, speeds, sleep timers, the scrubber, and keeping the screen
+/// on.
 private struct BooksSection: View {
     @AppStorage(BookPreferences.skipBackKey) private var skipBack = 15
     @AppStorage(BookPreferences.skipForwardKey) private var skipForward = 30
+    @AppStorage(BookPreferences.interruptionRewindKey) private var interruptionRewind = BookPreferences.defaultRewind
+    @AppStorage(BookPreferences.smartRewindKey) private var smartRewind = BookPreferences.defaultRewind
+    // Read so the row shows a change made on its page.
+    @AppStorage(BookPreferences.ratesKey) private var rates = ""
     @AppStorage(BookPreferences.wholeBookScrubberKey) private var wholeBook = false
     @AppStorage(BookPreferences.keepAwakeKey) private var keepAwake = false
 
@@ -788,6 +793,29 @@ private struct BooksSection: View {
                 selection: $skipForward
             ) {
                 ForEach(BookPreferences.skipChoices, id: \.self) { Text(seconds($0)).tag($0) }
+            }
+            rewindPicker(
+                String(
+                    localized: "Rewind After Interruptions", bundle: .module,
+                    comment: "Setting: how far a book goes back after a call or directions."),
+                String(
+                    localized: "When a call or spoken directions pause a book.", bundle: .module,
+                    comment: "Explanation under Rewind After Interruptions."),
+                selection: $interruptionRewind)
+            rewindPicker(
+                String(
+                    localized: "Smart Rewind", bundle: .module,
+                    comment: "Setting: how far a book goes back after a long pause."),
+                String(
+                    localized: "When a book has been paused for 10 minutes or longer.", bundle: .module,
+                    comment: "Explanation under Smart Rewind."),
+                selection: $smartRewind)
+            NavigationLink {
+                BookSpeedsView()
+            } label: {
+                LabeledContent(
+                    String(localized: "Speeds", bundle: .module, comment: "Setting: which playback speeds show."),
+                    value: speeds)
             }
             NavigationLink {
                 SleepTimersView()
@@ -821,8 +849,75 @@ private struct BooksSection: View {
         }
     }
 
+    private var speeds: String {
+        _ = rates
+        return BookPreferences.rates.map(AudioTime.speed).joined(separator: ", ")
+    }
+
+    /// Off or a length, with a line saying when it applies.
+    private func rewindPicker(_ title: String, _ explanation: String, selection: Binding<Int>) -> some View {
+        Picker(selection: selection) {
+            Text(String(localized: "Off", bundle: .module, comment: "A setting that's turned off.")).tag(0)
+            ForEach(BookPreferences.skipChoices, id: \.self) { Text(seconds($0)).tag($0) }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(explanation)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func seconds(_ value: Int) -> String {
         String(localized: "\(value) seconds", bundle: .module, comment: "A skip length.")
+    }
+}
+
+/// Which speeds the book player offers: swipe or tap Edit to take one away, type one to add it.
+private struct BookSpeedsView: View {
+    @State private var rates = BookPreferences.rates
+    @State private var typed = ""
+
+    private var new: Float? { BookPreferences.rate(from: typed) }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(rates, id: \.self) { Text(AudioTime.speed($0)) }
+                    .onDelete { offsets in
+                        rates.remove(atOffsets: offsets)
+                        BookPreferences.rates = rates
+                    }
+                    // One always stays.
+                    .deleteDisabled(rates.count < 2)
+            }
+            Section {
+                TextField(
+                    String(localized: "New speed, such as 1.35", bundle: .module, comment: "Field for a playback speed."),
+                    text: $typed
+                )
+                #if os(iOS)
+                    .keyboardType(.decimalPad)
+                #endif
+                Button(String(localized: "Add", bundle: .module, comment: "Button that adds a playback speed.")) {
+                    guard let new else { return }
+                    withAnimation(.snappy) { rates = Set(rates + [new]).sorted() }
+                    BookPreferences.rates = rates
+                    typed = ""
+                }
+                .disabled(new == nil)
+            } footer: {
+                Text(
+                    String(
+                        localized: "From \(AudioTime.speed(BookPreferences.rateLimits.lowerBound)) to \(AudioTime.speed(BookPreferences.rateLimits.upperBound)).",
+                        bundle: .module, comment: "The slowest and fastest playback speeds that can be added."))
+            }
+        }
+        .navigationTitle(String(localized: "Speeds", bundle: .module, comment: "Setting: which playback speeds show."))
+        #if os(iOS)
+            .toolbar { EditButton() }
+        #endif
     }
 }
 
@@ -857,6 +952,17 @@ private struct SleepTimersView: View {
                     String(
                         localized: "End of Chapter is always offered too.", bundle: .module,
                         comment: "Footer under the sleep timer choices."))
+            }
+            Section {
+                Text(
+                    String(
+                        localized: "AirPods 4, AirPods Pro 2 and later can pause a book when you fall asleep. With them connected, open iOS Settings, tap their name, and turn on Pause Media When Falling Asleep.",
+                        bundle: .module, comment: "How to have AirPods pause playback when the listener falls asleep.")
+                )
+                .font(.callout)
+            } header: {
+                Text(
+                    String(localized: "Falling Asleep", bundle: .module, comment: "Heading over how AirPods notice sleep."))
             }
         }
         .navigationTitle(String(localized: "Sleep Timers", bundle: .module, comment: "Screen title."))
