@@ -4,7 +4,10 @@ import AppIntents
 /// the others in this folder control what's playing, music, audiobooks, downloads, requests and settings.
 ///
 /// The app target offers ten of them to Siri with phrases of their own, which is the most iOS allows. The rest are
-/// actions in the Shortcuts app, and on iOS 27.3 and later Siri can use most of them in the user's own words.
+/// actions in the Shortcuts app.
+///
+/// None of them is a `ToolIntent`, which lets Siri use an intent in the user's own words from iOS 27.3. That's a
+/// developer preview, and a single tool intent takes every App Shortcut's phrase away from Siri.
 ///
 /// The app target lists this package in its own `AppIntentsPackage`, and calls ``register(session:lock:requests:)``
 /// as it starts.
