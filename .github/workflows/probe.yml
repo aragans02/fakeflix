@@ -1,0 +1,20 @@
+name: Probe
+on:
+  push:
+    branches: ["probe/now-playing"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=26.5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - run: sudo xcode-select --switch /Applications/Xcode_26.6.app
+      - run: command -v xcodegen || brew install xcodegen
+      - run: scripts/generate.sh
+      - run: |
+          set -o pipefail
+          xcodebuild -scheme Fakeflix -destination "$DESTINATION" -only-testing:SerafinPlaybackTests/NowPlayingProbe test | tee test.log | grep -E "PROBE|error:|TEST|✘" || { tail -n 80 test.log; exit 1; }
