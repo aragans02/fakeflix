@@ -265,6 +265,9 @@ struct AudioPlayerView: View {
             AudioCover(
                 item: audio.current, cornerRadius: 16, symbol: isBook ? "book.closed" : "music.note",
                 pixels: Artwork.nowPlayingPixels, shape: .own)
+                .overlay {
+                    if !isBook { MovingCover(item: audio.current, isPlaying: audio.isPlaying, cornerRadius: 16) }
+                }
                 .frame(maxWidth: 340)
                 .shadow(color: .black.opacity(0.35), radius: 30, y: 16)
                 .scaleEffect(audio.isPlaying || isBook ? 1 : 0.86)
