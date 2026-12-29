@@ -295,3 +295,143 @@ import Testing
         }
     }
 #endif
+
+@Suite struct SpokenCommandTests {
+    @Test(arguments: [
+        ("Shuffle my music", SpokenCommand.mix(.shuffle)),
+        ("please can you play some music for me", .mix(.shuffle)),
+        ("Put some music on in Fakeflix", .mix(.shuffle)),
+        ("play my favourites", .mix(.favourites)),
+        ("start the DJ", .mix(.dj)),
+        ("play something like this", .similar(nil)),
+        ("play music like Scott Joplin", .similar("scott joplin")),
+        ("find me something to watch", .surprise(.anything)),
+        ("carry on with my show", .continueWatching),
+        ("read me my book", .continueListening),
+        ("stop the music", .pause),
+        ("carry on", .resume),
+        ("skip this song", .next),
+        ("play the last song", .previous),
+        ("go back 30 seconds", .skip(seconds: -30)),
+        ("skip forward two minutes", .skip(seconds: 120)),
+        ("play at one and a half times speed", .speed(1.5)),
+        ("speed up", .faster),
+        ("stop in twenty minutes", .sleep(minutes: 20)),
+        ("turn off in an hour and a half", .sleep(minutes: 90)),
+        ("stop playing after this chapter", .sleepAtChapterEnd),
+        ("cancel the sleep timer", .sleepOff),
+        ("What's playing?", .whatsPlaying),
+        ("how long is left in my book", .timeLeft),
+        ("I like this song", .keep),
+        ("bookmark this", .keep),
+        ("turn shuffle off", .shuffle(false)),
+        ("play this song on repeat", .repeats(.one)),
+        ("add this to my gym playlist", .addToPlaylist("gym")),
+        ("open my downloads", .open(.downloads)),
+        ("search for Sintel", .search("sintel")),
+        ("Sintel", .search("sintel")),
+    ])
+    func everydayWordingIsUnderstood(said: String, command: SpokenCommand) {
+        #expect(SpokenCommand(said) == command)
+    }
+
+    private func title(_ said: String) throws -> SpokenCommand.Title {
+        guard case .play(let title)? = SpokenCommand(said) else {
+            Issue.record("“\(said)” isn't something to play")
+            throw CancellationError()
+        }
+        return title
+    }
+
+    @Test(arguments: [
+        ("watch Sintel", "sintel", SpokenCommand.Kind.video),
+        ("play the next episode of Caminandes", "caminandes", .video),
+        ("read The Time Machine", "the time machine", .book),
+        ("read something by H. G. Wells", "h. g. wells", .book),
+        ("put on some Scott Joplin", "scott joplin", .music(nil)),
+        ("play songs by Scott Joplin", "scott joplin", .music(.artist)),
+        ("play the album Ragtime", "ragtime", .music(.album)),
+        ("play my gym playlist", "gym", .music(.playlist)),
+        ("listen to The Lost World", "the lost world", .audio),
+    ])
+    func theWordsAroundANameSayWhatItIs(said: String, name: String, kind: SpokenCommand.Kind) throws {
+        let title = try title(said)
+        #expect(title.name == name)
+        #expect(title.kind == kind)
+    }
+
+    @Test func aNameAloneCouldBeAnything() throws {
+        let title = try title("play Sintel")
+        #expect(title.name == "sintel")
+        #expect(title.kind == nil)
+    }
+
+    @Test func shuffledAndFromTheStartAreHeard() throws {
+        #expect(try title("play Ragtime on shuffle").isShuffled)
+        #expect(try title("read The Time Machine from the beginning").fromStart)
+    }
+
+    @Test func aTitleWithSuchWordsOfItsOwnIsKeptWhole() throws {
+        #expect(try title("play the song of the lark").said == "the song of the lark")
+        #expect(try title("play Skip to My Lou").name == "skip to my lou")
+    }
+
+    @Test(arguments: ["", "  ", "?!"])
+    func nothingSaidIsNothing(said: String) {
+        #expect(SpokenCommand(said) == nil)
+    }
+}
+
+@Suite struct SpokenFindingTests {
+    private func closeness(_ title: String, by creator: String? = nil, _ words: String) -> SpokenFinding.Closeness {
+        SpokenFinding.closeness(of: title, by: creator, to: words)
+    }
+
+    @Test func punctuationArticlesAndNumberWordsDoNotCount() {
+        #expect(closeness("The Time Machine", "time machine") == .exact)
+        #expect(closeness("Spider-Woman", "spiderwoman") == .exact)
+        #expect(closeness("Chapter 2", "chapter two") == .exact)
+    }
+
+    @Test func aSongIsItsNameAndArtist() {
+        #expect(closeness("Maple Leaf Rag", by: "Scott Joplin", "maple leaf rag by scott joplin") == .exact)
+        #expect(closeness("Maple Leaf Rag", by: "Another Band", "maple leaf rag by scott joplin") == .alike)
+        #expect(closeness("The Time Machine", by: "H. G. Wells", "hg wells") == .near)
+    }
+
+    @Test func nearerTitlesComeBeforeLooserOnes() {
+        #expect(closeness("Ragtime Favourites", "ragtime") == .near)
+        #expect(closeness("Best of Ragtime", "ragtime") == .partial)
+        #expect(closeness("Bragtimes", "ragtime") == .alike)
+    }
+
+    private func music(_ id: String, _ type: BaseItemKind, _ name: String) throws -> SpokenFinding {
+        let entity = try #require(MusicEntity(BaseItemDto(id: id, name: name, type: type)))
+        return SpokenFinding(subject: .music(entity), closeness: closeness(name, "sintel"))
+    }
+
+    @Test func theBestOfEachSortIsKeptAndAnArtistComesFirst() throws {
+        let film = SpokenFinding(
+            subject: .video(MediaItem(card: MediaCard(id: "film", kind: .movie, title: "Sintel"), source: nil)),
+            closeness: .exact)
+        let best = SpokenFinding.best([
+            try music("album", .musicAlbum, "Sintel"), try music("artist", .musicArtist, "Sintel"), film,
+            try music("song", .audio, "Sintel Theme"),
+        ])
+        #expect(best.count == 2)
+        guard case .music(let music)? = best.first(where: { $0.sort == .music })?.subject else {
+            Issue.record("No music was kept")
+            return
+        }
+        #expect(music.id == "artist")
+    }
+
+    @Test func aFindingFitsTheKindAskedFor() throws {
+        let album = try music("album", .musicAlbum, "Sintel")
+        #expect(album.fits(nil))
+        #expect(album.fits(.audio))
+        #expect(album.fits(.music(.album)))
+        #expect(!album.fits(.music(.song)))
+        #expect(!album.fits(.video))
+    }
+}

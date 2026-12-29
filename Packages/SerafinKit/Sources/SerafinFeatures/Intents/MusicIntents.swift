@@ -114,16 +114,7 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult {
-            let desk = try await IntentDesk.open(session)
-            let songs = try await desk.songs(of: music)
-            try await desk.start { $0.play(songs: songs, shuffled: shuffled, source: music.title) }
-            guard music.kind == .song, let song = songs.first, !musicIsOffline else { return .result() }
-            // One song asked for by name goes on into music like it, rather than stopping after three minutes.
-            let mix = (try? await desk.library.smartMix(from: song, in: nil)) ?? []
-            let audio = try desk.audio
-            if audio.current?.id == song.id, audio.queue.count == 1 {
-                audio.addToQueue(mix.filter { $0.id != song.id })
-            }
+            try await IntentDesk.open(session).play(music, shuffled: shuffled)
             return .result()
         }
     }
@@ -194,20 +185,7 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult {
-            let desk = try await IntentDesk.open(session)
-            let seed: BaseItemDto
-            if let music {
-                guard let item = try await desk.asking({ try await $0.musicItems(ids: [music.id]) }).first else {
-                    throw IntentError.nothingFound
-                }
-                seed = item
-            } else {
-                guard let song = try await desk.loadedMusic().current else { throw IntentError.nothingPlaying }
-                seed = song
-            }
-            let songs = try await desk.asking { try await $0.smartMix(from: seed, in: nil) }
-            guard !songs.isEmpty else { throw IntentError.nothingFound }
-            try await desk.start { $0.play(songs: songs, source: seed.name) }
+            try await IntentDesk.open(session).playSimilar(to: music)
             return .result()
         }
     }
@@ -250,16 +228,7 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            let songs = try await desk.songs(of: music)
-            let audio = try desk.audio
-            if !audio.isActive { await audio.restoreMusicSession() }
-            if place == .next { audio.playNext(songs) } else { audio.addToQueue(songs) }
-            return .result(
-                dialog: say(
-                    String(
-                        localized: "Added \(music.title) to the queue.", bundle: .module,
-                        comment: "What Siri says once music is in the queue.")))
+            return .result(dialog: try await say(IntentDesk.open(session).queue(music, place)))
         }
     }
 
@@ -418,20 +387,7 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            let ids: [String]
-            if let music {
-                ids = try await desk.songs(of: music).compactMap(\.id)
-            } else {
-                ids = [try await desk.loadedMusic().current?.id].compactMap(\.self)
-            }
-            guard !ids.isEmpty else { throw IntentError.nothingFound }
-            try await desk.asking { try await $0.addToPlaylist(playlist.id, songIDs: ids) }
-            return .result(
-                dialog: say(
-                    String(
-                        localized: "Added to \(playlist.title).", bundle: .module,
-                        comment: "What Siri says once a song is in a playlist, with the playlist's name.")))
+            return .result(dialog: try await say(IntentDesk.open(session).add(music, to: playlist)))
         }
     }
 

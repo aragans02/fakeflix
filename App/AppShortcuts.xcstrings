@@ -1,6 +1,27 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Ask ${applicationName}" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ask ${applicationName}",
+              "Ask ${applicationName} something",
+              "Ask ${applicationName} to do something",
+              "Talk to ${applicationName}",
+              "Tell ${applicationName} something",
+              "Hey ${applicationName}",
+              "Search ${applicationName}",
+              "Search in ${applicationName}",
+              "Find something in ${applicationName}"
+            ]
+          }
+        }
+      }
+    },
     "Continue listening in ${applicationName}" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -12,7 +33,13 @@
               "Continue my audiobook in ${applicationName}",
               "Resume my book in ${applicationName}",
               "Carry on listening in ${applicationName}",
-              "Continue my book in ${applicationName}"
+              "Continue my book in ${applicationName}",
+              "Carry on with my book in ${applicationName}",
+              "Carry on with my audiobook in ${applicationName}",
+              "Play my book in ${applicationName}",
+              "Play my audiobook in ${applicationName}",
+              "Read my book in ${applicationName}",
+              "Continue reading in ${applicationName}"
             ]
           }
         }
@@ -28,7 +55,12 @@
               "Continue watching in ${applicationName}",
               "Continue watching on ${applicationName}",
               "Keep watching in ${applicationName}",
-              "Resume watching in ${applicationName}"
+              "Resume watching in ${applicationName}",
+              "Carry on watching in ${applicationName}",
+              "Carry on with my show in ${applicationName}",
+              "Continue my show in ${applicationName}",
+              "Continue my film in ${applicationName}",
+              "Continue my movie in ${applicationName}"
             ]
           }
         }
@@ -62,10 +94,12 @@
               "Listen to ${music} in ${applicationName}",
               "Listen to ${music} on ${applicationName}",
               "Play music by ${music} in ${applicationName}",
+              "Play songs by ${music} in ${applicationName}",
               "Play the music ${music} in ${applicationName}",
+              "Play the song ${music} in ${applicationName}",
+              "Play the artist ${music} in ${applicationName}",
               "Play the playlist ${music} in ${applicationName}",
-              "Play the album ${music} in ${applicationName}",
-              "Choose music in ${applicationName}"
+              "Play the album ${music} in ${applicationName}"
             ]
           }
         }
@@ -114,24 +148,9 @@
             "values" : [
               "Read ${book} in ${applicationName}",
               "Read me ${book} in ${applicationName}",
+              "Read ${book} on ${applicationName}",
               "Play the book ${book} in ${applicationName}",
-              "Play the audiobook ${book} in ${applicationName}",
-              "Play an audiobook in ${applicationName}"
-            ]
-          }
-        }
-      }
-    },
-    "Search ${applicationName}" : {
-      "extractionState" : "extracted_with_value",
-      "localizations" : {
-        "en" : {
-          "stringSet" : {
-            "state" : "translated",
-            "values" : [
-              "Search ${applicationName}",
-              "Search in ${applicationName}",
-              "Find something in ${applicationName}"
+              "Play the audiobook ${book} in ${applicationName}"
             ]
           }
         }
@@ -145,10 +164,14 @@
             "state" : "translated",
             "values" : [
               "Set a sleep timer in ${applicationName}",
+              "Set a sleep timer on ${applicationName}",
+              "Start a sleep timer in ${applicationName}",
               "Set the ${applicationName} sleep timer",
               "Set the ${applicationName} sleep timer to ${timer}",
               "Sleep timer ${timer} in ${applicationName}",
-              "Pause ${applicationName} in ${timer}"
+              "Pause ${applicationName} in ${timer}",
+              "Stop ${applicationName} in ${timer}",
+              "Turn off ${applicationName} in ${timer}"
             ]
           }
         }
@@ -162,12 +185,22 @@
             "state" : "translated",
             "values" : [
               "Shuffle my music in ${applicationName}",
+              "Shuffle my music on ${applicationName}",
               "Shuffle music in ${applicationName}",
+              "Shuffle my songs in ${applicationName}",
+              "Shuffle all my songs in ${applicationName}",
+              "Shuffle all my music in ${applicationName}",
               "Play my music in ${applicationName}",
+              "Play my music on ${applicationName}",
               "Play some music in ${applicationName}",
-              "Shuffle ${mix} in ${applicationName}",
-              "Start ${mix} in ${applicationName}",
-              "Put on ${mix} in ${applicationName}"
+              "Play some music on ${applicationName}",
+              "Play music in ${applicationName}",
+              "Play music on ${applicationName}",
+              "Play my songs in ${applicationName}",
+              "Put some music on in ${applicationName}",
+              "Put on some music in ${applicationName}",
+              "Use ${applicationName} to shuffle my music",
+              "Use ${applicationName} to play music"
             ]
           }
         }

@@ -213,7 +213,7 @@ public struct PlaylistEntityQuery: EntityStringQuery {
 }
 
 /// The music library as the queries read it.
-@MainActor private struct MusicShelf {
+@MainActor struct MusicShelf {
     /// The most of each kind that Siri and Shortcuts suggest.
     private static let suggestionLimit = 15
 

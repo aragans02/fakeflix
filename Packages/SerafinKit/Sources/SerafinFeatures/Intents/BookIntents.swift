@@ -49,11 +49,7 @@ import SerafinPlayback
 
         @MainActor public func perform() async throws -> some IntentResult {
             let desk = try await IntentDesk.open(session)
-            let book = try await desk.book(book.id)
-            let start = book.parts.first?.id.map { BookPlace(itemID: $0, ticks: 0, bookTicks: 0) }
-            try await desk.start { audio in
-                if fromStart, let start { audio.play(book: book, from: start) } else { audio.play(book: book) }
-            }
+            try await desk.play(desk.book(book.id), fromStart: fromStart)
             return .result()
         }
     }
@@ -89,14 +85,7 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            let audio = try desk.loadedBook()
-            guard let bookID = audio.bookID, let place = audio.bookPlace,
-                audio.journal.addBookmark(at: place, in: bookID, name: name ?? "") != nil
-            else { throw IntentError.notABook }
-            return .result(
-                dialog: say(
-                    String(localized: "Bookmark added.", bundle: .module, comment: "What Siri says when it's done.")))
+            return .result(dialog: try await say(IntentDesk.open(session).addBookmark(named: name ?? "")))
         }
     }
 
@@ -168,23 +157,8 @@ import SerafinPlayback
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            let left: Duration
-            let title: String
-            if book == nil, let audio = try? desk.loadedBook() {
-                left = audio.bookDuration - audio.bookPosition
-                title = audio.bookTitle ?? ""
-            } else {
-                let found: Audiobook
-                if let book { found = try await desk.book(book.id) } else { found = try await desk.latestBook() }
-                left = Ticks.duration((found.durationTicks ?? 0) - BookProgress(found).listenedTicks)
-                title = found.title
-            }
-            let minutes = Int(max(left, .zero).components.seconds / 60)
-            let words = String(
-                localized: "\(AudioTime.length(max(left, .zero))) left in \(title).", bundle: .module,
-                comment: "How much of a book is left: a length such as 4 hr 12 min, then the book's title.")
-            return .result(value: minutes, dialog: say(words))
+            let left = try await IntentDesk.open(session).timeLeft(in: book)
+            return .result(value: left.minutes, dialog: say(left.words))
         }
     }
 

@@ -2,7 +2,6 @@ import AppIntents
 import Foundation
 import JellyfinAPI
 import SerafinCore
-import SerafinDesign
 import SerafinPlayback
 
 /// What's playing, in words for Siri to say.
@@ -71,24 +70,7 @@ enum NowPlayingWords {
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult {
-            let desk = try await IntentDesk.open(session)
-            let video = desk.video
-            let isPlaying = if let video { video.state == .playing } else { try desk.audio.isPlaying }
-            let plays =
-                switch action {
-                case .play: true
-                case .pause: false
-                case .toggle: !isPlaying
-                }
-            guard plays != isPlaying else { return .result() }
-            if let video {
-                plays ? video.play() : video.pause()
-            } else if plays {
-                let audio = try await desk.loadedAudio()
-                try await desk.start { _ in audio.play() }
-            } else {
-                try desk.audio.pause()
-            }
+            try await IntentDesk.open(session).playOrPause(action)
             return .result()
         }
     }
@@ -120,8 +102,7 @@ enum NowPlayingWords {
                 requests.send(.nextEpisode)
                 return .result()
             }
-            let audio = try await desk.loadedAudio()
-            try await desk.start { _ in audio.next() }
+            try await desk.next()
             return .result()
         }
     }
@@ -143,13 +124,7 @@ enum NowPlayingWords {
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult {
-            let desk = try await IntentDesk.open(session)
-            if let video = desk.video {
-                await video.seek(to: .zero)
-                return .result()
-            }
-            let audio = try await desk.loadedAudio()
-            try await desk.start { _ in audio.previous() }
+            try await IntentDesk.open(session).previous()
             return .result()
         }
     }
@@ -193,13 +168,7 @@ enum NowPlayingWords {
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult {
-            let desk = try await IntentDesk.open(session)
-            let offset = Duration.seconds(direction == .forward ? seconds : -seconds)
-            if let video = desk.video {
-                await video.seek(to: video.elapsed + offset)
-            } else {
-                try await desk.loadedAudio().skip(by: offset)
-            }
+            try await IntentDesk.open(session).skip(seconds: direction == .forward ? seconds : -seconds)
             return .result()
         }
     }
@@ -235,17 +204,7 @@ enum NowPlayingWords {
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            if let video = desk.video {
-                let speeds = PlaybackSpeed.choices
-                let rate = min(max(Float(speed), speeds.first ?? 1), speeds.last ?? 1)
-                video.setRate(rate)
-                return .result(dialog: say(AudioTime.speed(rate)))
-            }
-            let limits = BookPreferences.rateLimits
-            let rate = min(max(Float(speed), limits.lowerBound), limits.upperBound)
-            try desk.loadedBook().setRate(rate)
-            return .result(dialog: say(AudioTime.speed(rate)))
+            return .result(dialog: try await say(IntentDesk.open(session).setSpeed(speed)))
         }
     }
 
@@ -292,32 +251,15 @@ enum NowPlayingWords {
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
             let desk = try await IntentDesk.open(session)
-            let audio = try desk.audio
-            if minutes == nil, timer == .off {
-                audio.setSleepTimer(minutes: nil)
-                return .result(
-                    dialog: say(
-                        String(
-                            localized: "Sleep timer off.", bundle: .module, comment: "What Siri says when it's done.")))
-            }
-            guard audio.isActive else { throw IntentError.nothingPlaying }
-            if minutes == nil, timer == .chapterEnd {
-                guard audio.kind == .audiobook else { throw IntentError.notABook }
-                audio.setSleepTimer(minutes: nil, atChapterEnd: true)
-                return .result(
-                    dialog: say(
-                        String(
-                            localized: "Fakeflix will pause at the end of the chapter.", bundle: .module,
-                            comment: "What Siri says when it's done.")))
-            }
-            let length = minutes ?? timer.minutes ?? 30
-            audio.setSleepTimer(minutes: length)
-            return .result(
-                dialog: say(
-                    String(
-                        localized: "Fakeflix will pause in \(AudioTime.length(.seconds(length * 60))).",
-                        bundle: .module,
-                        comment: "What Siri says once the sleep timer is set, with a length such as 30 min.")))
+            let words =
+                if let minutes = minutes ?? timer.minutes {
+                    try desk.sleep(minutes: minutes)
+                } else if timer == .chapterEnd {
+                    try desk.sleepAtChapterEnd()
+                } else {
+                    try desk.sleepOff()
+                }
+            return .result(dialog: say(words))
         }
     }
 
@@ -338,22 +280,7 @@ enum NowPlayingWords {
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            let words: String
-            if let item = desk.video?.item {
-                words = NowPlayingWords.video(title: item.name ?? "", series: item.seriesName)
-            } else {
-                let audio = try desk.audio
-                guard let current = audio.current else { throw IntentError.nothingPlaying }
-                if audio.kind == .audiobook {
-                    words = NowPlayingWords.book(
-                        title: audio.bookTitle ?? current.name ?? "", author: audio.bookAuthor,
-                        chapter: audio.currentChapter?.displayTitle)
-                } else {
-                    words = NowPlayingWords.song(
-                        title: current.name ?? "", artist: AudioEngine.artists(of: current), album: current.album)
-                }
-            }
+            let words = try await IntentDesk.open(session).whatsPlaying()
             return .result(value: words, dialog: say(words))
         }
     }
@@ -375,24 +302,7 @@ enum NowPlayingWords {
         public init() {}
 
         @MainActor public func perform() async throws -> some IntentResult & ProvidesDialog {
-            let desk = try await IntentDesk.open(session)
-            let audio = try await desk.loadedAudio()
-            guard let current = audio.current, let id = current.id else { throw IntentError.nothingPlaying }
-            if audio.kind == .audiobook {
-                guard let bookID = audio.bookID, let place = audio.bookPlace,
-                    audio.journal.addBookmark(at: place, in: bookID) != nil
-                else { throw IntentError.notABook }
-                return .result(
-                    dialog: say(
-                        String(localized: "Bookmark added.", bundle: .module, comment: "What Siri says when it's done.")
-                    ))
-            }
-            try await desk.setFavourite(true, id: id)
-            return .result(
-                dialog: say(
-                    String(
-                        localized: "\(current.name ?? "") is in your favourites.", bundle: .module,
-                        comment: "What Siri says once a song, movie or show is a favourite.")))
+            return .result(dialog: try await say(IntentDesk.open(session).keepMoment()))
         }
     }
 
