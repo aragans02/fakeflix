@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import JellyfinAPI
+import MediaPlayer
 import SerafinCore
 import Testing
 
@@ -215,4 +216,116 @@ import Testing
         #expect(heard == expected)
         #expect(heard[0] != wave)
     }
+
+    @Test func aBadSampleDoesNotSilenceTheRestOfTheSong() {
+        EqualiserProcessor.setGains([6, 4, 1, 0, 0, 0])
+        defer { EqualiserProcessor.setGains(nil) }
+        let wave = (0..<256).map { sin(Float($0) * 0.05) }
+        let processor = EqualiserProcessor()
+        processor.prepare(format(44_100))
+        var bad = wave
+        bad[100] = .nan
+        #expect(run(processor, bad).allSatisfy(\.isFinite))
+        let after = run(processor, wave)
+        #expect(after.allSatisfy(\.isFinite))
+        #expect(after.contains { $0 != 0 })
+    }
+
+    @Test func onlyBuffersWithSoundCount() {
+        let processor = EqualiserProcessor()
+        processor.prepare(format(44_100))
+        _ = run(processor, Array(repeating: 0, count: 64))
+        #expect(processor.buffersHeard == 0)
+        _ = run(processor, Array(repeating: 0.5, count: 64))
+        #expect(processor.buffersHeard == 1)
+    }
 }
+
+/// When the player puts right a silent song or the Lock Screen's clock.
+@Suite struct PlaybackWatchTests {
+    @Test func aSongThatMovesOnWithoutASoundIsNoticed() {
+        var watch = SilenceWatch()
+        var silent = (0...7).map { watch.isSilent(at: .milliseconds($0 * 500), buffersHeard: 5, isPlaying: true) }
+        #expect(!silent.contains(true))
+        #expect(watch.isSilent(at: .seconds(4), buffersHeard: 5, isPlaying: true))
+        // Sound, a pause or a jump back starts the count again.
+        silent = [
+            watch.isSilent(at: .milliseconds(4500), buffersHeard: 6, isPlaying: true),
+            watch.isSilent(at: .seconds(9), buffersHeard: 6, isPlaying: false),
+            watch.isSilent(at: .seconds(10), buffersHeard: 6, isPlaying: true),
+            watch.isSilent(at: .seconds(2), buffersHeard: 6, isPlaying: true),
+        ]
+        #expect(!silent.contains(true))
+    }
+
+    @Test func theLockScreensClockIsSetAgainOnlyWhenItsWrong() {
+        let start = ContinuousClock.now
+        func clock(_ seconds: Double, rate: Float = 1, length: Double = 200, after: Double = 0) -> PublishedClock {
+            PublishedClock(itemID: "a", seconds: seconds, length: length, rate: rate, at: start + .seconds(after))
+        }
+        #expect(clock(10).agrees(with: clock(40.4, after: 30)))
+        #expect(!clock(10).agrees(with: clock(25, after: 30)))
+        #expect(!clock(10).agrees(with: clock(10, rate: 0)))
+        #expect(!clock(10, length: 0).agrees(with: clock(10)))
+        #expect(clock(10, rate: 0).agrees(with: clock(10, rate: 0, after: 30)))
+    }
+}
+
+#if canImport(UIKit)
+    /// What the Lock Screen is told while songs from the device really play, one after the other.
+    @Suite(.serialized) @MainActor struct LockScreenClockTests {
+        /// A quiet tone, forty seconds long.
+        private func tone() throws -> URL {
+            let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
+            let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+            let file = try AVAudioFile(forWriting: url, settings: format.settings)
+            let second = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+            second.frameLength = 44_100
+            let channels = try #require(second.floatChannelData)
+            for channel in 0..<2 {
+                for frame in 0..<44_100 { channels[channel][frame] = sin(Float(frame) * 0.05) * 0.1 }
+            }
+            for _ in 0..<40 { try file.write(from: second) }
+            return url
+        }
+
+        private func wait(_ seconds: Int, until isDone: () -> Bool) async {
+            for _ in 0..<(seconds * 10) where !isDone() { try? await Task.sleep(for: .milliseconds(100)) }
+        }
+
+        @Test func theSeekBarKeepsItsTimeAndLengthFromSongToSong() async throws {
+            let file = try tone()
+            defer { try? FileManager.default.removeItem(at: file) }
+            let audio = AudioEngine(
+                client: try stubClient(on: "clock.example.com"), userID: UUID().uuidString, artwork: nil)
+            defer { audio.stop() }
+            audio.localFile = { _ in file }
+            let songs = (1...2).map {
+                BaseItemDto(
+                    id: String(format: "%032x", $0), name: "Song \($0)", runTimeTicks: 400_000_000, type: .audio)
+            }
+            func shown(_ key: String) -> Double? { audio.lockScreenInfo?[key] as? Double }
+            let elapsed = MPNowPlayingInfoPropertyElapsedPlaybackTime
+            let rate = MPNowPlayingInfoPropertyPlaybackRate
+
+            audio.play(songs: songs)
+            await wait(20) { shown(rate) == 1 }
+            #expect(shown(rate) == 1)
+            #expect(shown(MPMediaItemPropertyPlaybackDuration) == 40)
+            #expect(shown(elapsed) != nil)
+
+            await audio.seek(to: .seconds(36))
+            #expect((shown(elapsed) ?? 0) >= 36)
+            await wait(30) { audio.index == 1 && shown(rate) == 1 }
+            #expect(audio.lockScreenInfo?[MPMediaItemPropertyTitle] as? String == "Song 2")
+            #expect(shown(rate) == 1)
+            #expect(shown(MPMediaItemPropertyPlaybackDuration) == 40)
+            #expect((shown(elapsed) ?? 99) < 10)
+
+            audio.pause()
+            #expect(shown(rate) == 0)
+            audio.stop()
+            #expect(audio.lockScreenInfo == nil)
+        }
+    }
+#endif

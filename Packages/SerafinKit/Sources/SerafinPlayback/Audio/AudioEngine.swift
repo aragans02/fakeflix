@@ -100,7 +100,9 @@ public enum AudioFailure: Sendable, Hashable {
     /// The book's chapters across all its parts, in order. Empty for music.
     public private(set) var chapters: [AudioChapter] = []
     /// Whether it's playing, rather than paused or stopped.
-    public private(set) var isPlaying = false
+    public private(set) var isPlaying = false {
+        didSet { PlaybackAudioSession.musicIsPlaying(isPlaying) }
+    }
     /// Whether it's waiting for the stream.
     public private(set) var isBuffering = false
     /// Where playback is in the current item.
@@ -254,8 +256,24 @@ public enum AudioFailure: Sendable, Hashable {
     /// Waits to see whether a player that stopped by itself stays that way.
     @ObservationIgnored private var pauseWatch: Task<Void, Never>?
     @ObservationIgnored private var systemWatches: [any NSObjectProtocol] = []
+    /// Takes the device's audio before the player starts, so it never runs without being heard.
+    @ObservationIgnored private var activation: Task<Void, Never>?
+    /// The equaliser's filters on each song loaded.
+    @ObservationIgnored private var filters: [ObjectIdentifier: Filter] = [:]
+
+    /// The equaliser's filters on one song, and how long they've let nothing through.
+    private struct Filter {
+        let item: AVPlayerItem
+        let processor: EqualiserProcessor
+        /// Whether these replaced filters that had gone silent.
+        let isReplacement: Bool
+        var watch = SilenceWatch()
+    }
+
     #if canImport(UIKit)
         @ObservationIgnored private var nowPlaying: MPNowPlayingSession?
+        /// Where the clock on the Lock Screen was last set.
+        @ObservationIgnored private var published: PublishedClock?
         /// The covers of what's playing and what follows, by ``Artwork/pictureID(_:of:)``.
         @ObservationIgnored private var covers: [String: MPMediaItemArtwork] = [:]
         @ObservationIgnored private var coverTasks: [String: Task<Void, Never>] = [:]
@@ -286,6 +304,7 @@ public enum AudioFailure: Sendable, Hashable {
             timeObservers.append(observer)
         }
         watchSystemAudio()
+        watchEqualiser()
     }
 
     /// Takes the account's new connection after its server moved to another address. What plays carries on for as
@@ -335,6 +354,20 @@ public enum AudioFailure: Sendable, Hashable {
                     MainActor.assumeIsolated {
                         guard let self, self.isPlaying else { return }
                         self.pause()
+                    }
+                })
+            // iOS's audio system started again, after which what was loaded plays nothing.
+            systemWatches.append(
+                centre.addObserver(
+                    forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.player.currentItem != nil, self.pendingStart == nil, !self.hasEnded else {
+                            return
+                        }
+                        self.load(
+                            index: self.index, at: self.position, autoplay: self.isPlaying,
+                            converting: self.isConverting)
                     }
                 })
             // The song's name or cover may have changed on the server while the app was away.
@@ -557,6 +590,7 @@ public enum AudioFailure: Sendable, Hashable {
         pendingStart = nil
         readinessWatch?.cancel()
         settleSeeks()
+        stopStarting()
         player.pause()
         player.replaceCurrentItem(with: nil)
         failure = nil
@@ -707,14 +741,37 @@ public enum AudioFailure: Sendable, Hashable {
             return load(index: index, at: from.position, autoplay: true)
         }
         if from.position != position { Task { await seek(to: from.position) } }
-        Task { await activateSession() }
-        player.playImmediately(atRate: kind == .audiobook ? rate : 1)
         isPlaying = true
         lastMovement = .now
+        startPlayer()
         report(force: true)
     }
 
+    /// Starts the player once the device's audio is ours. Started before that, as to AirPods still being connected or
+    /// just after a call, it can run with nothing to be heard. When the audio can't be had, that's a pause.
+    private func startPlayer() {
+        activation?.cancel()
+        let item = player.currentItem
+        activation = Task { [weak self] in
+            let isReady = await self?.activateSession() ?? false
+            guard let self, !Task.isCancelled else { return }
+            self.activation = nil
+            guard self.isPlaying, self.pendingStart == nil, self.player.currentItem === item else { return }
+            guard isReady else { return self.pause() }
+            self.lastMovement = .now
+            self.player.playImmediately(atRate: self.kind == .audiobook ? self.rate : 1)
+            self.updateNowPlaying()
+        }
+    }
+
+    /// Gives up on a start still waiting for the device's audio.
+    private func stopStarting() {
+        activation?.cancel()
+        activation = nil
+    }
+
     public func pause() {
+        stopStarting()
         finishFade()
         player.pause()
         if isPlaying { pausedAt = .now }
@@ -722,6 +779,7 @@ public enum AudioFailure: Sendable, Hashable {
         wasInterrupted = false
         // The clock that says whether it's waiting stops while paused.
         if !isFindingPlace, pendingStart == nil { isBuffering = false }
+        updateNowPlaying()
         report(force: true)
     }
 
@@ -816,6 +874,7 @@ public enum AudioFailure: Sendable, Hashable {
         seekNumber += 1
         let number = seekNumber
         landedSeek = 0
+        updateNowPlaying()
         Task { [weak self, player] in
             _ = await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
             if let self, self.seekNumber == number { self.landedSeek = number }
@@ -833,6 +892,7 @@ public enum AudioFailure: Sendable, Hashable {
             }
         }
         lastMovement = .now
+        updateNowPlaying()
         report(force: true)
     }
 
@@ -876,7 +936,7 @@ public enum AudioFailure: Sendable, Hashable {
         self.rate = rate
         if remember { UserDefaults.standard.set(rate, forKey: Self.rateKey) }
         player.defaultRate = kind == .audiobook ? rate : 1
-        if isPlaying, pendingStart == nil { player.rate = kind == .audiobook ? rate : 1 }
+        if isPlaying, pendingStart == nil, activation == nil { player.rate = kind == .audiobook ? rate : 1 }
         updateNowPlaying()
     }
 
@@ -909,8 +969,14 @@ public enum AudioFailure: Sendable, Hashable {
         readinessWatch?.cancel()
         settleSeeks()
         clearUpNext()
+        stopStarting()
         player.pause()
         player.replaceCurrentItem(with: nil)
+        filters = [:]
+        #if canImport(UIKit)
+            nowPlaying?.nowPlayingInfoCenter.nowPlayingInfo = nil
+            published = nil
+        #endif
         if let endWatch { NotificationCenter.default.removeObserver(endWatch) }
         endWatch = nil
         setSleepTimer(minutes: nil)
@@ -953,6 +1019,7 @@ public enum AudioFailure: Sendable, Hashable {
         pendingStart = nil
         readinessWatch?.cancel()
         settleSeeks()
+        stopStarting()
         forgetPause()
         failure = nil
         hasEnded = false
@@ -975,12 +1042,11 @@ public enum AudioFailure: Sendable, Hashable {
             isPlaying = false
             isBuffering = false
             failure = .unplayable
+            updateNowPlaying()
             return
         }
         let (item, session) = made
         player.volume = volumeLevel
-        // Named before it's on, so Now Playing never shows the last song's name or cover for this one.
-        describe(item, as: newIndex)
         player.replaceCurrentItem(with: item)
         attachEqualiser(to: item)
         watchEnd(of: item)
@@ -1106,7 +1172,6 @@ public enum AudioFailure: Sendable, Hashable {
         standby.replaceCurrentItem(with: item)
         attachEqualiser(to: item)
         upNext = UpNext(index: following, id: id, item: item, session: session)
-        describe(item, as: following)
         loadArtwork(for: queue[following])
     }
 
@@ -1126,6 +1191,7 @@ public enum AudioFailure: Sendable, Hashable {
     private func promote(fadingOver seconds: Int) {
         guard let upNext else { return }
         self.upNext = nil
+        stopStarting()
         let outgoing = player
         endReport(at: position)
         recovery?.cancel()
@@ -1141,14 +1207,6 @@ public enum AudioFailure: Sendable, Hashable {
         active = 1 - active
         failure = nil
         index = upNext.index
-        describe(upNext.item, as: index)
-        #if canImport(UIKit)
-            if let nowPlaying {
-                // In this order, so the session always has a player: without one, Now Playing can blink or close.
-                nowPlaying.addPlayer(player)
-                nowPlaying.removePlayer(outgoing)
-            }
-        #endif
         listenCounted = false
         position = .zero
         duration = Self.runTime(of: queue[index])
@@ -1268,17 +1326,62 @@ public enum AudioFailure: Sendable, Hashable {
         return components?.url
     }
 
-    /// Runs music through the equaliser once the item's audio track is known. Books play as they are.
-    private func attachEqualiser(to item: AVPlayerItem) {
-        guard kind == .music else { return }
+    /// Runs music through the equaliser once the item's audio track is known. Books play as they are, and so does
+    /// music while the equaliser is off: iOS can fall silent or crackle with filters on two players at once, which is
+    /// how songs follow each other here, so they're only there when they're wanted.
+    private func attachEqualiser(to item: AVPlayerItem, replacing: Bool = false) {
+        guard kind == .music, Equaliser.shared.isOn else { return }
         let asset = item.asset
         Task { [weak self] in
-            guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
-                let mix = Equaliser.audioMix(for: track),
-                self?.players.contains(where: { $0.currentItem === item }) == true
+            guard let track = try? await asset.loadTracks(withMediaType: .audio).first, let self,
+                self.players.contains(where: { $0.currentItem === item }), Equaliser.shared.isOn,
+                replacing || item.audioMix == nil, let made = Equaliser.audioMix(for: track)
             else { return }
-            item.audioMix = mix
+            item.audioMix = made.mix
+            self.filters = self.filters.filter { _, filter in
+                self.players.contains { $0.currentItem === filter.item }
+            }
+            self.filters[ObjectIdentifier(item)] = Filter(
+                item: item, processor: made.processor, isReplacement: replacing)
         }
+    }
+
+    /// Puts the equaliser on the songs loaded when it's turned on, and takes it off when it's turned off.
+    private func watchEqualiser() {
+        withObservationTracking {
+            _ = Equaliser.shared.isOn
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                for item in self.players.compactMap(\.currentItem) {
+                    if Equaliser.shared.isOn {
+                        self.attachEqualiser(to: item)
+                    } else {
+                        self.removeEqualiser(from: item)
+                    }
+                }
+                self.watchEqualiser()
+            }
+        }
+    }
+
+    private func removeEqualiser(from item: AVPlayerItem) {
+        filters[ObjectIdentifier(item)] = nil
+        if item.audioMix != nil { item.audioMix = nil }
+    }
+
+    /// Notices a song that moves on while its filters let nothing through. They're made again the first time; if that
+    /// doesn't bring the sound back, the song plays without them.
+    private func checkForSilence() {
+        guard let item = player.currentItem, var filter = filters[ObjectIdentifier(item)] else { return }
+        let isSilent = filter.watch.isSilent(
+            at: position, buffersHeard: filter.processor.buffersHeard,
+            isPlaying: isPlaying && !isSeeking && player.timeControlStatus == .playing)
+        filters[ObjectIdentifier(item)] = filter
+        guard isSilent else { return }
+        Self.logger.error("Equaliser went silent; again: \(filter.isReplacement, privacy: .public)")
+        removeEqualiser(from: item)
+        if !filter.isReplacement { attachEqualiser(to: item, replacing: true) }
     }
 
     private func watchEnd(of item: AVPlayerItem) {
@@ -1342,6 +1445,7 @@ public enum AudioFailure: Sendable, Hashable {
             isPlaying = false
             isBuffering = false
             position = duration
+            updateNowPlaying()
             if kind == .audiobook {
                 setSleepTimer(minutes: nil)
                 // Heard to the end: the next listen starts from the beginning.
@@ -1395,7 +1499,8 @@ public enum AudioFailure: Sendable, Hashable {
             streamTimedOut()
             return
         }
-        if isPlaying, player.timeControlStatus == .paused, !isSeeking { watchPause() }
+        checkForSilence()
+        if isPlaying, player.timeControlStatus == .paused, !isSeeking, activation == nil { watchPause() }
         if let chapter = currentChapter, chapter.id != lastChapterID {
             if sleepsAtChapterEnd, lastChapterID != nil {
                 sleepsAtChapterEnd = false
@@ -1405,6 +1510,7 @@ public enum AudioFailure: Sendable, Hashable {
             updateNowPlaying()
         }
         if isPlaying, !isBuffering, !isSeeking, let bookID, let bookPlace { journal.heard(bookID, at: bookPlace) }
+        keepClockRight()
         report(force: false)
     }
 
@@ -1418,7 +1524,7 @@ public enum AudioFailure: Sendable, Hashable {
             self.pauseWatch = nil
             guard self.isPlaying, self.player.currentItem === item, item.error == nil,
                 self.player.timeControlStatus == .paused, self.pendingStart == nil, self.recovery == nil,
-                !self.hasEnded, !self.isSeeking
+                !self.hasEnded, !self.isSeeking, self.activation == nil
             else { return }
             self.pause()
         }
@@ -1673,20 +1779,44 @@ public enum AudioFailure: Sendable, Hashable {
         Ticks.duration(item?.runTimeTicks ?? 0)
     }
 
-    private func activateSession() async {
+    /// Takes the device's audio, and returns whether it's ours. Just after a call it can take a moment.
+    private func activateSession() async -> Bool {
         #if canImport(UIKit)
             let mode: AVAudioSession.Mode = kind == .audiobook ? .spokenAudio : .default
-            await PlaybackAudioSession.onSessionQueue {
-                do {
+            for attempt in 0..<3 {
+                if attempt > 0 { try? await Task.sleep(for: .milliseconds(400)) }
+                if Task.isCancelled { return false }
+                let isActive = await PlaybackAudioSession.onSessionQueue {
+                    let logger = Logger(serafinCategory: "audio")
                     let session = AVAudioSession.sharedInstance()
-                    try session.setCategory(.playback, mode: mode, policy: .longFormAudio)
-                    try session.setActive(true)
-                } catch {
-                    Logger(serafinCategory: "audio").error(
-                        "Could not start the audio session: \(error.localizedDescription, privacy: .public)")
+                    // Only when it's different: setting it again can move the sound to another output mid-song.
+                    if session.category != .playback || session.mode != mode
+                        || session.routeSharingPolicy != .longFormAudio
+                        || session.categoryOptions.contains(.mixWithOthers)
+                    {
+                        do {
+                            try session.setCategory(.playback, mode: mode, policy: .longFormAudio)
+                        } catch {
+                            logger.error(
+                                "Could not set the audio category: \(error.localizedDescription, privacy: .public)")
+                        }
+                    }
+                    do {
+                        try session.setActive(true)
+                        return true
+                    } catch {
+                        logger.error(
+                            "Could not start the audio session: \(error.localizedDescription, privacy: .public)")
+                        return false
+                    }
                 }
+                guard isActive else { continue }
+                Self.becomeActive(nowPlayingSession())
+                return true
             }
-            Self.becomeActive(nowPlayingSession())
+            return false
+        #else
+            return true
         #endif
     }
 
@@ -1714,7 +1844,6 @@ public enum AudioFailure: Sendable, Hashable {
                     self.covers[id] = Self.artwork(of: image)
                     self.coverTasks[id] = nil
                     self.updateNowPlaying()
-                    if let upNext = self.upNext { self.describe(upNext.item, as: upNext.index) }
                     return
                 }
                 if !Task.isCancelled { self?.coverTasks[id] = nil }
@@ -1733,21 +1862,55 @@ public enum AudioFailure: Sendable, Hashable {
         #endif
     }
 
-    /// Tells Now Playing what's on, on the Lock Screen, in Control Center and in the car.
+    /// Tells Now Playing what's on and where it is, on the Lock Screen, in Control Center and in the car.
+    ///
+    /// The engine sets the clock itself. The system can read it from a player instead, but songs here take turns on
+    /// two players, and it can lose the time and length when they swap, which leaves dashes and an empty bar.
     private func updateNowPlaying() {
         #if canImport(UIKit)
-            guard isActive, let playerItem = player.currentItem else { return }
-            describe(playerItem, as: index)
+            guard isActive, nowPlaying != nil || player.currentItem != nil else { return }
             configureCommands()
+            guard var info = nowPlayingDetails(at: index) else { return }
+            let clock = clockNow()
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = clock.seconds
+            info[MPNowPlayingInfoPropertyPlaybackRate] = Double(clock.rate)
+            if clock.length > 0 { info[MPMediaItemPropertyPlaybackDuration] = clock.length }
+            published = clock
+            nowPlayingSession().nowPlayingInfoCenter.nowPlayingInfo = info
         #endif
     }
 
-    /// Gives a player item the details that Now Playing shows while it's on: those of the queue's item at `place`.
-    private func describe(_ playerItem: AVPlayerItem, as place: Int) {
+    /// Sets the Lock Screen's clock again when it no longer agrees with the player, as when a stream starts or stops
+    /// to wait. In between, the system moves it along by itself.
+    private func keepClockRight() {
         #if canImport(UIKit)
-            guard let item = queue[safe: place] else { return }
+            if published?.agrees(with: clockNow()) != true { updateNowPlaying() }
+        #endif
+    }
+
+    /// The clock as it should be on the Lock Screen. It stands still while the player waits for the stream.
+    private func clockNow() -> PublishedClock {
+        let isMoving = isPlaying && pendingStart == nil && activation == nil && player.timeControlStatus == .playing
+        return PublishedClock(
+            itemID: current?.id, seconds: Self.seconds(position), length: Self.seconds(duration),
+            rate: isMoving ? player.rate : 0, at: .now)
+    }
+
+    private static func seconds(_ duration: Duration) -> Double {
+        Double(Ticks.from(duration)) / Double(Ticks.perSecond)
+    }
+
+    #if canImport(UIKit)
+        /// What the Lock Screen was last told.
+        var lockScreenInfo: [String: Any]? { nowPlaying?.nowPlayingInfoCenter.nowPlayingInfo }
+
+        /// What Now Playing shows for the queue's item at `place`, all but its clock.
+        private func nowPlayingDetails(at place: Int) -> [String: Any]? {
+            guard let item = queue[safe: place] else { return nil }
             var info: [String: Any] = [
-                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue
+                MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+                MPNowPlayingInfoPropertyIsLiveStream: false,
+                MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
             ]
             // What tells one item from the next, so a new song is never taken for a change to the last one.
             if let id = item.id {
@@ -1767,20 +1930,16 @@ public enum AudioFailure: Sendable, Hashable {
                 info[MPMediaItemPropertyTitle] = currentChapter?.title ?? bookTitle ?? item.name ?? ""
                 info[MPMediaItemPropertyArtist] = bookAuthor ?? ""
                 info[MPMediaItemPropertyAlbumTitle] = bookTitle ?? ""
-                info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = rate
+                info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = Double(rate)
                 if let chapter = currentChapter, let number = chapters.firstIndex(of: chapter) {
                     info[MPNowPlayingInfoPropertyChapterNumber] = number
                     info[MPNowPlayingInfoPropertyChapterCount] = chapters.count
                 }
             }
-            let length = place == index && duration > .zero ? duration : Self.runTime(of: item)
-            if length > .zero {
-                info[MPMediaItemPropertyPlaybackDuration] = Double(Ticks.from(length)) / Double(Ticks.perSecond)
-            }
             info[MPMediaItemPropertyArtwork] = Self.coverID(item).flatMap { covers[$0] }
-            playerItem.nowPlayingInfo = info
-        #endif
-    }
+            return info
+        }
+    #endif
 
     /// Who sings a song: everyone the song itself names, or else its album's artist. A song on a compilation has its
     /// own artists rather than "Various Artists".
@@ -1833,8 +1992,9 @@ public enum AudioFailure: Sendable, Hashable {
 
         private func nowPlayingSession() -> MPNowPlayingSession {
             if let nowPlaying { return nowPlaying }
-            let session = MPNowPlayingSession(players: [player])
-            session.automaticallyPublishesNowPlayingInfo = true
+            // Both players, for good: one that plays outside the session has the system show that one instead.
+            let session = MPNowPlayingSession(players: players)
+            session.automaticallyPublishesNowPlayingInfo = false
             let commands = session.remoteCommandCenter
             commands.playCommand.addTarget { @Sendable [weak self] _ in
                 Task { @MainActor in self?.play() }
@@ -1939,6 +2099,37 @@ public enum AudioFailure: Sendable, Hashable {
     /// Shows whether the song is a favourite after that has changed anywhere in the app.
     public func favouritesChanged() {
         updateNowPlaying()
+    }
+}
+
+/// Where the Lock Screen's clock was set, and how fast it has moved since.
+struct PublishedClock {
+    let itemID: String?
+    let seconds: Double
+    let length: Double
+    let rate: Float
+    let at: ContinuousClock.Instant
+
+    /// Whether this clock, left to run, shows what `now` says, to within a second.
+    func agrees(with now: PublishedClock) -> Bool {
+        guard itemID == now.itemID, rate == now.rate, abs(length - now.length) < 0.5 else { return false }
+        let elapsed = (now.at - at) / .seconds(1)
+        return abs(seconds + elapsed * Double(rate) - now.seconds) < 1
+    }
+}
+
+/// Notices when a song moves on for four seconds while nothing is heard of it.
+struct SilenceWatch {
+    private var buffersHeard = -1
+    private var since: Duration?
+
+    mutating func isSilent(at position: Duration, buffersHeard heard: Int, isPlaying: Bool) -> Bool {
+        guard isPlaying, heard == buffersHeard, let since, position >= since else {
+            buffersHeard = heard
+            since = isPlaying ? position : nil
+            return false
+        }
+        return position - since >= .seconds(4)
     }
 }
 

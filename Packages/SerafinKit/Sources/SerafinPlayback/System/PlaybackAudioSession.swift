@@ -42,11 +42,23 @@ enum PlaybackAudioSession {
         held.withLock { $0 = hold }
     }
 
-    /// Gives audio back to other apps, returning once the session has ended or has failed to. During a Jam it stays.
+    /// Whether the app's own music or a book is playing. A video that has closed gives the audio back only once the
+    /// server has heard about it, and by then music may have started, which would play on without a sound.
+    private static let isMusicPlaying = Mutex(false)
+
+    static func musicIsPlaying(_ playing: Bool) {
+        isMusicPlaying.withLock { $0 = playing }
+    }
+
+    /// Whether the audio may go back to other apps now.
+    static var canEnd: Bool { !held.withLock { $0 } && !isMusicPlaying.withLock { $0 } }
+
+    /// Gives audio back to other apps, returning once the session has ended or has failed to. During a Jam it stays,
+    /// and while music plays.
     static func deactivate() async {
         #if canImport(UIKit)
-            guard !held.withLock({ $0 }) else { return }
             await onSessionQueue {
+                guard canEnd else { return }
                 do {
                     try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
                 } catch {
