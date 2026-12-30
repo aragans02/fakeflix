@@ -129,8 +129,8 @@ public actor TallCovers {
                     AVVideoTransferFunctionKey: AVVideoTransferFunction_IEC_sRGB,
                     AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
                 ],
-                // Room for one sharp first frame. The rest repeat it, so the file stays small, and a single key frame
-                // means its sharpness never changes.
+                // Room for one sharp first frame. The rest repeat it, so the file stays small. With a single key frame,
+                // its sharpness changes, by very little, only where the video starts again.
                 AVVideoCompressionPropertiesKey: [
                     AVVideoAverageBitRateKey: 12_000_000,
                     AVVideoMaxKeyFrameIntervalKey: seconds * framesPerSecond,
