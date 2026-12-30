@@ -290,6 +290,7 @@ import SwiftUI
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
         @Environment(\.artwork) private var artwork
         @Environment(\.scenePhase) private var scenePhase
+        @AppStorage(HabitStore.learningKey) private var isLearning = true
         @State private var views: Loadable<[BaseItemDto]> = .loading
 
         var body: some View {
@@ -343,6 +344,16 @@ import SwiftUI
                     guard phase == .active, model.isFromEarlier, viewID != nil, !musicIsOffline, !model.isOffline
                     else { return }
                     Task { await model.load(viewID, library: library, force: true, quick: true) }
+                }
+                // Settings opens over this tab, so what was learnt comes and goes behind it.
+                .onChange(of: isLearning) {
+                    Task {
+                        if musicIsOffline || model.isOffline {
+                            await model.loadOffline(downloads, library: library)
+                        } else if viewID != nil {
+                            await model.load(viewID, library: library, force: true, quick: true)
+                        }
+                    }
                 }
                 // A new download shows on the home while offline.
                 .onChange(of: downloads?.songs.count) {
@@ -541,6 +552,7 @@ import SwiftUI
         /// With no connection or no server, why, shown in a small marker over the rows made from the downloads.
         var offlineNotice: String? = nil
         var retry: (() -> Void)? = nil
+        @AppStorage(HabitStore.learningKey) private var isLearning = true
         @Environment(MusicHomeModel.self) private var model
         @Environment(AppSession.self) private var session: AppSession?
 
@@ -590,7 +602,7 @@ import SwiftUI
                 ? String(localized: "Made For You", bundle: .module, comment: "Home row of personal mixes.")
                 : String(localized: "Made For \(name)", bundle: .module, comment: "Home row of a listener's mixes.")
             return CardRow(title: title) {
-                if let mix = model.momentMix { BigMixCard(mix: mix) }
+                if isLearning, let mix = model.momentMix { BigMixCard(mix: mix) }
                 DJCard(viewID: viewID)
                 if let onRepeat = model.onRepeat {
                     AudioLink(AudioRoute.playlist(onRepeat)) {
@@ -609,7 +621,9 @@ import SwiftUI
 
     /// Up to eight shortcuts in two columns: On Repeat, favourites, mixes, playlists and recent albums.
     private struct QuickGrid: View {
+        @AppStorage(HabitStore.learningKey) private var isLearning = true
         @Environment(MusicHomeModel.self) private var model
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
         private struct Tile: Identifiable {
             let id: String
@@ -628,8 +642,8 @@ import SwiftUI
                 Tile(
                     id: "favourites", title: MusicSection.favourites.title, route: .musicSection(.favourites),
                     cover: AnyView(FavouritesCover())))
-            var mixes = ([model.momentMix].compactMap { $0 } + model.artistMixes).makeIterator()
-            var playlists = model.playlistsForNow.makeIterator()
+            var mixes = ([isLearning ? model.momentMix : nil].compactMap { $0 } + model.artistMixes).makeIterator()
+            var playlists = (isLearning ? model.playlistsForNow : model.playlists).makeIterator()
             var albums = model.recentlyPlayed.makeIterator()
             // Mix, playlist and album in turn, so the grid holds a little of each.
             while tiles.count < 8 {
@@ -658,9 +672,13 @@ import SwiftUI
         }
 
         var body: some View {
-            let tiles = tiles
+            // The largest text needs a tile's whole width for its name, so there's one column of fewer tiles.
+            let isLarge = dynamicTypeSize.isAccessibilitySize
+            let tiles = isLarge ? Array(tiles.prefix(4)) : tiles
             if tiles.count >= 2 {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: isLarge ? 1 : 2), spacing: 8
+                ) {
                     ForEach(tiles) { tile in
                         AudioLink(tile.route) {
                             HStack(spacing: 10) {
@@ -672,7 +690,8 @@ import SwiftUI
                                     .multilineTextAlignment(.leading)
                                 Spacer(minLength: 4)
                             }
-                            .frame(height: 56)
+                            .padding(.vertical, isLarge ? 4 : 0)
+                            .frame(minHeight: 56, maxHeight: isLarge ? nil : 56)
                             .background(Color.primary.opacity(0.08))
                             .clipShape(.rect(cornerRadius: 6, style: .continuous))
                             .contentShape(.rect)

@@ -299,7 +299,9 @@ public struct HeroPage<Menu: View>: View {
                     .fadesBeforeTopSafeArea(safeAreaTop)
                 Text(item.metadata(includesSeries: logo != nil))
                     .typography(.cardTitle)
-                    .foregroundStyle(.textSecondary)
+                    // Larger text reaches further up, where the artwork has hardly faded and grey is lost on it.
+                    .foregroundStyle(dynamicTypeSize.isAccessibilitySize ? .textPrimary : .textSecondary)
+                    .shadow(color: .background.opacity(dynamicTypeSize.isAccessibilitySize ? 0.9 : 0), radius: 6)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                     .fadesBeforeTopSafeArea(safeAreaTop)
                 if !dynamicTypeSize.isAccessibilitySize, let overview = item.card.overview, !overview.isEmpty {
