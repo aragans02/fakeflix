@@ -30,6 +30,10 @@ public struct MediaRow<Item: Identifiable, Card: View>: View {
     private let card: (Item) -> Card
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if targetEnvironment(macCatalyst)
+        @State private var position = ScrollPosition()
+        @State private var place = RowPlace()
+    #endif
 
     /// Creates a row.
     ///
@@ -55,8 +59,16 @@ public struct MediaRow<Item: Identifiable, Card: View>: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            RowHeader(title, seeAll: seeAll)
-                .padding(.horizontal, Spacing.medium)
+            HStack {
+                RowHeader(title, seeAll: seeAll)
+                #if targetEnvironment(macCatalyst)
+                    Spacer()
+                    if place.overflows {
+                        RowArrows(place: place) { position.scrollTo(x: $0) }
+                    }
+                #endif
+            }
+            .padding(.horizontal, Spacing.page)
             ScrollView(.horizontal) {
                 // An eager stack: rows hold tens of cards, and a lazy stack would size the row from the first few
                 // cards and clip a taller title further along.
@@ -68,9 +80,23 @@ public struct MediaRow<Item: Identifiable, Card: View>: View {
                 }
                 .scrollTargetLayout()
             }
-            .contentMargins(.horizontal, Spacing.medium, for: .scrollContent)
+            .contentMargins(.horizontal, Spacing.page, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
+            #if targetEnvironment(macCatalyst)
+                // A card grows a little under the pointer.
+                .scrollClipDisabled()
+                .scrollPosition($position)
+                .onScrollGeometryChange(for: RowPlace.self) { geometry in
+                    RowPlace(
+                        offset: geometry.contentOffset.x + geometry.contentInsets.leading,
+                        visible: geometry.containerSize.width,
+                        content: geometry.contentSize.width + geometry.contentInsets.leading
+                            + geometry.contentInsets.trailing)
+                } action: { _, new in
+                    place = new
+                }
+            #endif
         }
     }
 
@@ -129,6 +155,55 @@ public struct RowHeader: View {
     }
 }
 
+#if targetEnvironment(macCatalyst)
+    /// Where a row has been scrolled to, for its arrows.
+    struct RowPlace: Equatable {
+        var offset: CGFloat = 0
+        var visible: CGFloat = 0
+        var content: CGFloat = 0
+
+        var end: CGFloat { max(content - visible, 0) }
+        var overflows: Bool { end > 1 }
+    }
+
+    /// Moves a row by most of what shows, for a mouse without a sideways wheel.
+    private struct RowArrows: View {
+        let place: RowPlace
+        let move: (CGFloat) -> Void
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            HStack(spacing: Spacing.xSmall) {
+                arrow(
+                    "chevron.left",
+                    String(localized: "Scroll back", bundle: .module, comment: "Button that moves a row left."),
+                    to: max(place.offset - step, 0), isOn: place.offset > 1)
+                arrow(
+                    "chevron.right",
+                    String(localized: "Scroll on", bundle: .module, comment: "Button that moves a row right."),
+                    to: min(place.offset + step, place.end), isOn: place.offset < place.end - 1)
+            }
+        }
+
+        private var step: CGFloat { place.visible * 0.8 }
+
+        private func arrow(_ symbol: String, _ label: String, to offset: CGFloat, isOn: Bool) -> some View {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { move(offset) }
+            } label: {
+                Image(systemName: symbol)
+                    .font(.body.weight(.semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(isOn ? .primary : .quaternary)
+            .disabled(!isOn)
+            .accessibilityLabel(label)
+        }
+    }
+#endif
+
 /// How many cards a ``MediaRow`` fits across: as many whole cards as fit at about a comfortable width, at least one,
 /// plus a slice of the next so the row reads as scrollable.
 ///
@@ -142,29 +217,38 @@ struct RowSizing: Equatable {
     let peek: CGFloat
 
     init(style: MediaRowStyle, isRegular: Bool, isLarge: Bool) {
-        (comfortableWidth, peek) =
-            switch (style, isRegular, isLarge) {
-            case (.posters, false, false), (.largePosters, false, false): (92, 0.3)
-            case (.posters, false, true), (.largePosters, false, true): (200, 0.6)
-            case (.posters, true, false): (116, 0.3)
-            // The artwork rules' poster for library grids on iPad, docs/PLAN-2.md 0.1.
-            case (.largePosters, true, false): (160, 0.3)
-            case (.posters, true, true), (.largePosters, true, true): (220, 0.3)
-            // Every row on a phone shows the same slice of its next card, so no row looks unlike the others.
-            case (.landscape, false, false): (240, 0.3)
-            case (.landscape, false, true): (240, 0.05)
-            case (.landscape, true, false): (230, 0.2)
-            case (.landscape, true, true): (320, 0.2)
-            case (.people, false, false): (92, 0.3)
-            case (.people, false, true): (140, 0.1)
-            case (.people, true, false): (96, 0.3)
-            case (.people, true, true): (200, 0.6)
-            }
+        #if targetEnvironment(macCatalyst)
+            (comfortableWidth, peek) =
+                switch style {
+                case .posters, .largePosters: (168, 0.3)
+                case .landscape: (320, 0.2)
+                case .people: (120, 0.3)
+                }
+        #else
+            (comfortableWidth, peek) =
+                switch (style, isRegular, isLarge) {
+                case (.posters, false, false), (.largePosters, false, false): (92, 0.3)
+                case (.posters, false, true), (.largePosters, false, true): (200, 0.6)
+                case (.posters, true, false): (116, 0.3)
+                // The artwork rules' poster for library grids on iPad, docs/PLAN-2.md 0.1.
+                case (.largePosters, true, false): (160, 0.3)
+                case (.posters, true, true), (.largePosters, true, true): (220, 0.3)
+                // Every row on a phone shows the same slice of its next card, so no row looks unlike the others.
+                case (.landscape, false, false): (240, 0.3)
+                case (.landscape, false, true): (240, 0.05)
+                case (.landscape, true, false): (230, 0.2)
+                case (.landscape, true, true): (320, 0.2)
+                case (.people, false, false): (92, 0.3)
+                case (.people, false, true): (140, 0.1)
+                case (.people, true, false): (96, 0.3)
+                case (.people, true, true): (200, 0.6)
+                }
+        #endif
     }
 
     /// The number of cards across `length`, the row's visible width, counting the slice of the next card.
     func across(in length: CGFloat) -> CGFloat {
-        let whole = ((length - Spacing.medium) / (comfortableWidth + Spacing.small)).rounded(.down)
+        let whole = ((length - Spacing.page) / (comfortableWidth + Spacing.small)).rounded(.down)
         return max(whole, 1) + peek
     }
 
@@ -173,7 +257,7 @@ struct RowSizing: Equatable {
     func cardWidth(in length: CGFloat) -> CGFloat {
         let across = across(in: length)
         let gaps = Spacing.small * across.rounded(.down)
-        return max((length - Spacing.medium - gaps) / across, 0)
+        return max((length - Spacing.page - gaps) / across, 0)
     }
 }
 

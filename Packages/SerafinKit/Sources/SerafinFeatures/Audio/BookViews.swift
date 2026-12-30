@@ -511,6 +511,38 @@ struct BookSeriesView: View {
     }
 }
 
+#if targetEnvironment(macCatalyst)
+    /// The books being listened to, latest first, for the Mac's Home.
+    struct ContinueListeningRow: View {
+        @Environment(\.audioLibrary) private var library
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+        @State private var books: [Audiobook] = []
+
+        var body: some View {
+            Group {
+                if books.isEmpty {
+                    // Something to hang the loading on until there are books.
+                    Color.clear.frame(height: 0)
+                } else {
+                    MediaRow(
+                        String(
+                            localized: "Continue Listening", bundle: .module,
+                            comment: "Row of books the user has started."), style: .posters, items: books
+                    ) { ContinueCard(book: $0) }
+                }
+            }
+            .task(id: audio?.progressGeneration) {
+                guard let all = try? await library?.audiobooks(in: nil) else { return }
+                books = all.filter { BookProgress($0).isInProgress($0) }
+                    .sorted {
+                        (BookProgress($0).lastPlayed ?? .distantPast)
+                            > (BookProgress($1).lastPlayed ?? .distantPast)
+                    }
+            }
+        }
+    }
+#endif
+
 /// A started book, with a button that carries on listening.
 private struct ContinueCard: View {
     let book: Audiobook
@@ -541,7 +573,11 @@ private struct ContinueCard: View {
                 .controlSize(.small)
             }
         }
-        .frame(width: 160)
+        #if targetEnvironment(macCatalyst)
+            .frame(minWidth: 160)
+        #else
+            .frame(width: 160)
+        #endif
     }
 
     private var remaining: String {

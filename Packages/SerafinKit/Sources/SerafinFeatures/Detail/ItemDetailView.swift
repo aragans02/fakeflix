@@ -142,7 +142,7 @@ private struct DetailContent: View {
                     similar
                 }
                 InformationColumns(columns: details.information)
-                    .padding(.horizontal, Spacing.medium)
+                    .padding(.horizontal, Spacing.page)
             }
             .padding(.bottom, Spacing.xLarge)
             .heroScrollContent()
@@ -254,7 +254,7 @@ private struct DetailContent: View {
             .foregroundStyle(.textPrimary)
             .textSelection(.enabled)
             .frame(maxWidth: 680, alignment: .leading)
-            .padding(.horizontal, Spacing.medium)
+            .padding(.horizontal, Spacing.page)
         }
     }
 
@@ -340,7 +340,7 @@ private struct EpisodesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             SeasonMenu(seasons: seasons.map(\.menuEntry), selection: $selection)
-                .padding(.horizontal, Spacing.medium)
+                .padding(.horizontal, Spacing.page)
                 .sensoryFeedback(.selection, trigger: selection)
             if let episodes = model.episodes[selection] {
                 if episodes.isEmpty {
@@ -351,7 +351,7 @@ private struct EpisodesSection: View {
                     )
                     .typography(.body)
                     .foregroundStyle(.textSecondary)
-                    .padding(.horizontal, Spacing.medium)
+                    .padding(.horizontal, Spacing.page)
                 } else if sizeClass == .regular {
                     EpisodeGrid(episodes: episodes)
                 } else {
@@ -361,7 +361,7 @@ private struct EpisodesSection: View {
                 }
             } else if model.failedSeasons.contains(selection) {
                 SeasonFailure(retry: retry)
-                    .padding(.horizontal, Spacing.medium)
+                    .padding(.horizontal, Spacing.page)
             } else {
                 EpisodePlaceholders()
                     .task(id: selection) { await model.loadEpisodes(of: selection, from: media) }
@@ -420,7 +420,7 @@ private struct EpisodeRow: View {
                     .frame(width: laidOutWidth)
             }
         }
-        .contentMargins(.horizontal, Spacing.medium, for: .scrollContent)
+        .contentMargins(.horizontal, Spacing.page, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition($position, anchor: .leading)
         .onAppear {
@@ -432,7 +432,7 @@ private struct EpisodeRow: View {
 
     /// About four fifths of the row, or more at accessibility text sizes, where the words need the room.
     private func cardWidth(in length: CGFloat) -> CGFloat {
-        max((length - Spacing.medium) * (dynamicTypeSize.isAccessibilitySize ? 0.9 : 0.8), 0)
+        max((length - Spacing.page) * (dynamicTypeSize.isAccessibilitySize ? 0.9 : 0.8), 0)
     }
 }
 
@@ -451,7 +451,7 @@ private struct EpisodeGrid: View {
                 EpisodeLink(item: episode)
             }
         }
-        .padding(.horizontal, Spacing.medium)
+        .padding(.horizontal, Spacing.page)
     }
 }
 
@@ -471,7 +471,7 @@ private struct EpisodePlaceholders: View {
                         SkeletonCard(aspectRatio: 16 / 9)
                     }
                 }
-                .padding(.horizontal, Spacing.medium)
+                .padding(.horizontal, Spacing.page)
             } else {
                 // In a row of its own, as the episodes are: sized against the page instead, cards four fifths of its
                 // width would widen the page, and with it the cards, on every pass.
@@ -480,12 +480,12 @@ private struct EpisodePlaceholders: View {
                         ForEach(0..<3, id: \.self) { _ in
                             SkeletonCard(aspectRatio: 16 / 9)
                                 .containerRelativeFrame(.horizontal) { length, _ in
-                                    max((length - Spacing.medium) * 0.8, 0)
+                                    max((length - Spacing.page) * 0.8, 0)
                                 }
                         }
                     }
                 }
-                .contentMargins(.horizontal, Spacing.medium, for: .scrollContent)
+                .contentMargins(.horizontal, Spacing.page, for: .scrollContent)
                 .scrollDisabled(true)
             }
         }

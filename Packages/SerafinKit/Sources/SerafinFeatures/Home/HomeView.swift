@@ -120,32 +120,35 @@ struct HomeView: View {
     }
 
     private func rows(_ home: HomeContent) -> some View {
-        let hasHero = !hero.entries.isEmpty
+        #if targetEnvironment(macCatalyst)
+            let hasHero = true
+        #else
+            let hasHero = !hero.entries.isEmpty
+        #endif
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if hasHero {
-                    HomeHero(items: hero.items, selection: Bindable(hero).selection) { item in
-                        if let entry = hero.entry(item.id) {
-                            HomeHeroPage(entry: entry)
-                        }
-                    }
-                    .onGeometryChange(for: CGSize.self) {
-                        $0.size
-                    } action: {
-                        heroSize = $0
-                    }
-                }
+                #if targetEnvironment(macCatalyst)
+                    MacMediaBar()
+                #else
+                    systemHero
+                #endif
                 LazyVStack(alignment: .leading, spacing: Spacing.large) {
                     if let notice = model.notice {
                         HomeNoticeBanner(notice: notice, isRetrying: model.isLoading) { attempt += 1 }
-                            .padding(.horizontal, Spacing.medium)
+                            .padding(.horizontal, Spacing.page)
                     }
+                    #if targetEnvironment(macCatalyst)
+                        MacLibraryTiles()
+                    #endif
                     // An episode here plays when tapped; a movie opens its page.
                     if !home.continueWatching.isEmpty {
                         MediaRow(Self.continueWatchingTitle, style: .landscape, items: home.continueWatching) {
                             WatchingLink(item: $0, showsPlayedBadge: false)
                         }
                     }
+                    #if targetEnvironment(macCatalyst)
+                        ContinueListeningRow()
+                    #endif
                     if !home.nextUp.isEmpty {
                         MediaRow(Self.nextUpTitle, style: .landscape, items: home.nextUp) {
                             WatchingLink(item: $0)
@@ -154,6 +157,9 @@ struct HomeView: View {
                     ForEach(home.latest.filter { !$0.items.isEmpty }) { row in
                         LatestRowView(row: row)
                     }
+                    #if targetEnvironment(macCatalyst)
+                        ForEach(MacShelf.all) { MacShelfRow(shelf: $0) }
+                    #endif
                 }
                 // The first row rises into the hero's fade, so the page reads as one piece.
                 .padding(.top, hasHero ? -HomeHeroLayout.rowOverlap : Spacing.medium)
@@ -188,6 +194,22 @@ struct HomeView: View {
         }
     }
 
+    /// The hero over the rows, while there's anything to feature.
+    @ViewBuilder private var systemHero: some View {
+        if !hero.entries.isEmpty {
+            HomeHero(items: hero.items, selection: Bindable(hero).selection) { item in
+                if let entry = hero.entry(item.id) {
+                    HomeHeroPage(entry: entry)
+                }
+            }
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                heroSize = $0
+            }
+        }
+    }
+
     private var hero: HomeHeroModel { model.hero }
 
     /// Why Home shows the downloads instead of the server's rows, or nil when it shows the rows: the server can't be
@@ -199,6 +221,9 @@ struct HomeView: View {
 
     /// Whether the hero shows at the top.
     private var showsHero: Bool {
+        #if targetEnvironment(macCatalyst)
+            if offlineReason == nil, case .loaded = model.phase { return true }
+        #endif
         guard offlineReason == nil, case .loaded = model.phase else { return false }
         return !hero.entries.isEmpty
     }
@@ -208,7 +233,12 @@ struct HomeView: View {
         if offlineReason != nil { return true }
         switch model.phase {
         case .loading: return false
-        case .loaded: return hero.entries.isEmpty
+        case .loaded:
+            #if targetEnvironment(macCatalyst)
+                return false
+            #else
+                return hero.entries.isEmpty
+            #endif
         case .failed: return true
         }
     }
@@ -378,7 +408,10 @@ private struct LatestRowView: View {
 /// The logo in the top-leading corner of Home, as in other streaming apps.
 private struct LogoToolbar: ViewModifier {
     func body(content: Content) -> some View {
-        #if os(iOS)
+        #if targetEnvironment(macCatalyst)
+            // The menu at the top of the window has the logo.
+            content
+        #elseif os(iOS)
             content.toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     FakeflixLogo(height: 30)

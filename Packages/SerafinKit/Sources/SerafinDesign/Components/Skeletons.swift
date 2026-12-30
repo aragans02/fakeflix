@@ -150,7 +150,7 @@ struct SkeletonGrid: View {
                 }
             }
             .modifier(SkeletonShade())
-            .padding(.horizontal, Spacing.medium)
+            .padding(.horizontal, Spacing.page)
             .padding(.vertical, Spacing.small)
         }
     }
@@ -184,7 +184,7 @@ struct SkeletonHome: View {
                                 .frame(width: 180, height: HomeHeroLayout.actionHeight)
                                 .padding(.top, Spacing.xSmall)
                         }
-                        .padding(.horizontal, Spacing.medium)
+                        .padding(.horizontal, Spacing.page)
                         .padding(.bottom, HomeHeroLayout.contentBottomPadding)
                     }
                     .modifier(SkeletonShade())
@@ -227,7 +227,7 @@ struct SkeletonTileRow: View {
             isRegular: sizeClass == .regular, isLarge: dynamicTypeSize.isAccessibilitySize)
         VStack(alignment: .leading, spacing: Spacing.small) {
             RowHeader("Placeholder row title", seeAll: {})
-                .padding(.horizontal, Spacing.medium)
+                .padding(.horizontal, Spacing.page)
             ScrollView(.horizontal) {
                 HStack(spacing: Spacing.small) {
                     ForEach(SkeletonSlot.row) { _ in
@@ -238,8 +238,8 @@ struct SkeletonTileRow: View {
                     }
                 }
             }
-            .contentMargins(.horizontal, Spacing.medium, for: .scrollContent)
-            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, Spacing.page, for: .scrollContent)
+            .scrollIndicators(.never)
         }
         .redacted(reason: .placeholder)
         .modifier(SkeletonShade())
@@ -281,7 +281,7 @@ struct SkeletonDetail: View {
                     SkeletonText("A placeholder line of an overview, as wide as most lines.", style: .body)
                     SkeletonText("A shorter placeholder line.", style: .body)
                 }
-                .padding(.horizontal, Spacing.medium)
+                .padding(.horizontal, Spacing.page)
                 .modifier(SkeletonShade())
                 SkeletonRow(style: .posters)
             }
@@ -327,7 +327,7 @@ public struct SkeletonListRows: View {
                 }
             }
         }
-        .padding(.horizontal, Spacing.medium)
+        .padding(.horizontal, Spacing.page)
         .modifier(SkeletonShade())
         .modifier(SkeletonPulse())
         .accessibilityElement(children: .ignore)
@@ -345,11 +345,11 @@ struct SkeletonSquareRows: View {
                         RoundedRectangle(cornerRadius: 6).fill(.surface).frame(height: 56)
                     }
                 }
-                .padding(.horizontal, Spacing.medium)
+                .padding(.horizontal, Spacing.page)
                 ForEach(0..<3, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: Spacing.small) {
                         SkeletonText("Placeholder row title", style: .title)
-                            .padding(.horizontal, Spacing.medium)
+                            .padding(.horizontal, Spacing.page)
                         ScrollView(.horizontal) {
                             HStack(spacing: Spacing.medium) {
                                 ForEach(SkeletonSlot.row) { _ in
@@ -360,8 +360,8 @@ struct SkeletonSquareRows: View {
                                 }
                             }
                         }
-                        .contentMargins(.horizontal, Spacing.medium, for: .scrollContent)
-                        .scrollIndicators(.hidden)
+                        .contentMargins(.horizontal, Spacing.page, for: .scrollContent)
+                        .scrollIndicators(.never)
                     }
                 }
             }

@@ -1,0 +1,318 @@
+#if targetEnvironment(macCatalyst)
+    import JellyfinAPI
+    import SerafinCore
+    import SerafinDesign
+    import SwiftUI
+
+    /// A page the menu at the top of the Mac's window opens.
+    enum MacPage: Hashable {
+        case tab(AppTab)
+        case library(MediaLibrary)
+        case collections
+        case favourites
+    }
+
+    /// Opens a page from inside another, as Home's library tiles do.
+    struct OpenMacPageAction: Sendable {
+        let open: @MainActor @Sendable (MacPage) -> Void
+
+        @MainActor func callAsFunction(_ page: MacPage) { open(page) }
+    }
+
+    extension EnvironmentValues {
+        @Entry var openMacPage = OpenMacPageAction { _ in }
+        /// Every library the server has, whatever its kind, for the menu and Home's tiles.
+        @Entry var macLibraries: [BaseItemDto] = []
+    }
+
+    extension BaseItemDto {
+        /// The page a library opens, or the server's web app for a kind Fakeflix has no page for.
+        var macPage: MacPage {
+            switch collectionType {
+            case .music: .tab(.music)
+            case .books: .tab(.books)
+            case .boxsets: .collections
+            case .livetv: .tab(.liveTV)
+            default: MediaLibrary(view: self).map(MacPage.library) ?? .tab(.server)
+            }
+        }
+    }
+
+    /// The Mac's pages, under a menu that floats at the top of the window. A page opened once is kept, so going back to
+    /// it finds it as it was.
+    struct MacPages: View {
+        @Binding var selection: AppTab
+        @Binding var paths: TabPaths
+        @Binding var searchRequest: SearchRequest
+        /// The page showing when it isn't one of the app's tabs.
+        @State private var shelf: MacPage?
+        @State private var visited: [MacPage] = []
+        @State private var libraries: [BaseItemDto] = []
+        @State private var hasLiveTV = false
+        @Environment(AppSession.self) private var session
+
+        private var page: MacPage { shelf ?? .tab(selection) }
+
+        var body: some View {
+            ZStack(alignment: .top) {
+                ForEach(visited, id: \.self) { visitedPage in
+                    let isShowing = visitedPage == page
+                    content(of: visitedPage)
+                        .opacity(isShowing ? 1 : 0)
+                        .allowsHitTesting(isShowing)
+                        .accessibilityHidden(!isShowing)
+                        .zIndex(isShowing ? 1 : 0)
+                }
+                MacMenu(page: page, libraries: libraries, hasLiveTV: hasLiveTV, open: open) {
+                    open(.tab(.home))
+                    if paths.home.last != .downloads { paths.home.append(.downloads) }
+                }
+                .zIndex(2)
+            }
+            .background(Color.background)
+            // Black whatever the Mac's appearance, as Fakeflix for TV is.
+            .preferredColorScheme(.dark)
+            .environment(\.openMacPage, OpenMacPageAction { open($0) })
+            .environment(\.macLibraries, libraries)
+            .onChange(of: page, initial: true) { _, page in
+                if !visited.contains(page) { visited.append(page) }
+            }
+            // Asked for from outside, such as Spotlight or a menu command, a tab shows over any other page.
+            .onChange(of: selection) { shelf = nil }
+            .onChange(of: searchRequest) { shelf = nil }
+            .onChange(of: paths) { shelf = nil }
+            .task(id: session.account?.key) { await load() }
+        }
+
+        /// Opens a page, or goes back to the first screen of the one already showing.
+        private func open(_ page: MacPage) {
+            if case .tab(let tab) = page {
+                if self.page == page { paths[tab] = [] }
+                shelf = nil
+                selection = tab
+                if tab == .search { searchRequest = SearchRequest(number: searchRequest.number + 1) }
+            } else {
+                shelf = page
+            }
+        }
+
+        @ViewBuilder private func content(of page: MacPage) -> some View {
+            switch page {
+            case .library(let library): TabStack { LibraryView(scope: .library(library)) }
+            case .collections: TabStack { LibraryView(scope: .collections) }
+            case .favourites: TabStack { LibraryView(scope: .shortcut(.favourites)) }
+            case .tab(let tab):
+                switch tab {
+                case .home: TabStack(path: $paths.home) { HomeView() }
+                case .library: TabStack(path: $paths.library) { LibrariesView().themeBackground() }
+                // Its first screen has no bar of its own to leave room for the menu.
+                case .music: MusicTab().safeAreaPadding(.top, MacMenu.height)
+                case .books: BooksTab()
+                case .search: TabStack(path: $paths.search) { SearchView().themeBackground() }
+                case .liveTV: LiveTVTab()
+                case .syncPlay: SyncPlayTab()
+                case .server: ServerTab()
+                }
+            }
+        }
+
+        private func load() async {
+            guard let client = session.client, let userID = session.account?.user.id else { return }
+            let views = Paths.getUserViews(parameters: Paths.GetUserViewsParameters(userID: userID))
+            if let found = try? await client.send(views).value.items { libraries = found }
+            var channels = Paths.GetLiveTvChannelsParameters()
+            channels.userID = userID
+            channels.limit = 1
+            let first = try? await client.send(Paths.getLiveTvChannels(parameters: channels)).value.items
+            hasLiveTV = first?.isEmpty == false
+        }
+    }
+
+    /// The menu: the logo for Home, the server's libraries, then search and everything else. The page showing is in
+    /// white, as focus is on Fakeflix for TV. A narrow window drops the names and keeps the symbols.
+    private struct MacMenu: View {
+        static let height: CGFloat = 52
+
+        let page: MacPage
+        let libraries: [BaseItemDto]
+        let hasLiveTV: Bool
+        let open: (MacPage) -> Void
+        let openDownloads: () -> Void
+        @Environment(\.showSettings) private var showSettings
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Namespace private var marker
+
+        private struct Entry: Identifiable {
+            let page: MacPage
+            let name: String
+            let symbol: String
+            var id: MacPage { page }
+        }
+
+        private var entries: [Entry] {
+            var seen: Set<MacPage> = []
+            var entries = libraries.compactMap { library -> Entry? in
+                let page = library.macPage
+                guard page != .tab(.server), page != .tab(.liveTV), seen.insert(page).inserted else { return nil }
+                return Entry(page: page, name: library.name ?? "", symbol: symbol(of: library.collectionType))
+            }
+            // What's watched most comes first, whatever order the server lists its libraries in.
+            entries.sort { rank($0.page) < rank($1.page) }
+            entries.append(
+                Entry(page: .favourites, name: LibraryShortcut.favourites.title, symbol: "heart"))
+            if hasLiveTV {
+                entries.append(
+                    Entry(
+                        page: .tab(.liveTV),
+                        name: String(localized: "Live TV", bundle: .module, comment: "Title of the live TV tab."),
+                        symbol: "tv"))
+            }
+            return entries
+        }
+
+        var body: some View {
+            ViewThatFits(in: .horizontal) {
+                bar(showsNames: true)
+                bar(showsNames: false)
+            }
+            // Room for a page's back button on one side and its own buttons on the other.
+            .padding(.horizontal, 170)
+            .padding(.top, 6)
+        }
+
+        private func bar(showsNames: Bool) -> some View {
+            HStack(spacing: 2) {
+                Button {
+                    open(.tab(.home))
+                } label: {
+                    FakeflixLogo(height: 22)
+                        .padding(.horizontal, Spacing.small)
+                        .frame(height: 34)
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .background { mark(.tab(.home)) }
+                .accessibilityLabel(String(localized: "Home", bundle: .module, comment: "Title of the home tab."))
+                ForEach(entries) { entry in item(entry, showsName: showsNames) }
+                Divider().frame(height: 18).padding(.horizontal, Spacing.xxSmall)
+                item(
+                    Entry(
+                        page: .tab(.search),
+                        name: String(localized: "Search", bundle: .module, comment: "Title of the search tab."),
+                        symbol: "magnifyingglass"), showsName: false)
+                more
+            }
+            .padding(4)
+            .glassEffect(.regular, in: .capsule)
+            .fixedSize()
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: page)
+        }
+
+        private func item(_ entry: Entry, showsName: Bool) -> some View {
+            let isShowing = entry.page == page
+            return Button {
+                open(entry.page)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: isShowing ? filled(entry.symbol) : entry.symbol)
+                        .font(.system(size: 14, weight: .medium))
+                    if showsName { Text(entry.name).font(.system(size: 14, weight: .medium)) }
+                }
+                .foregroundStyle(isShowing ? Color.black : Color.primary)
+                .padding(.horizontal, Spacing.small)
+                .frame(height: 34)
+                .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .background { mark(entry.page) }
+            .help(entry.name)
+            .accessibilityLabel(entry.name)
+            .accessibilityAddTraits(isShowing ? .isSelected : [])
+        }
+
+        @ViewBuilder private func mark(_ marked: MacPage) -> some View {
+            if marked == page {
+                Capsule().fill(.white).matchedGeometryEffect(id: "page", in: marker)
+            }
+        }
+
+        private var more: some View {
+            Menu {
+                Button {
+                    open(.tab(.library))
+                } label: {
+                    Label(
+                        String(
+                            localized: "Browse and Genres", bundle: .module,
+                            comment: "Menu item that opens the libraries' newest titles and genres."),
+                        systemImage: "square.grid.2x2")
+                }
+                Button(action: openDownloads) { Label(DownloadsView.title, systemImage: "arrow.down.circle") }
+                Button {
+                    open(.tab(.syncPlay))
+                } label: {
+                    Label(
+                        String(
+                            localized: "SyncPlay", bundle: .module, comment: "Title of the tab for watching together."),
+                        systemImage: "person.2.wave.2")
+                }
+                Divider()
+                Button {
+                    open(.tab(.server))
+                } label: {
+                    Label(
+                        String(
+                            localized: "Server", bundle: .module,
+                            comment: "Title of the tab with the server's own pages."), systemImage: "server.rack")
+                }
+                Button {
+                    showSettings()
+                } label: {
+                    Label(
+                        String(localized: "Settings", bundle: .module, comment: "Title of the settings screen."),
+                        systemImage: "gearshape")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isUnderMore ? Color.black : Color.primary)
+                    .frame(width: 38, height: 34)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .background { if isUnderMore { Capsule().fill(.white) } }
+            .accessibilityLabel(
+                String(localized: "More", bundle: .module, comment: "Button that shows more choices."))
+        }
+
+        private var isUnderMore: Bool {
+            page == .tab(.library) || page == .tab(.syncPlay) || page == .tab(.server)
+        }
+
+        private func rank(_ page: MacPage) -> Int {
+            switch page {
+            case .library(let library): library.kind.homeOrder
+            case .collections: 3
+            case .tab(.music): 4
+            case .tab(.books): 5
+            default: 6
+            }
+        }
+
+        private func symbol(of kind: CollectionType?) -> String {
+            switch kind {
+            case .movies: "film"
+            case .tvshows: "tv"
+            case .music: "music.note"
+            case .books: "headphones"
+            case .boxsets: "rectangle.stack"
+            default: "square.stack"
+            }
+        }
+
+        private func filled(_ symbol: String) -> String {
+            ["film", "tv", "heart", "rectangle.stack", "square.stack"].contains(symbol) ? "\(symbol).fill" : symbol
+        }
+    }
+#endif

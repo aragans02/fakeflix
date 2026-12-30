@@ -12,8 +12,17 @@ struct PosterLink: View {
     @Environment(\.zoomNamespace) private var zoom
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+            link.environment(\.cardRaisesUnderPointer, false)
+                .modifier(MacCardControls(item: item, aspectRatio: 2 / 3))
+        #else
+            link
+        #endif
+    }
+
+    private var link: some View {
         let zoomID = zoomScope.map { "\($0)/\(item.id)" }
-        NavigationLink(value: zoomID.map(item.route(zoomingFrom:)) ?? item.route) {
+        return NavigationLink(value: zoomID.map(item.route(zoomingFrom:)) ?? item.route) {
             ItemArtwork(item, role: .poster) { image in
                 PosterCard(card: item.card, artwork: image, zoomNamespace: zoom, zoomID: zoomID) {
                     CardMenuItems(item: item)

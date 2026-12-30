@@ -254,111 +254,107 @@ struct MainTabs: View {
         )
     }
 
-    var body: some View {
-        TabView(selection: $selection) {
-            Tab(
-                String(localized: "Home", bundle: .module, comment: "Title of the home tab."),
-                systemImage: "house",
-                value: AppTab.home
-            ) {
-                TabStack(path: $paths.home) { HomeView() }
-            }
-            Tab(
-                String(localized: "Library", bundle: .module, comment: "Title of the library tab."),
-                systemImage: "square.grid.2x2",
-                value: AppTab.library
-            ) {
-                TabStack(path: $paths.library) { LibrariesView().themeBackground() }
-            }
-            #if os(iOS)
-                Tab(
-                    String(localized: "Music", bundle: .module, comment: "Title of the music tab."),
-                    systemImage: "music.note",
-                    value: AppTab.music
-                ) {
-                    MusicTab()
-                }
-                Tab(
-                    String(localized: "Books", bundle: .module, comment: "Title of the books tab."),
-                    systemImage: "headphones",
-                    value: AppTab.books
-                ) {
-                    BooksTab()
-                }
-            #endif
-            #if targetEnvironment(macCatalyst)
-                Tab(
-                    String(localized: "Live TV", bundle: .module, comment: "Title of the live TV tab."),
-                    systemImage: "tv", value: AppTab.liveTV
-                ) { LiveTVTab() }
-                Tab(
-                    String(localized: "SyncPlay", bundle: .module, comment: "Title of the tab for watching together."),
-                    systemImage: "person.2.wave.2", value: AppTab.syncPlay
-                ) { SyncPlayTab() }
-                Tab(
-                    String(localized: "Server", bundle: .module, comment: "Title of the tab with the server's own pages."),
-                    systemImage: "server.rack", value: AppTab.server
-                ) { ServerTab() }
-            #endif
-            Tab(value: AppTab.search, role: .search) {
-                TabStack(path: $paths.search) { SearchView().themeBackground() }
-            }
-        }
-        .tabViewStyle(.sidebarAdaptable)
-        // On iPhone the search tab sits apart at the end of the tab bar and, chosen, becomes the system's search field
-        // at the bottom of the screen. On iPad the search screen keeps its field under its title.
-        .tabViewSearchActivation(sizeClass == .regular ? .automatic : .searchTabSelection)
-        // Home's hero and every detail screen's are a share of the screen, measured here, outside the tabs, where the
-        // tab bar doesn't reach: they match, and keep their size whatever the tab bar does.
-        .heroScreen()
-        .background {
-            TabShortcuts(selection: $selection, searchRequest: $searchRequest, showsSettings: $showsSettings)
-        }
-        .sheet(isPresented: $showsSettings) {
-            SettingsSheet(path: $settingsPath)
-        }
-        .environment(
-            \.showSettings, ShowSettingsAction { [showsSettings = $showsSettings] in showsSettings.wrappedValue = true }
-        )
-        .modifier(
-            OutsideRequests(
-                selection: $selection, paths: $paths, searchRequest: $searchRequest, showsSettings: $showsSettings,
-                playback: playback, actions: actions)
-        )
-        .environment(\.searchRequest, searchRequest)
-        .modifier(TabChrome(playback: playback, playerZoom: playerZoom))
+    /// The tabs, or on the Mac the pages under the menu at the top of the window.
+    @ViewBuilder private var tabs: some View {
         #if targetEnvironment(macCatalyst)
-            .modifier(MacPlayback(playback: playback))
-        #endif
-        .modifier(AudioChrome(playback: playback))
-        // Go to Album or Artist, from the player or a song's menu, opens in the Music tab.
-        .onChange(of: AudioNavigator.shared.requests) { selection = .music }
-        .environment(\.playerZoomNamespace, playerZoom)
-        .environment(playback)
-        .environment(actions)
-        // One place for the tap that confirms Mark as Watched and Favourite, from a detail screen or a card's menu.
-        .sensoryFeedback(trigger: actions.confirmation) { _, confirmation in confirmation?.feedback }
-        .onChange(of: actions.confirmation) { _, confirmation in
-            if let confirmation {
-                AccessibilityNotification.Announcement(confirmation.announcement).post()
+            MacPages(selection: $selection, paths: $paths, searchRequest: $searchRequest)
+        #else
+            TabView(selection: $selection) {
+                Tab(
+                    String(localized: "Home", bundle: .module, comment: "Title of the home tab."),
+                    systemImage: "house",
+                    value: AppTab.home
+                ) {
+                    TabStack(path: $paths.home) { HomeView() }
+                }
+                Tab(
+                    String(localized: "Library", bundle: .module, comment: "Title of the library tab."),
+                    systemImage: "square.grid.2x2",
+                    value: AppTab.library
+                ) {
+                    TabStack(path: $paths.library) { LibrariesView().themeBackground() }
+                }
+                #if os(iOS)
+                    Tab(
+                        String(localized: "Music", bundle: .module, comment: "Title of the music tab."),
+                        systemImage: "music.note",
+                        value: AppTab.music
+                    ) {
+                        MusicTab()
+                    }
+                    Tab(
+                        String(localized: "Books", bundle: .module, comment: "Title of the books tab."),
+                        systemImage: "headphones",
+                        value: AppTab.books
+                    ) {
+                        BooksTab()
+                    }
+                #endif
+                Tab(value: AppTab.search, role: .search) {
+                    TabStack(path: $paths.search) { SearchView().themeBackground() }
+                }
             }
-        }
-        .alert(
-            actions.failure?.title ?? "",
-            isPresented: Binding(get: { actions.failure != nil }, set: { if !$0 { actions.failure = nil } })
-        ) {
-            Button(String(localized: "OK", bundle: .module, comment: "Button that closes an alert.")) {}
-        } message: {
-            Text(actions.failure?.message ?? "")
-        }
-        .modifier(DownloadFailureAlert(downloads: downloads))
-        .modifier(DownloadProgressSync(downloads: downloads, actions: actions))
-        // The account's server moved to another address, or the account signed in again: playback goes through the
-        // new engine, and the screens ask the server again, which also brings back any that failed before.
-        .onChange(of: engine.map { ObjectIdentifier($0) }) {
-            playback.reconnect(engine: engine, media: media, artwork: artwork, downloads: downloads)
-            actions.reload()
-        }
+            .tabViewStyle(.sidebarAdaptable)
+            // On iPhone the search tab sits apart at the end of the tab bar and, chosen, becomes the system's search field
+            // at the bottom of the screen. On iPad the search screen keeps its field under its title.
+            .tabViewSearchActivation(sizeClass == .regular ? .automatic : .searchTabSelection)
+        #endif
+    }
+
+    var body: some View {
+        tabs
+            // Home's hero and every detail screen's are a share of the screen, measured here, outside the tabs, where the
+            // tab bar doesn't reach: they match, and keep their size whatever the tab bar does.
+            .heroScreen()
+            .background {
+                TabShortcuts(selection: $selection, searchRequest: $searchRequest, showsSettings: $showsSettings)
+            }
+            .sheet(isPresented: $showsSettings) {
+                SettingsSheet(path: $settingsPath)
+            }
+            .environment(
+                \.showSettings,
+                ShowSettingsAction { [showsSettings = $showsSettings] in showsSettings.wrappedValue = true }
+            )
+            .modifier(
+                OutsideRequests(
+                    selection: $selection, paths: $paths, searchRequest: $searchRequest, showsSettings: $showsSettings,
+                    playback: playback, actions: actions)
+            )
+            .environment(\.searchRequest, searchRequest)
+            .modifier(TabChrome(playback: playback, playerZoom: playerZoom))
+            #if targetEnvironment(macCatalyst)
+                .modifier(MacPlayback(playback: playback))
+            #endif
+            .modifier(AudioChrome(playback: playback))
+            // Go to Album or Artist, from the player or a song's menu, opens in the Music tab.
+            .onChange(of: AudioNavigator.shared.requests) { selection = .music }
+            .environment(\.playerZoomNamespace, playerZoom)
+            .environment(playback)
+            .environment(actions)
+            // One place for the tap that confirms Mark as Watched and Favourite, from a detail screen or a card's menu.
+            .sensoryFeedback(trigger: actions.confirmation) { _, confirmation in confirmation?.feedback }
+            .onChange(of: actions.confirmation) { _, confirmation in
+                if let confirmation {
+                    AccessibilityNotification.Announcement(confirmation.announcement).post()
+                }
+            }
+            .alert(
+                actions.failure?.title ?? "",
+                isPresented: Binding(get: { actions.failure != nil }, set: { if !$0 { actions.failure = nil } })
+            ) {
+                Button(String(localized: "OK", bundle: .module, comment: "Button that closes an alert.")) {}
+            } message: {
+                Text(actions.failure?.message ?? "")
+            }
+            .modifier(DownloadFailureAlert(downloads: downloads))
+            .modifier(DownloadProgressSync(downloads: downloads, actions: actions))
+            // The account's server moved to another address, or the account signed in again: playback goes through the
+            // new engine, and the screens ask the server again, which also brings back any that failed before.
+            .onChange(of: engine.map { ObjectIdentifier($0) }) {
+                playback.reconnect(engine: engine, media: media, artwork: artwork, downloads: downloads)
+                actions.reload()
+            }
     }
 }
 
@@ -665,11 +661,22 @@ private struct AudioChrome: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS)
             content
-                .tabViewBottomAccessory(isEnabled: audio?.isActive == true) {
-                    if let audio {
-                        AudioMiniPlayer(audio: audio, showsPlayer: $showsPlayer)
+                #if targetEnvironment(macCatalyst)
+                    .safeAreaInset(edge: .bottom) {
+                        if let audio, audio.isActive {
+                            AudioMiniPlayer(audio: audio, showsPlayer: $showsPlayer)
+                            .frame(maxWidth: 560)
+                            .glassEffect(.regular, in: .capsule)
+                            .padding(.bottom, Spacing.small)
+                        }
                     }
-                }
+                #else
+                    .tabViewBottomAccessory(isEnabled: audio?.isActive == true) {
+                        if let audio {
+                            AudioMiniPlayer(audio: audio, showsPlayer: $showsPlayer)
+                        }
+                    }
+                #endif
                 .sheet(isPresented: $showsPlayer) {
                     if let audio {
                         AudioPlayerView(audio: audio)

@@ -63,7 +63,9 @@ public struct SeerrDownload: Decodable, Hashable, Sendable {
 
     /// When it should finish.
     public var finishes: Date? {
-        estimatedCompletionTime.flatMap { ISO8601DateFormatter.seerr.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+        estimatedCompletionTime.flatMap {
+            ISO8601DateFormatter.seerr.date(from: $0) ?? ISO8601DateFormatter().date(from: $0)
+        }
     }
 }
 
@@ -231,7 +233,8 @@ extension LibraryRepository {
 
     /// Sends one call to the plugin's Seerr passage, as the signed-in user.
     private nonisolated func seerr<Value: Decodable & Sendable>(
-        _ path: String, method: String = "GET", query: [(String, String?)]? = nil, body: (any Encodable & Sendable)? = nil,
+        _ path: String, method: String = "GET", query: [(String, String?)]? = nil,
+        body: (any Encodable & Sendable)? = nil,
         as type: Value.Type
     ) async throws -> Value {
         // Any of the SDK's requests, pointed at the plugin: the client adds the server address and the user's
@@ -243,5 +246,54 @@ extension LibraryRepository {
         request.body = body
         request.headers = ["X-Jellyfin-User-Id": userID]
         return try await client.send(request).value
+    }
+}
+
+/// How the server's Media Bar plugin is set up, for a Home that features what the server's own web app does.
+public struct MediaBarSettings: Decodable, Sendable {
+    /// Whether the plugin shows its bar.
+    public var isEnabled: Bool
+    /// The most titles it features.
+    public var limit: Int
+    /// How long each title shows.
+    public var interval: Duration
+    /// Whether it features titles already watched.
+    public var includesWatched: Bool
+
+    /// What Fakeflix does on a server without the plugin.
+    public static let standard = MediaBarSettings(
+        isEnabled: true, limit: 12, interval: .seconds(8), includesWatched: false)
+
+    private init(isEnabled: Bool, limit: Int, interval: Duration, includesWatched: Bool) {
+        self.isEnabled = isEnabled
+        self.limit = limit
+        self.interval = interval
+        self.includesWatched = includesWatched
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case isEnabled = "IsEnabled"
+        case limit = "MaxItems"
+        case interval = "ShuffleInterval"
+        case includesWatched = "IncludeWatchedContent"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let standard = Self.standard
+        isEnabled = (try? values.decode(Bool.self, forKey: .isEnabled)) ?? standard.isEnabled
+        limit = min(max((try? values.decode(Int.self, forKey: .limit)) ?? standard.limit, 1), 30)
+        let milliseconds = (try? values.decode(Int.self, forKey: .interval)) ?? 8000
+        interval = .milliseconds(min(max(milliseconds, 4000), 60_000))
+        includesWatched = (try? values.decode(Bool.self, forKey: .includesWatched)) ?? standard.includesWatched
+    }
+}
+
+extension LibraryRepository {
+    /// The Media Bar plugin's settings, or Fakeflix's own on a server without it.
+    public func mediaBarSettings() async -> MediaBarSettings {
+        var request = Paths.getPublicSystemInfo.withResponse(MediaBarSettings.self)
+        request.url = URL(string: "/MediaBarEnhanced/Config")
+        return (try? await client.send(request).value) ?? .standard
     }
 }

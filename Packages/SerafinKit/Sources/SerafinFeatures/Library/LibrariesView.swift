@@ -36,7 +36,9 @@ struct LibrariesView: View {
         if !network.connection.isOnline {
             // No connection: the library's usual rows, made from what's downloaded, which plays without one.
             if let downloads, !downloads.offlineItems.isEmpty {
-                HomeDownloads(reason: UserMessage(SerafinError.offline), items: downloads.offlineItems, isRetrying: false) {
+                HomeDownloads(
+                    reason: UserMessage(SerafinError.offline), items: downloads.offlineItems, isRetrying: false
+                ) {
                     Task { await model.load(from: media) }
                 }
             } else {
@@ -171,7 +173,7 @@ private struct GenresRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
             RowHeader(LibrariesModel.Row.genres.title, seeAll: seeAll)
-                .padding(.horizontal, Spacing.medium)
+                .padding(.horizontal, Spacing.page)
             ScrollView(.horizontal) {
                 // Lazy, so each tile asks for its posters as it comes on screen. The tiles are all one size, so the
                 // row never needs the ones not yet made to know its height.
@@ -182,9 +184,9 @@ private struct GenresRow: View {
                 }
                 .scrollTargetLayout()
             }
-            .contentMargins(.horizontal, Spacing.medium, for: .scrollContent)
+            .contentMargins(.horizontal, Spacing.page, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
         }
     }
 }

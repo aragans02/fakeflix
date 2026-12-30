@@ -38,7 +38,13 @@ struct LibraryView: View {
     @State private var jump: Task<Void, Never>?
     @Environment(\.media) private var media
     @Environment(MediaActions.self) private var actions
-    @ScaledMetric(relativeTo: .subheadline) private var columnWidth = 104.0
+    #if targetEnvironment(macCatalyst)
+        @ScaledMetric(relativeTo: .subheadline) private var columnWidth = 168.0
+        private let gap = Spacing.large
+    #else
+        @ScaledMetric(relativeTo: .subheadline) private var columnWidth = 104.0
+        private let gap = Spacing.small
+    #endif
 
     init(scope: GridScope) {
         _model = State(initialValue: LibraryModel(scope: scope))
@@ -47,9 +53,15 @@ struct LibraryView: View {
     var body: some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                if model.scope.offersChips {
-                    LibraryChips(model: model)
-                }
+                #if targetEnvironment(macCatalyst)
+                    MacGridHeader(model: model) {
+                        if model.scope.offersChips { LibraryChips(model: model) }
+                    }
+                #else
+                    if model.scope.offersChips {
+                        LibraryChips(model: model)
+                    }
+                #endif
             }
             .background(Color.background)
             .navigationTitle(model.scope.title)
@@ -57,6 +69,9 @@ struct LibraryView: View {
             // title too, which belongs to the scroll content: pulling to refresh slid it down under the chips, which
             // stay pinned under the bar. From Home it was already inline.
             .navigationBarTitleDisplayModeInline()
+            #if targetEnvironment(macCatalyst)
+                .toolbar(removing: .title)
+            #endif
             .toolbar {
                 if model.scope.offersChips {
                     ToolbarItem(placement: .primaryAction) {
@@ -91,7 +106,7 @@ struct LibraryView: View {
                     PersonHeader(person: person, total: model.total)
                 }
                 LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: columnWidth), spacing: Spacing.small, alignment: .top)],
+                    columns: [GridItem(.adaptive(minimum: columnWidth), spacing: gap, alignment: .top)],
                     spacing: Spacing.large
                 ) {
                     ForEach(0..<model.total, id: \.self) { index in
@@ -103,9 +118,11 @@ struct LibraryView: View {
         }
         // Margins rather than padding, so jumping to the top or to a letter lines up with the margins. Padding sits
         // inside the scroll content, and the jump lined the grid itself up with the edge, leaving it shifted left.
-        .contentMargins(.leading, Spacing.medium, for: .scrollContent)
+        .contentMargins(.leading, Spacing.page, for: .scrollContent)
         // Room for the letter index, so it never sits on a poster.
-        .contentMargins(.trailing, letters.isEmpty ? Spacing.medium : Spacing.large, for: .scrollContent)
+        .contentMargins(
+            .trailing, letters.isEmpty ? Spacing.page : max(Spacing.page, Spacing.large), for: .scrollContent
+        )
         .contentMargins(.vertical, Spacing.small, for: .scrollContent)
         .scrollPosition($position)
         .overlay(alignment: .trailing) {
@@ -281,10 +298,12 @@ private struct LibraryChips: View {
                 toggles
                 menus
             }
-            .padding(.horizontal, Spacing.medium)
+            #if !targetEnvironment(macCatalyst)
+                .padding(.horizontal, Spacing.medium)
+            #endif
             .padding(.vertical, Spacing.xSmall)
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicators(.never)
     }
 
     private var toggles: some View {

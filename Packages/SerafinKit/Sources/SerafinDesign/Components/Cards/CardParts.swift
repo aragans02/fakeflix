@@ -185,7 +185,9 @@ struct CardTitleLines: ViewModifier {
 extension View {
     /// Lifts the artwork under an iPad pointer. Other platforms have no hover effect.
     func cardHoverEffect() -> some View {
-        #if os(iOS)
+        #if targetEnvironment(macCatalyst)
+            modifier(PointerRing())
+        #elseif os(iOS)
             contentShape(.hoverEffect, .rounded(.small))
                 .hoverEffect(.lift)
         #else
@@ -206,6 +208,36 @@ extension View {
         modifier(CardContextMenu(menu: menu, preview: preview()))
     }
 }
+
+extension EnvironmentValues {
+    /// Whether a card's artwork grows and is ringed under the Mac's pointer. A screen that does that for the whole card
+    /// turns it off.
+    @Entry public var cardRaisesUnderPointer = true
+}
+
+#if targetEnvironment(macCatalyst)
+    /// Grows the artwork under the pointer and rings it in white, as focus does on Fakeflix for TV.
+    private struct PointerRing: ViewModifier {
+        @State private var isPointerInside = false
+        @Environment(\.cardRaisesUnderPointer) private var isOn
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func body(content: Content) -> some View {
+            let isRaised = isOn && isPointerInside
+            content
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.small.rawValue, style: .continuous)
+                        .strokeBorder(.white, lineWidth: 3)
+                        .opacity(isRaised ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
+                .scaleEffect(isRaised && !reduceMotion ? 1.04 : 1)
+                .shadow(color: .black.opacity(isRaised ? 0.6 : 0), radius: 18, y: 10)
+                .animation(reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.2), value: isRaised)
+                .onHover { isPointerInside = $0 }
+        }
+    }
+#endif
 
 private struct CardZoomSource: ViewModifier {
     let id: String
