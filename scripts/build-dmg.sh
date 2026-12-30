@@ -30,7 +30,13 @@ if [ "${1:-}" = --follow ]; then
       before=$(git rev-parse HEAD)
       if scripts/build-dmg.sh; then
         # Only the copy built here is closed, never one in Applications.
-        pkill -f "$PWD/.macbuild/dmg/Fakeflix.app/Contents/MacOS/" || true
+        running="$PWD/.macbuild/dmg/Fakeflix.app/Contents/MacOS/"
+        pkill -f "$running" || true
+        # An app still quitting doesn't open again.
+        for _ in 1 2 3 4 5 6 7 8 9 10; do
+          pgrep -f "$running" > /dev/null || break
+          sleep 1
+        done
         sleep 1
         open .macbuild/dmg/Fakeflix.app || true
       fi
