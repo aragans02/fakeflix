@@ -25,6 +25,8 @@ fi
 
 scripts/generate.sh
 say "Building Fakeflix for the Mac (Release)... this takes a few minutes."
+# The last app goes first: Xcode would look in it for the empty frameworks that the build takes out.
+rm -rf .macbuild/Build/Products/*/Fakeflix.app
 xcodebuild -project Fakeflix.xcodeproj -scheme FakeflixMac -configuration Release \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath .macbuild \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build > mac-build.log 2>&1 || {
