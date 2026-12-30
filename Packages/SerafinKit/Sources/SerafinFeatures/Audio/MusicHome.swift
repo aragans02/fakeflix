@@ -629,7 +629,7 @@ import SwiftUI
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .hoverEffect(.lift)
+                        .pointerLift()
                         .accessibilityLabel(tile.title)
                     }
                 }
@@ -698,7 +698,7 @@ import SwiftUI
             }
             .frame(width: 168, alignment: .leading)
             .contentShape(.rect)
-            .hoverEffect(.lift)
+            .pointerLift()
         }
     }
 
@@ -810,7 +810,7 @@ import SwiftUI
             }
             .frame(width: 136, alignment: .leading)
             .contentShape(.rect)
-            .hoverEffect(.lift)
+            .pointerLift()
             .accessibilityElement(children: .combine)
         }
     }
@@ -1051,7 +1051,7 @@ import SwiftUI
                         GenreTileView(name: genre.title).frame(height: 96)
                     }
                     .buttonStyle(.plain)
-                    .hoverEffect(.lift)
+                    .pointerLift()
                 }
             }
         }

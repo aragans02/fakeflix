@@ -34,9 +34,9 @@
 
         public var isBuffering: Bool { state == .loading || isWaiting }
 
-        private let client: JellyfinClient
+        let client: JellyfinClient
         private let userID: String
-        private let authorization: String?
+        let authorization: String?
         private let playbackPreferences: (@Sendable () async throws -> PlaybackPreferences)?
         @ObservationIgnored private var core: MPVCore?
         @ObservationIgnored private var listening: Task<Void, Never>?

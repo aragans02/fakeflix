@@ -30,7 +30,9 @@
         private var handle: OpaquePointer?
 
         /// Starts mpv, or returns nil when it can't start.
-        @MainActor init?(authorization: String?) {
+        ///
+        /// - Parameter isPreview: Whether it only shows a few moments without sound, and so reads little ahead.
+        @MainActor init?(authorization: String?, isPreview: Bool = false) {
             guard let handle = mpv_create() else { return nil }
             let layer = MPVLayer()
             self.layer = layer
@@ -51,6 +53,15 @@
             ]
             for (name, value) in options {
                 mpv_set_option_string(handle, name, value)
+            }
+            if isPreview {
+                let preview = [
+                    "aid": "no", "sid": "no", "panscan": "1", "hr-seek": "no", "demuxer-max-bytes": "24MiB",
+                    "demuxer-max-back-bytes": "1MiB", "demuxer-readahead-secs": "6", "pause": "no",
+                ]
+                for (name, value) in preview {
+                    mpv_set_option_string(handle, name, value)
+                }
             }
             // The sign-in travels in a header rather than in the address, so it can't end up in a log.
             if let authorization {

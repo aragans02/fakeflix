@@ -181,6 +181,7 @@
                     .contentShape(.capsule)
                 }
                 .buttonStyle(.card)
+                .pointerLift()
                 round(
                     "info", String(localized: "Details", bundle: .module, comment: "Button that opens a title's page.")
                 ) { navigate(item.route) }
@@ -207,6 +208,7 @@
                     .contentShape(.circle)
             }
             .buttonStyle(.plain)
+            .pointerLift()
             .help(label)
             .accessibilityLabel(label)
         }
@@ -392,7 +394,7 @@
                         open(tile.library.macPage)
                     } label: {
                         VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            picture(tile.library)
+                            picture(tile.library).cardHoverEffect()
                             Text(tile.library.name ?? "")
                                 .typography(.cardTitle)
                                 .foregroundStyle(.textPrimary)
@@ -419,155 +421,6 @@
                 }
                 .clipShape(.rounded(.small))
                 .accessibilityHidden(true)
-        }
-    }
-
-    /// What the Mac adds to a poster: how many episodes are left to watch, and under the pointer, playing it, marking it
-    /// watched, favouriting it and the rest of its menu.
-    struct MacCardControls: ViewModifier {
-        let item: MediaItem
-        let aspectRatio: CGFloat
-        @State private var isPointerInside = false
-        @Environment(PlaybackCoordinator.self) private var playback
-        @Environment(MediaActions.self) private var actions
-        @Environment(\.media) private var media
-        @Environment(\.navigate) private var navigate
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-        private var unwatched: Int {
-            item.card.isWatched ? 0 : item.source?.userData?.unplayedItemCount ?? 0
-        }
-
-        private var rating: Float { item.source?.communityRating ?? 0 }
-
-        func body(content: Content) -> some View {
-            content
-                .overlay(alignment: .top) {
-                    Color.clear
-                        .aspectRatio(aspectRatio, contentMode: .fit)
-                        .overlay { if isPointerInside { controls } }
-                        .overlay(alignment: .topTrailing) {
-                            if unwatched > 0, !isPointerInside { badge }
-                        }
-                        .overlay(alignment: .bottomTrailing) {
-                            if rating > 0, !isPointerInside, !item.card.isInProgress { score }
-                        }
-                }
-                .scaleEffect(isPointerInside && !reduceMotion ? 1.05 : 1)
-                .zIndex(isPointerInside ? 1 : 0)
-                .animation(
-                    reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.2), value: isPointerInside
-                )
-                .onHover { isPointerInside = $0 }
-        }
-
-        private var badge: some View {
-            Text(verbatim: unwatched > 99 ? "99+" : String(unwatched))
-                .font(.system(size: 12, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.black)
-                .padding(.horizontal, 7)
-                .frame(minWidth: 26, minHeight: 24)
-                .background(Color(white: 0.95), in: .rect(cornerRadius: 8, style: .continuous))
-                .padding(Spacing.xSmall)
-                .allowsHitTesting(false)
-                .accessibilityLabel(
-                    String(
-                        localized: "\(unwatched) unwatched", bundle: .module,
-                        comment: "Spoken count of a show's episodes left to watch."))
-        }
-
-        private var score: some View {
-            HStack(spacing: 3) {
-                Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow)
-                Text(Double(rating), format: .number.precision(.fractionLength(1)))
-                    .font(.system(size: 12, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-            }
-            .padding(.horizontal, 6)
-            .frame(height: 22)
-            .background(.black.opacity(0.78), in: .rect(cornerRadius: 6, style: .continuous))
-            .padding(Spacing.xSmall)
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .combine)
-        }
-
-        private var controls: some View {
-            ZStack {
-                // The picture still opens the title: only the buttons take clicks.
-                RoundedRectangle(cornerRadius: Radius.small.rawValue, style: .continuous)
-                    .fill(.black.opacity(0.5))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Radius.small.rawValue, style: .continuous)
-                            .strokeBorder(.white, lineWidth: 3)
-                    }
-                    .allowsHitTesting(false)
-                if item.card.kind != .collection, item.card.kind != .season {
-                    Button {
-                        MacPlay.start(item, playback: playback, media: media) { navigate(item.route) }
-                    } label: {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 20))
-                            .foregroundStyle(.black)
-                            .frame(width: 52, height: 52)
-                            .background(.white, in: .circle)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.card)
-                    .accessibilityLabel(
-                        String(localized: "Play", bundle: .module, comment: "Button that starts playback."))
-                }
-                HStack(spacing: 0) {
-                    small(
-                        "checkmark", item.card.isWatched,
-                        item.card.isWatched
-                            ? String(
-                                localized: "Mark as Unwatched", bundle: .module,
-                                comment: "Button and menu item that marks an item not watched.")
-                            : String(
-                                localized: "Mark as Watched", bundle: .module,
-                                comment: "Button and menu item that marks an item watched.")
-                    ) { await actions.setPlayed(!item.card.isWatched, for: item, in: media) }
-                    small(
-                        item.card.isFavourite ? "heart.fill" : "heart", item.card.isFavourite,
-                        LibraryShortcut.favourites.title
-                    ) { await actions.setFavourite(!item.card.isFavourite, for: item, in: media) }
-                    Spacer(minLength: 0)
-                    Menu {
-                        CardMenuItems(item: item)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .accessibilityLabel(
-                        String(localized: "More", bundle: .module, comment: "Button that shows more choices."))
-                }
-                .padding(4)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            }
-        }
-
-        private func small(
-            _ symbol: String, _ isOn: Bool, _ label: String, action: @escaping () async -> Void
-        ) -> some View {
-            Button {
-                Task { await action() }
-            } label: {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(isOn ? AnyShapeStyle(.red) : AnyShapeStyle(.white))
-                    .frame(width: 34, height: 34)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .help(label)
-            .accessibilityLabel(label)
         }
     }
 

@@ -37,6 +37,9 @@ struct SerafinApp: App {
                 .environment(requests)
                 .task { await session.load() }
         }
+        #if targetEnvironment(macCatalyst)
+            .commands { MacCommands(session: session) }
+        #endif
         .onChange(of: phase) { _, phase in
             lock.appMoved(to: phase)
             if phase == .background {

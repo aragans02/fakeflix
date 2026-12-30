@@ -47,6 +47,8 @@
         /// The page showing when it isn't one of the app's tabs.
         @State private var shelf: MacPage?
         @State private var visited: [MacPage] = []
+        /// The screens pushed onto each page that isn't a tab.
+        @State private var shelfPaths: [MacPage: [Route]] = [:]
         @State private var libraries: [BaseItemDto] = []
         @State private var hasLiveTV = false
         @Environment(AppSession.self) private var session
@@ -63,10 +65,9 @@
                         .accessibilityHidden(!isShowing)
                         .zIndex(isShowing ? 1 : 0)
                 }
-                MacMenu(page: page, libraries: libraries, hasLiveTV: hasLiveTV, open: open) {
-                    open(.tab(.home))
-                    if paths.home.last != .downloads { paths.home.append(.downloads) }
-                }
+                MacMenu(
+                    page: page, libraries: libraries, hasLiveTV: hasLiveTV, open: open, openDownloads: openDownloads
+                )
                 .zIndex(2)
             }
             .background(Color.background)
@@ -82,6 +83,38 @@
             .onChange(of: searchRequest) { shelf = nil }
             .onChange(of: paths) { shelf = nil }
             .task(id: session.account?.key) { await load() }
+            .background { MacWindowSetup() }
+            .onAppear {
+                MacMenuBar.shared.open = { open($0) }
+                MacMenuBar.shared.goBack = { goBack() }
+                MacMenuBar.shared.openDownloads = { openDownloads() }
+            }
+            .onDisappear { MacMenuBar.shared.clear() }
+            .onChange(of: libraries, initial: true) { MacMenuBar.shared.libraries = libraries }
+            .onChange(of: hasLiveTV, initial: true) { MacMenuBar.shared.hasLiveTV = hasLiveTV }
+            .onChange(of: canGoBack, initial: true) { MacMenuBar.shared.canGoBack = canGoBack }
+        }
+
+        private var canGoBack: Bool {
+            if case .tab(let tab) = page { !paths[tab].isEmpty } else { shelfPaths[page]?.isEmpty == false }
+        }
+
+        private func goBack() {
+            guard canGoBack else { return }
+            if case .tab(let tab) = page {
+                paths[tab].removeLast()
+            } else {
+                shelfPaths[page]?.removeLast()
+            }
+        }
+
+        private func openDownloads() {
+            open(.tab(.home))
+            if paths.home.last != .downloads { paths.home.append(.downloads) }
+        }
+
+        private func path(of page: MacPage) -> Binding<[Route]> {
+            Binding(get: { shelfPaths[page] ?? [] }, set: { shelfPaths[page] = $0 })
         }
 
         /// Opens a page, or goes back to the first screen of the one already showing.
@@ -92,15 +125,16 @@
                 selection = tab
                 if tab == .search { searchRequest = SearchRequest(number: searchRequest.number + 1) }
             } else {
+                if self.page == page { shelfPaths[page] = [] }
                 shelf = page
             }
         }
 
         @ViewBuilder private func content(of page: MacPage) -> some View {
             switch page {
-            case .library(let library): TabStack { LibraryView(scope: .library(library)) }
-            case .collections: TabStack { LibraryView(scope: .collections) }
-            case .favourites: TabStack { LibraryView(scope: .shortcut(.favourites)) }
+            case .library(let library): TabStack(path: path(of: page)) { LibraryView(scope: .library(library)) }
+            case .collections: TabStack(path: path(of: page)) { LibraryView(scope: .collections) }
+            case .favourites: TabStack(path: path(of: page)) { LibraryView(scope: .shortcut(.favourites)) }
             case .tab(let tab):
                 switch tab {
                 case .home: TabStack(path: $paths.home) { HomeView() }
@@ -141,34 +175,12 @@
         @Environment(\.showSettings) private var showSettings
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Namespace private var marker
+        /// The entry under the pointer.
+        @State private var hovered: MacPage?
+        @State private var isOverMore = false
 
-        private struct Entry: Identifiable {
-            let page: MacPage
-            let name: String
-            let symbol: String
-            var id: MacPage { page }
-        }
-
-        private var entries: [Entry] {
-            var seen: Set<MacPage> = []
-            var entries = libraries.compactMap { library -> Entry? in
-                let page = library.macPage
-                guard page != .tab(.server), page != .tab(.liveTV), seen.insert(page).inserted else { return nil }
-                return Entry(page: page, name: library.name ?? "", symbol: symbol(of: library.collectionType))
-            }
-            // What's watched most comes first, whatever order the server lists its libraries in.
-            entries.sort { rank($0.page) < rank($1.page) }
-            entries.append(
-                Entry(page: .favourites, name: LibraryShortcut.favourites.title, symbol: "heart"))
-            if hasLiveTV {
-                entries.append(
-                    Entry(
-                        page: .tab(.liveTV),
-                        name: String(localized: "Live TV", bundle: .module, comment: "Title of the live TV tab."),
-                        symbol: "tv"))
-            }
-            return entries
-        }
+        private typealias Entry = MacPageEntry
+        private var entries: [Entry] { Entry.all(libraries: libraries, hasLiveTV: hasLiveTV) }
 
         var body: some View {
             ViewThatFits(in: .horizontal) {
@@ -192,6 +204,7 @@
                 }
                 .buttonStyle(.plain)
                 .background { mark(.tab(.home)) }
+                .onHover { hover(.tab(.home), $0) }
                 .accessibilityLabel(String(localized: "Home", bundle: .module, comment: "Title of the home tab."))
                 ForEach(entries) { entry in item(entry, showsName: showsNames) }
                 Divider().frame(height: 18).padding(.horizontal, Spacing.xxSmall)
@@ -225,6 +238,7 @@
             }
             .buttonStyle(.plain)
             .background { mark(entry.page) }
+            .onHover { hover(entry.page, $0) }
             .help(entry.name)
             .accessibilityLabel(entry.name)
             .accessibilityAddTraits(isShowing ? .isSelected : [])
@@ -233,6 +247,18 @@
         @ViewBuilder private func mark(_ marked: MacPage) -> some View {
             if marked == page {
                 Capsule().fill(.white).matchedGeometryEffect(id: "page", in: marker)
+            } else if marked == hovered {
+                Capsule().fill(.white.opacity(0.2)).transition(.opacity)
+            }
+        }
+
+        private func hover(_ page: MacPage, _ isInside: Bool) {
+            withAnimation(.easeOut(duration: 0.12)) {
+                if isInside {
+                    hovered = page
+                } else if hovered == page {
+                    hovered = nil
+                }
             }
         }
 
@@ -281,34 +307,20 @@
             }
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
-            .background { if isUnderMore { Capsule().fill(.white) } }
+            .background {
+                if isUnderMore {
+                    Capsule().fill(.white)
+                } else if isOverMore {
+                    Capsule().fill(.white.opacity(0.2))
+                }
+            }
+            .onHover { isOverMore = $0 }
             .accessibilityLabel(
                 String(localized: "More", bundle: .module, comment: "Button that shows more choices."))
         }
 
         private var isUnderMore: Bool {
             page == .tab(.library) || page == .tab(.syncPlay) || page == .tab(.server)
-        }
-
-        private func rank(_ page: MacPage) -> Int {
-            switch page {
-            case .library(let library): library.kind.homeOrder
-            case .collections: 3
-            case .tab(.music): 4
-            case .tab(.books): 5
-            default: 6
-            }
-        }
-
-        private func symbol(of kind: CollectionType?) -> String {
-            switch kind {
-            case .movies: "film"
-            case .tvshows: "tv"
-            case .music: "music.note"
-            case .books: "headphones"
-            case .boxsets: "rectangle.stack"
-            default: "square.stack"
-            }
         }
 
         private func filled(_ symbol: String) -> String {

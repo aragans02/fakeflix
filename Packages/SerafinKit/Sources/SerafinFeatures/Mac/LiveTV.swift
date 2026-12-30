@@ -229,7 +229,7 @@
                             card(channel)
                         }
                         .buttonStyle(.plain)
-                        .hoverEffect(.lift)
+                        .pointerLift()
                     }
                 }
                 .padding(Spacing.medium)

@@ -163,7 +163,9 @@ struct DownloadGlyph: View {
 /// effect.
 struct PointerHighlight: ViewModifier {
     func body(content: Content) -> some View {
-        #if os(iOS)
+        #if targetEnvironment(macCatalyst)
+            content.modifier(PointerShade())
+        #elseif os(iOS)
             content.hoverEffect(.highlight)
         #else
             content
@@ -183,8 +185,19 @@ struct CardTitleLines: ViewModifier {
 }
 
 extension View {
-    /// Lifts the artwork under an iPad pointer. Other platforms have no hover effect.
-    func cardHoverEffect() -> some View {
+    /// Lifts something that opens or plays under a pointer, on iPad and the Mac.
+    public func pointerLift() -> some View {
+        #if targetEnvironment(macCatalyst)
+            modifier(PointerGrowth())
+        #elseif os(iOS)
+            hoverEffect(.lift)
+        #else
+            self
+        #endif
+    }
+
+    /// Rings a card's artwork in white under the Mac's pointer, and lifts it under an iPad's.
+    public func cardHoverEffect() -> some View {
         #if targetEnvironment(macCatalyst)
             modifier(PointerRing())
         #elseif os(iOS)
@@ -216,6 +229,39 @@ extension EnvironmentValues {
 }
 
 #if targetEnvironment(macCatalyst)
+    /// Shades a plain button under the pointer, as the buttons in a Mac's toolbar are.
+    private struct PointerShade: ViewModifier {
+        @State private var isPointerInside = false
+
+        func body(content: Content) -> some View {
+            content
+                .background {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(.primary.opacity(isPointerInside ? 0.12 : 0))
+                        .padding(.horizontal, -8)
+                        .padding(.vertical, -4)
+                }
+                .animation(.easeOut(duration: 0.12), value: isPointerInside)
+                .onHover { isPointerInside = $0 }
+        }
+    }
+
+    /// Grows and brightens a button or cover of any shape under the pointer.
+    private struct PointerGrowth: ViewModifier {
+        @State private var isPointerInside = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func body(content: Content) -> some View {
+            content
+                .brightness(isPointerInside ? 0.08 : 0)
+                .scaleEffect(isPointerInside && !reduceMotion ? 1.04 : 1)
+                .animation(
+                    reduceMotion ? nil : .timingCurve(0.2, 0.7, 0.2, 1, duration: 0.2), value: isPointerInside
+                )
+                .onHover { isPointerInside = $0 }
+        }
+    }
+
     /// Grows the artwork under the pointer and rings it in white, as focus does on Fakeflix for TV.
     private struct PointerRing: ViewModifier {
         @State private var isPointerInside = false

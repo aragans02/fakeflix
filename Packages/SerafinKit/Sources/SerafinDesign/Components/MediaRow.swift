@@ -197,6 +197,7 @@ public struct RowHeader: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .modifier(PointerHighlight())
             .foregroundStyle(isOn ? .primary : .quaternary)
             .disabled(!isOn)
             .accessibilityLabel(label)

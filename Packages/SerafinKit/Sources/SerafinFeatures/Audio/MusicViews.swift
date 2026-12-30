@@ -1040,7 +1040,7 @@ import SwiftUI
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .hoverEffect(.lift)
+            .pointerLift()
             .accessibilityElement(children: .combine)
         }
     }

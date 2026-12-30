@@ -417,9 +417,18 @@ private struct TabShortcuts: View {
     @Environment(PlaybackCoordinator.self) private var playback
 
     var body: some View {
-        if !playback.isPlayerPresented {
-            buttons
-        }
+        #if targetEnvironment(macCatalyst)
+            // The menu bar has these, apart from the player's.
+            Color.clear.onAppear {
+                MacMenuBar.shared.showSettings = { [showsSettings = $showsSettings] in
+                    showsSettings.wrappedValue = true
+                }
+            }
+        #else
+            if !playback.isPlayerPresented {
+                buttons
+            }
+        #endif
     }
 
     private var buttons: some View {

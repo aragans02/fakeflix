@@ -13,8 +13,7 @@ struct PosterLink: View {
 
     var body: some View {
         #if targetEnvironment(macCatalyst)
-            link.environment(\.cardRaisesUnderPointer, false)
-                .modifier(MacCardControls(item: item, aspectRatio: 2 / 3))
+            link.macCardControls(item, aspectRatio: 2 / 3)
         #else
             link
         #endif
@@ -44,6 +43,14 @@ struct LandscapeLink: View {
     @Environment(\.zoomNamespace) private var zoom
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+            link.macCardControls(item, aspectRatio: 16 / 9, showsRating: false)
+        #else
+            link
+        #endif
+    }
+
+    private var link: some View {
         NavigationLink(value: item.route) {
             ItemArtwork(item, role: role) { image in
                 LandscapeCard(
@@ -70,29 +77,37 @@ struct WatchingLink: View {
 
     var body: some View {
         if item.card.kind == .episode {
-            Button {
-                playCount += 1
-                playback.play(item, zoomSource: CardPlayZoom.id(for: item.id))
-            } label: {
-                ItemArtwork(item, role: .watching) { image in
-                    LandscapeCard(
-                        card: item.card, artwork: image, zoomNamespace: zoom, playZoomNamespace: playerZoom,
-                        showsPlayedBadge: showsPlayedBadge
-                    ) {
-                        CardMenuItems(item: item, tapPlays: true)
-                    }
-                }
-            }
-            .buttonStyle(.card)
-            .sensoryFeedback(.impact(weight: .medium), trigger: playCount)
-            .accessibilityHint(
-                String(
-                    localized: "Plays the episode", bundle: .module,
-                    comment: "Hint on an episode card that plays when tapped.")
-            )
+            #if targetEnvironment(macCatalyst)
+                playButton.macCardControls(item, aspectRatio: 16 / 9, showsRating: false)
+            #else
+                playButton
+            #endif
         } else {
             LandscapeLink(item: item, showsPlayedBadge: showsPlayedBadge, role: .watching)
         }
+    }
+
+    private var playButton: some View {
+        Button {
+            playCount += 1
+            playback.play(item, zoomSource: CardPlayZoom.id(for: item.id))
+        } label: {
+            ItemArtwork(item, role: .watching) { image in
+                LandscapeCard(
+                    card: item.card, artwork: image, zoomNamespace: zoom, playZoomNamespace: playerZoom,
+                    showsPlayedBadge: showsPlayedBadge
+                ) {
+                    CardMenuItems(item: item, tapPlays: true)
+                }
+            }
+        }
+        .buttonStyle(.card)
+        .sensoryFeedback(.impact(weight: .medium), trigger: playCount)
+        .accessibilityHint(
+            String(
+                localized: "Plays the episode", bundle: .module,
+                comment: "Hint on an episode card that plays when tapped.")
+        )
     }
 }
 
@@ -108,6 +123,14 @@ struct EpisodeLink: View {
     @Environment(DownloadCenter.self) private var downloads: DownloadCenter?
 
     var body: some View {
+        #if targetEnvironment(macCatalyst)
+            link.macCardControls(item, aspectRatio: 16 / 9, showsRating: false)
+        #else
+            link
+        #endif
+    }
+
+    private var link: some View {
         ItemArtwork(item, role: .landscape) { image in
             EpisodeCard(
                 card: item.card, artwork: image, zoomNamespace: zoom, playZoomNamespace: playerZoom,
