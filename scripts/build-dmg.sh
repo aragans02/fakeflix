@@ -34,7 +34,9 @@ xcodebuild -project Fakeflix.xcodeproj -scheme FakeflixMac -configuration Releas
 
 app=$(find .macbuild/Build/Products -maxdepth 2 -name Fakeflix.app | head -n 1)
 [ -n "$app" ] || fail "the build finished without making Fakeflix.app."
-codesign --verify --deep --strict "$app"
+# Xcode doesn't sign again when only the empty frameworks went, so sign the finished app here.
+codesign --force --sign - --preserve-metadata=entitlements,flags "$app" 2>> mac-build.log || fail "the app couldn't be signed."
+codesign --verify --deep --strict "$app" 2>> mac-build.log || fail "the app's signature isn't right."
 
 rm -rf .macbuild/dmg Fakeflix.dmg
 mkdir -p .macbuild/dmg
