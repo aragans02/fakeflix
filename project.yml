@@ -31,6 +31,7 @@ targets:
     platform: iOS
     sources:
       - path: App
+        excludes: [Info-Mac.plist]
     dependencies:
       - package: SerafinKit
         products:
@@ -82,6 +83,56 @@ targets:
         # The shortcuts' titles go into Localizable.xcstrings, as SerafinKit's strings do.
         SWIFT_EMIT_LOC_STRINGS: YES
 
+  # The Mac app: the same screens built with Mac Catalyst. Signed to run locally, so it needs no paid account and
+  # doesn't expire; scripts/build-dmg.sh packages it.
+  FakeflixMac:
+    type: application
+    platform: iOS
+    supportedDestinations: [macCatalyst]
+    sources:
+      - path: App
+        excludes: [Info.plist, Info-Mac.plist]
+    dependencies:
+      - package: SerafinKit
+        products:
+          - SerafinFeatures
+          - SerafinDesign
+    info:
+      path: App/Info-Mac.plist
+      properties:
+        CFBundleDisplayName: Fakeflix
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.entertainment
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSExceptionDomains:
+            "100.64.0.0/10":
+              NSExceptionAllowsInsecureHTTPLoads: true
+            ts.net:
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSIncludesSubdomains: true
+        NSFaceIDUsageDescription: Fakeflix uses Touch ID to unlock when you turn on its lock in Settings.
+        NSLocalNetworkUsageDescription: Fakeflix looks for Jellyfin servers on your network.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes:
+          - audio
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_NAME: Fakeflix
+        PRODUCT_MODULE_NAME: FakeflixMac
+        PRODUCT_BUNDLE_IDENTIFIER: uk.aragan.fakeflix.mac
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "2,6"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+
   FakeflixAppTests:
     type: bundle.unit-test
     platform: iOS
@@ -97,6 +148,14 @@ targets:
         BUNDLE_LOADER: $(TEST_HOST)
 
 schemes:
+  FakeflixMac:
+    build:
+      targets:
+        FakeflixMac: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   Fakeflix:
     build:
       targets:

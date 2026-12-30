@@ -1,0 +1,52 @@
+name: Mac
+
+# Builds the Mac app and its .dmg, opens it, and keeps a picture of its first screen.
+on:
+  push:
+    branches: ["**", "!serafin-features"]
+  workflow_dispatch:
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    name: Build for Mac
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select Xcode 26.6
+        run: sudo xcode-select --switch /Applications/Xcode_26.6.app
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Build the .dmg
+        run: scripts/build-dmg.sh
+
+      - name: Open the app
+        run: scripts/tests/mac_launch.sh
+
+      - name: Keep the .dmg
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Fakeflix.dmg
+          path: Fakeflix.dmg
+          retention-days: 14
+
+      - name: Keep the pictures and the log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-check
+          path: |
+            mac-build.log
+            mac-check/
+          retention-days: 7

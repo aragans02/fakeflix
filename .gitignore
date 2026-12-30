@@ -29,3 +29,8 @@ _to_delete/
 .ipabuild/
 ipa-build.log
 Fakeflix.ipa
+
+# Mac build
+.macbuild/
+mac-build.log
+Fakeflix.dmg
