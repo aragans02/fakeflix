@@ -21,6 +21,27 @@ public enum Typography: CaseIterable, Sendable {
 
     /// The system font for this style.
     public var font: Font {
+        #if targetEnvironment(macCatalyst)
+            // The Mac's own text styles suit forms and lists, and read small under artwork.
+            macFont
+        #else
+            systemFont
+        #endif
+    }
+
+    /// Sizes for the Mac, which has no Dynamic Type to follow.
+    private var macFont: Font {
+        switch self {
+        case .largeTitle: .system(size: 40, weight: .bold)
+        case .title: .system(size: 20, weight: .bold)
+        case .headline: .system(size: 15, weight: .semibold)
+        case .cardTitle: .system(size: 13, weight: .semibold)
+        case .body: .system(size: 15)
+        case .caption: .system(size: 12)
+        }
+    }
+
+    private var systemFont: Font {
         switch self {
         case .largeTitle: .largeTitle.bold()
         case .title: .title2.bold()

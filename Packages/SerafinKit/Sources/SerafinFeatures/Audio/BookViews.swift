@@ -50,6 +50,7 @@ struct BooksTab: View {
         NavigationStack(path: $path) {
             BooksHome()
                 .themeBackground()
+                .hidesBarInBackground()
                 .navigationDestination(for: AudioRoute.self) { route in
                     AudioDestination(route: route)
                 }
@@ -118,7 +119,7 @@ private struct BooksHome: View {
                 VStack(alignment: .leading, spacing: 24) {
                     if isOffline {
                         OfflineChip(title: OfflineChip.offline) { Task { await load() } }
-                            .padding(.horizontal)
+                            .padding(.horizontal, Spacing.page)
                     }
                     let listening = all.filter { BookProgress($0).isInProgress($0) }
                         .sorted {
@@ -131,15 +132,15 @@ private struct BooksHome: View {
                                     localized: "Continue Listening", bundle: .module,
                                     comment: "Row of books the user has started."))
                                 .font(.title2.bold())
-                                .padding(.horizontal)
+                                .padding(.horizontal, Spacing.page)
                                 .accessibilityAddTraits(.isHeader)
                             ScrollView(.horizontal) {
                                 LazyHStack(alignment: .top, spacing: 16) {
                                     ForEach(listening) { book in
-                                        ContinueCard(book: book)
+                                        ContinueCard(book: book).frame(width: 160)
                                     }
                                 }
-                                .padding(.horizontal)
+                                .padding(.horizontal, Spacing.page)
                             }
                             .scrollClipDisabled()
                         }
@@ -148,13 +149,13 @@ private struct BooksHome: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(String(localized: "Series", bundle: .module, comment: "Row of book series."))
                                 .font(.title2.bold())
-                                .padding(.horizontal)
+                                .padding(.horizontal, Spacing.page)
                                 .accessibilityAddTraits(.isHeader)
                             ScrollView(.horizontal) {
                                 LazyHStack(alignment: .top, spacing: 16) {
                                     ForEach(series) { one in SeriesCard(series: one) }
                                 }
-                                .padding(.horizontal)
+                                .padding(.horizontal, Spacing.page)
                             }
                             .scrollClipDisabled()
                             .scrollIndicators(.hidden)
@@ -171,14 +172,23 @@ private struct BooksHome: View {
                         if books.isEmpty {
                             nothingShown
                         } else {
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(books) { book in
-                                    BookRow(book: book)
+                            #if targetEnvironment(macCatalyst)
+                                LazyVGrid(
+                                    columns: [GridItem(.adaptive(minimum: 160), spacing: Spacing.large, alignment: .top)],
+                                    alignment: .leading, spacing: Spacing.large
+                                ) {
+                                    ForEach(books) { MacBookCard(book: $0) }
                                 }
-                            }
+                            #else
+                                LazyVStack(alignment: .leading, spacing: 0) {
+                                    ForEach(books) { book in
+                                        BookRow(book: book)
+                                    }
+                                }
+                            #endif
                         }
                     }
-                    .padding(.horizontal)
+                    .padding(.horizontal, Spacing.page)
                 }
                 .padding(.bottom, 24)
             }
@@ -543,6 +553,54 @@ struct BookSeriesView: View {
     }
 #endif
 
+#if targetEnvironment(macCatalyst)
+    /// A book in the Mac's grid: its cover, with a button over it under the pointer that plays it.
+    private struct MacBookCard: View {
+        let book: Audiobook
+        @State private var isPointerInside = false
+        @Environment(AudioEngine.self) private var audio: AudioEngine?
+
+        var body: some View {
+            AudioLink(AudioRoute.book(book)) {
+                VStack(alignment: .leading, spacing: Spacing.xSmall) {
+                    BookCover(book: book).cardHoverEffect()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(book.title).typography(.cardTitle).foregroundStyle(.textPrimary).lineLimit(2)
+                        if let author = book.author {
+                            Text(author).typography(.caption).foregroundStyle(.textSecondary).lineLimit(1)
+                        }
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .overlay(alignment: .top) {
+                Color.clear.aspectRatio(1, contentMode: .fit).overlay(alignment: .bottomTrailing) {
+                    if isPointerInside {
+                        Button {
+                            audio?.play(book: book)
+                        } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(.black)
+                                .frame(width: 40, height: 40)
+                                .background(.white, in: .circle)
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.card)
+                        .pointerLift()
+                        .padding(10)
+                        .accessibilityLabel(
+                            String(localized: "Play", bundle: .module, comment: "Button that starts playback."))
+                    }
+                }
+            }
+            .onHover { isPointerInside = $0 }
+        }
+    }
+#endif
+
 /// A started book, with a button that carries on listening.
 private struct ContinueCard: View {
     let book: Audiobook
@@ -574,7 +632,7 @@ private struct ContinueCard: View {
             }
         }
         #if targetEnvironment(macCatalyst)
-            .frame(minWidth: 160)
+            .frame(maxWidth: .infinity)
         #else
             .frame(width: 160)
         #endif
@@ -703,7 +761,7 @@ struct BookView: View {
                 }
                 chapterList
             }
-            .padding(.horizontal)
+            .padding(.horizontal, Spacing.page)
             .padding(.bottom, 24)
             .readableWidth()
         }

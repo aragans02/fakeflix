@@ -121,8 +121,10 @@ struct TabStack<Root: View>: View {
     var body: some View {
         NavigationStack(path: path) {
             root
+                .hidesBarInBackground()
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route)
+                        .hidesBarInBackground()
                 }
         }
         .environment(\.zoomNamespace, zoom)
@@ -136,6 +138,32 @@ struct TabStack<Root: View>: View {
         )
     }
 }
+
+extension EnvironmentValues {
+    /// Whether the page a view is on is the one showing. The Mac keeps the others behind it.
+    @Entry var isPageShowing = true
+}
+
+extension View {
+    /// Takes a screen's bar away while another page shows on the Mac, where every bar shares the window's title bar.
+    func hidesBarInBackground() -> some View {
+        #if targetEnvironment(macCatalyst)
+            modifier(BackgroundBar())
+        #else
+            self
+        #endif
+    }
+}
+
+#if targetEnvironment(macCatalyst)
+    private struct BackgroundBar: ViewModifier {
+        @Environment(\.isPageShowing) private var isPageShowing
+
+        func body(content: Content) -> some View {
+            content.toolbarVisibility(isPageShowing ? .automatic : .hidden, for: .navigationBar)
+        }
+    }
+#endif
 
 /// The screen for a route.
 private struct RouteDestination: View {

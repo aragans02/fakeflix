@@ -60,6 +60,7 @@
                 ForEach(visited, id: \.self) { visitedPage in
                     let isShowing = visitedPage == page
                     content(of: visitedPage)
+                        .environment(\.isPageShowing, isShowing)
                         .opacity(isShowing ? 1 : 0)
                         .allowsHitTesting(isShowing)
                         .accessibilityHidden(!isShowing)
@@ -68,6 +69,9 @@
                 MacMenu(
                     page: page, libraries: libraries, hasLiveTV: hasLiveTV, open: open, openDownloads: openDownloads
                 )
+                // Level with the window's buttons, above where every page starts.
+                .frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea(edges: .top)
                 .zIndex(2)
             }
             .background(Color.background)
@@ -139,8 +143,7 @@
                 switch tab {
                 case .home: TabStack(path: $paths.home) { HomeView() }
                 case .library: TabStack(path: $paths.library) { LibrariesView().themeBackground() }
-                // Its first screen has no bar of its own to leave room for the menu.
-                case .music: MusicTab().safeAreaPadding(.top, MacMenu.height)
+                case .music: MusicTab()
                 case .books: BooksTab()
                 case .search: TabStack(path: $paths.search) { SearchView().themeBackground() }
                 case .liveTV: LiveTVTab()
@@ -165,8 +168,6 @@
     /// The menu: the logo for Home, the server's libraries, then search and everything else. The page showing is in
     /// white, as focus is on Fakeflix for TV. A narrow window drops the names and keeps the symbols.
     private struct MacMenu: View {
-        static let height: CGFloat = 52
-
         let page: MacPage
         let libraries: [BaseItemDto]
         let hasLiveTV: Bool
@@ -189,7 +190,7 @@
             }
             // Room for a page's back button on one side and its own buttons on the other.
             .padding(.horizontal, 170)
-            .padding(.top, 6)
+            .padding(.top, 4)
         }
 
         private func bar(showsNames: Bool) -> some View {
@@ -214,6 +215,7 @@
                         name: String(localized: "Search", bundle: .module, comment: "Title of the search tab."),
                         symbol: "magnifyingglass"), showsName: false)
                 more
+                ProfileButton()
             }
             .padding(4)
             .glassEffect(.regular, in: .capsule)

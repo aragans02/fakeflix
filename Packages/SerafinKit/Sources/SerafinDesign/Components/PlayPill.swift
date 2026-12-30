@@ -29,7 +29,7 @@ public struct PlayPill: View {
             Text(title)
         }
         .typography(.headline)
-        .foregroundStyle(.white)
+        .foregroundStyle(Self.ink)
         .padding(.horizontal, Spacing.large)
         .padding(.vertical, Spacing.small)
         .frame(minHeight: 50)
@@ -37,10 +37,10 @@ public struct PlayPill: View {
             if let progress {
                 // How far in, as a thin line inside the pill.
                 Capsule()
-                    .fill(.white.opacity(0.3))
+                    .fill(Self.ink.opacity(0.3))
                     .overlay(alignment: .leading) {
                         GeometryReader { proxy in
-                            Capsule().fill(.white).frame(width: proxy.size.width * min(max(progress, 0), 1))
+                            Capsule().fill(Self.ink).frame(width: proxy.size.width * min(max(progress, 0), 1))
                         }
                     }
                     .frame(height: 3)
@@ -49,8 +49,22 @@ public struct PlayPill: View {
                     .accessibilityHidden(true)
             }
         }
-        .glassEffect(.regular.tint(tint).interactive(), in: .capsule)
+        #if targetEnvironment(macCatalyst)
+            // The main button is white here, as on Home and on Fakeflix for TV.
+            .background(.white, in: .capsule)
+            .pointerLift()
+        #else
+            .glassEffect(.regular.tint(tint).interactive(), in: .capsule)
+        #endif
         .contentShape(.capsule)
+    }
+
+    private static var ink: Color {
+        #if targetEnvironment(macCatalyst)
+            .black
+        #else
+            .white
+        #endif
     }
 }
 

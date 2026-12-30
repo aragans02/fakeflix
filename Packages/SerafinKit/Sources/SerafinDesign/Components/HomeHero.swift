@@ -10,7 +10,11 @@ public enum HomeHeroLayout {
     ///
     /// - Parameter isRegularWidth: Whether the horizontal size class is regular.
     public static func heightFraction(isRegularWidth: Bool) -> CGFloat {
-        isRegularWidth ? 0.48 : 0.58
+        #if targetEnvironment(macCatalyst)
+            0.68
+        #else
+            isRegularWidth ? 0.48 : 0.58
+        #endif
     }
 
     /// The hero's height as a fraction of the screen's, taller at accessibility text sizes so the larger title and

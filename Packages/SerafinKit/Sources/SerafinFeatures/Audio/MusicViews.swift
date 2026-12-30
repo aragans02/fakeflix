@@ -1471,7 +1471,7 @@ import SwiftUI
                     }
                     discography
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, Spacing.page)
                 .padding(.bottom, 24)
             }
             .navigationBarTitleDisplayMode(.inline)

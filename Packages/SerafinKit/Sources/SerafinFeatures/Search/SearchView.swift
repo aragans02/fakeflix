@@ -188,7 +188,8 @@ private struct SearchStart: View {
                     width: posterWidth
                 ) { PosterLink(item: $0) }
             }
-            .padding(Spacing.medium)
+            .padding(.horizontal, Spacing.page)
+            .padding(.vertical, Spacing.medium)
         }
         .scrollDismissesKeyboard(.immediately)
     }
@@ -299,7 +300,8 @@ private struct SearchResultsView: View {
                     DiscoverMusicSection(term: model.meantTerm, inLibrary: results.music) { model.noteNamesBeyond($0) }
                 #endif
             }
-            .padding(Spacing.medium)
+            .padding(.horizontal, Spacing.page)
+            .padding(.vertical, Spacing.medium)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.immediately)

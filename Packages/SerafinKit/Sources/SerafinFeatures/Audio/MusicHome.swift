@@ -36,7 +36,7 @@ import SwiftUI
         let route: AudioRoute
 
         var body: some View {
-            page.themeBackground()
+            page.themeBackground().hidesBarInBackground()
         }
 
         @ViewBuilder private var page: some View {
@@ -392,7 +392,9 @@ import SwiftUI
 
         var body: some View {
             HStack(spacing: 6) {
-                ProfileButton()
+                #if !targetEnvironment(macCatalyst)
+                    ProfileButton()
+                #endif
                 // Outside the row that scrolls, so it's always in sight.
                 Button {
                     showsJam = true
@@ -447,7 +449,7 @@ import SwiftUI
                 }
                 .scrollIndicators(.hidden)
             }
-            .padding(.leading, 8)
+            .padding(.leading, Spacing.page - 8)
             .padding(.vertical, 2)
             .background { ThemeTopColour() }
             .sheet(isPresented: $showsJam) { JamView() }
@@ -501,7 +503,7 @@ import SwiftUI
                 VStack(alignment: .leading, spacing: 32) {
                     if let offlineNotice {
                         OfflineChip(title: offlineNotice, retry: retry)
-                            .padding(.horizontal)
+                            .padding(.horizontal, Spacing.page)
                             .padding(.bottom, -16)
                     }
                     QuickGrid()
@@ -608,10 +610,19 @@ import SwiftUI
             return Array(tiles.prefix(tiles.count - tiles.count % 2))
         }
 
+        /// Two columns on a phone, and on the Mac as many as fit.
+        private static var columns: [GridItem] {
+            #if targetEnvironment(macCatalyst)
+                [GridItem(.adaptive(minimum: 250), spacing: 8)]
+            #else
+                [GridItem(.flexible(), spacing: 8), GridItem(.flexible())]
+            #endif
+        }
+
         var body: some View {
             let tiles = tiles
             if tiles.count >= 2 {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                LazyVGrid(columns: Self.columns, spacing: 8) {
                     ForEach(tiles) { tile in
                         AudioLink(tile.route) {
                             HStack(spacing: 10) {
@@ -633,7 +644,7 @@ import SwiftUI
                         .accessibilityLabel(tile.title)
                     }
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, Spacing.page)
             }
         }
     }
@@ -648,11 +659,11 @@ import SwiftUI
             VStack(alignment: .leading, spacing: 14) {
                 heading
                     .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal)
+                    .padding(.horizontal, Spacing.page)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 14) { cards }
                         .buttonStyle(.plain)
-                        .padding(.horizontal)
+                        .padding(.horizontal, Spacing.page)
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()

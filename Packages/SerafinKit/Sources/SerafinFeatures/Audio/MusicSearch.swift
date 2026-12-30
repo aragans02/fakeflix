@@ -1,5 +1,6 @@
 import JellyfinAPI
 import SerafinCore
+import SerafinDesign
 import SerafinPlayback
 import SwiftUI
 
@@ -273,7 +274,7 @@ import SwiftUI
                 }
                 .buttonStyle(.glass)
             }
-            .padding(.horizontal)
+            .padding(.horizontal, Spacing.page)
             .padding(.vertical, 8)
         }
 
@@ -795,7 +796,7 @@ import SwiftUI
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal)
+                        .padding(.horizontal, Spacing.page)
                     }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)

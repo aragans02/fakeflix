@@ -25,13 +25,18 @@ extension EnvironmentValues {
 extension View {
     /// Puts the profile button, which opens Settings, in the top-trailing corner of a root screen's toolbar.
     func profileToolbar() -> some View {
-        toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                ProfileButton()
+        #if targetEnvironment(macCatalyst)
+            // The menu at the top of the window has it, on every page.
+            self
+        #else
+            toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    ProfileButton()
+                }
+                // The picture is its own round control, so it goes without the toolbar's shared glass.
+                .sharedBackgroundVisibility(.hidden)
             }
-            // The picture is its own round control, so it goes without the toolbar's shared glass.
-            .sharedBackgroundVisibility(.hidden)
-        }
+        #endif
     }
 }
 
@@ -55,8 +60,12 @@ struct ProfileButton: View {
                     ConnectionBadge(place: place)
                         .offset(x: 3, y: 3)
                 }
-                // At least 44 points to touch, though the picture is smaller.
-                .frame(width: 44, height: 44)
+                #if targetEnvironment(macCatalyst)
+                    .frame(width: 38, height: 34)
+                #else
+                    // At least 44 points to touch, though the picture is smaller.
+                    .frame(width: 44, height: 44)
+                #endif
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
@@ -127,7 +136,8 @@ enum ConnectionPlace: Equatable {
     var description: String {
         switch self {
         case .home:
-            String(localized: "Connected at home", bundle: .module, comment: "Connection badge: server reached at home.")
+            String(
+                localized: "Connected at home", bundle: .module, comment: "Connection badge: server reached at home.")
         case .away:
             String(
                 localized: "Connected away from home", bundle: .module,

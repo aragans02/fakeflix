@@ -56,6 +56,8 @@ struct LibraryView: View {
                 #if targetEnvironment(macCatalyst)
                     MacGridHeader(model: model) {
                         if model.scope.offersChips { LibraryChips(model: model) }
+                    } sort: {
+                        if model.scope.offersChips { SortMenu(model: model).buttonStyle(.plain).menuIndicator(.hidden) }
                     }
                 #else
                     if model.scope.offersChips {
@@ -72,13 +74,15 @@ struct LibraryView: View {
             #if targetEnvironment(macCatalyst)
                 .toolbar(removing: .title)
             #endif
-            .toolbar {
-                if model.scope.offersChips {
-                    ToolbarItem(placement: .primaryAction) {
-                        SortMenu(model: model)
+            #if !targetEnvironment(macCatalyst)
+                .toolbar {
+                    if model.scope.offersChips {
+                        ToolbarItem(placement: .primaryAction) {
+                            SortMenu(model: model)
+                        }
                     }
                 }
-            }
+            #endif
             .task(id: ReloadKey(options: model.options, revision: actions.revision)) {
                 await model.reload(from: media)
             }
@@ -385,6 +389,9 @@ private struct SortMenu: View {
                 String(localized: "Sort", bundle: .module, comment: "Toolbar button that opens a library's sort menu."),
                 systemImage: "arrow.up.arrow.down"
             )
+            #if targetEnvironment(macCatalyst)
+                .macChip()
+            #endif
         }
         .accessibilityValue(
             String(
@@ -431,14 +438,18 @@ private struct FilterMenu<Option: Hashable>: View {
     @Environment(\.accent) private var accent
 
     var body: some View {
-        // Clear glass while off, tinted prominent glass once a choice is made, like the toggle chips beside it.
-        if selection == nil {
-            // The glass style colours its label with the tint, so a plain label needs a plain tint.
-            menu.buttonStyle(.glass).tint(.primary)
-        } else {
-            menu.buttonStyle(.glassProminent).tint(accent)
-                .rebuiltForAccent()
-        }
+        #if targetEnvironment(macCatalyst)
+            menu.buttonStyle(.plain).menuIndicator(.hidden)
+        #else
+            // Clear glass while off, tinted prominent glass once a choice is made, like the toggle chips beside it.
+            if selection == nil {
+                // The glass style colours its label with the tint, so a plain label needs a plain tint.
+                menu.buttonStyle(.glass).tint(.primary)
+            } else {
+                menu.buttonStyle(.glassProminent).tint(accent)
+                    .rebuiltForAccent()
+            }
+        #endif
     }
 
     private var menu: some View {
@@ -455,8 +466,12 @@ private struct FilterMenu<Option: Hashable>: View {
                 Image(systemName: "chevron.down")
                     .imageScale(.small)
             }
-            .typography(.cardTitle)
-            .frame(minHeight: 32)
+            #if targetEnvironment(macCatalyst)
+                .macChip(isSelected: selection != nil)
+            #else
+                .typography(.cardTitle)
+                .frame(minHeight: 32)
+            #endif
         }
     }
 }

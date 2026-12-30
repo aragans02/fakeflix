@@ -52,6 +52,14 @@ public struct EpisodeCard<Menu: View>: View {
         self.menu = menu()
     }
 
+    private static var isOnMac: Bool {
+        #if targetEnvironment(macCatalyst)
+            true
+        #else
+            false
+        #endif
+    }
+
     public var body: some View {
         Button {
             playCount += 1
@@ -78,7 +86,8 @@ public struct EpisodeCard<Menu: View>: View {
         .modifier(Synopsis(text: card.overview))
         // Beside the number rather than inside the button, so it opens the menu instead of playing.
         .overlay(alignment: Alignment(horizontal: .trailing, vertical: .episodeCaption)) {
-            if Menu.self != EmptyView.self {
+            // The Mac has this among the buttons on the still.
+            if Menu.self != EmptyView.self, !Self.isOnMac {
                 SwiftUI.Menu {
                     menu
                 } label: {

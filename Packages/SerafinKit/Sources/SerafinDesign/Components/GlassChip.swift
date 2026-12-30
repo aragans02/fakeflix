@@ -37,31 +37,41 @@ public struct GlassChip: View {
     }
 
     public var body: some View {
-        // The system's own glass buttons, as the menu chips beside these use.
-        if isSelected {
-            button
-                .buttonStyle(.glassProminent)
-                .tint(tint ?? accent)
-        } else {
-            // The glass style colours its label with the tint, so a plain label needs a plain tint.
-            button
-                .buttonStyle(.glass)
-                .tint(.primary)
+        #if targetEnvironment(macCatalyst)
+            Button(action: action) { label.macChip(isSelected: isSelected) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+        #else
+            // The system's own glass buttons, as the menu chips beside these use.
+            if isSelected {
+                button
+                    .buttonStyle(.glassProminent)
+                    .tint(tint ?? accent)
+            } else {
+                // The glass style colours its label with the tint, so a plain label needs a plain tint.
+                button
+                    .buttonStyle(.glass)
+                    .tint(.primary)
+            }
+        #endif
+    }
+
+    private var label: some View {
+        HStack(spacing: Spacing.xxSmall + 2) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .imageScale(.small)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            Text(title)
         }
     }
 
     private var button: some View {
         Button(action: action) {
-            HStack(spacing: Spacing.xxSmall + 2) {
-                if let systemImage {
-                    Image(systemName: systemImage)
-                        .imageScale(.small)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                Text(title)
-            }
-            .typography(.cardTitle)
-            .frame(minHeight: 32)
+            label
+                .typography(.cardTitle)
+                .frame(minHeight: 32)
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .serafinAnimation(value: isSelected)

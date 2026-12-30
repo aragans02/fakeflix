@@ -98,9 +98,9 @@ public struct HeroHeader: View {
                 guard arrivesFromHomeHero, !presented else { return }
                 withAnimation(.easeIn(duration: 0.3)) { arrivalFade = 1 }
             }
-            .overlay(alignment: .bottom) {
+            .overlay(alignment: Self.corner) {
                 // Each piece fades out on its own as it nears the navigation bar, so none of it sits under the clock.
-                VStack(spacing: Spacing.medium) {
+                VStack(alignment: Self.side, spacing: Spacing.medium) {
                     titleOrLogo
                         .fadesBeforeTopSafeArea(safeAreaTop)
                     // Keyed by the episode it describes, so a show's details crossfade, in place, to another episode's.
@@ -113,15 +113,28 @@ public struct HeroHeader: View {
                     pill
                         .fadesBeforeTopSafeArea(safeAreaTop)
                 }
-                .padding(.horizontal, Spacing.large)
+                .padding(.horizontal, max(Spacing.large, Spacing.page))
                 .padding(.bottom, Spacing.xLarge + Spacing.large)
                 .environment(\.colorScheme, .dark)
             }
     }
 
+    // The Mac's window is wide, so its words sit at the start with the picture beside them, as on Fakeflix for TV.
+    #if targetEnvironment(macCatalyst)
+        private static var corner: Alignment { .bottomLeading }
+        private static var side: HorizontalAlignment { .leading }
+        private static var logoPlace: Alignment { .bottomLeading }
+        private static var logoSize: CGSize { CGSize(width: 440, height: 170) }
+    #else
+        private static var corner: Alignment { .bottom }
+        private static var side: HorizontalAlignment { .center }
+        private static var logoPlace: Alignment { .center }
+        private static var logoSize: CGSize { CGSize(width: 280, height: 100) }
+    #endif
+
     /// The metadata line, a show's next episode and the media badges.
     private var details: some View {
-        VStack(spacing: Spacing.xSmall) {
+        VStack(alignment: Self.side, spacing: Spacing.xSmall) {
             HeroMetadata(card: card)
             if let nextEpisode, let code = nextEpisode.episodeCode {
                 Text(
@@ -148,7 +161,7 @@ public struct HeroHeader: View {
             logo
                 .resizable()
                 .scaledToFit()
-                .frame(maxWidth: 280, maxHeight: 100)
+                .frame(maxWidth: Self.logoSize.width, maxHeight: Self.logoSize.height, alignment: Self.logoPlace)
                 .accessibilityLabel(card.title)
                 .accessibilityAddTraits(.isHeader)
         } else {
@@ -336,6 +349,13 @@ private struct HeroBackdrop: View {
                 endPoint: .bottom
             )
         }
+        #if targetEnvironment(macCatalyst)
+            .overlay {
+                LinearGradient(
+                    colors: [.black.opacity(0.7), .clear], startPoint: .leading,
+                    endPoint: UnitPoint(x: 0.6, y: 0.5))
+            }
+        #endif
         .accessibilityHidden(true)
     }
 

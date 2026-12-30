@@ -425,9 +425,10 @@
     }
 
     /// A grid's heading on the Mac: its name, how many titles it has, its filters, and one picked at random.
-    struct MacGridHeader<Filters: View>: View {
+    struct MacGridHeader<Filters: View, Sort: View>: View {
         let model: LibraryModel
         @ViewBuilder let filters: () -> Filters
+        @ViewBuilder let sort: () -> Sort
         @Environment(\.media) private var media
         @Environment(\.navigate) private var navigate
 
@@ -457,11 +458,14 @@
                         Label(
                             String(
                                 localized: "Surprise Me", bundle: .module, comment: "Card that shuffles everything."),
-                            systemImage: "shuffle")
+                            systemImage: "shuffle"
+                        )
+                        .macChip()
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.plain)
                     .fixedSize()
                 }
+                sort().fixedSize()
             }
             .padding(.horizontal, Spacing.page)
             .padding(.vertical, Spacing.xSmall)

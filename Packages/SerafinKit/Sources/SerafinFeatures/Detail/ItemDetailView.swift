@@ -441,10 +441,18 @@ private struct EpisodeRow: View {
 private struct EpisodeGrid: View {
     let episodes: [MediaItem]
 
+    /// Two columns on iPad, and on the Mac as many as fit.
+    static var columns: [GridItem] {
+        #if targetEnvironment(macCatalyst)
+            [GridItem(.adaptive(minimum: 300), spacing: Spacing.large, alignment: .top)]
+        #else
+            Array(repeating: GridItem(.flexible(), spacing: Spacing.large, alignment: .top), count: 2)
+        #endif
+    }
+
     var body: some View {
         LazyVGrid(
-            columns: Array(
-                repeating: GridItem(.flexible(), spacing: Spacing.large, alignment: .top), count: 2),
+            columns: EpisodeGrid.columns,
             spacing: Spacing.large
         ) {
             ForEach(episodes) { episode in
@@ -463,8 +471,7 @@ private struct EpisodePlaceholders: View {
         Group {
             if sizeClass == .regular {
                 LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(), spacing: Spacing.large, alignment: .top), count: 2),
+                    columns: EpisodeGrid.columns,
                     spacing: Spacing.large
                 ) {
                     ForEach(0..<4, id: \.self) { _ in
