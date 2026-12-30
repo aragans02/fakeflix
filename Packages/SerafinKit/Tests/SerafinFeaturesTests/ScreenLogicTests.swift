@@ -147,7 +147,9 @@ import Testing
     @Test func everyPackageCarriesItsLicenceText() {
         #expect(!LicensedPackage.bundled.isEmpty)
         for package in LicensedPackage.bundled {
-            #expect(["MIT", "Apache-2.0", "MPL-2.0"].contains(package.licence))
+            // Only the Mac app carries mpv, which is the one LGPL package AGENTS.md allows.
+            let allowed = package.identity == "mpvkit" ? ["LGPL-3.0"] : ["MIT", "Apache-2.0", "MPL-2.0"]
+            #expect(allowed.contains(package.licence))
             #expect(package.text.count > 500)
         }
     }
