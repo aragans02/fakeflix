@@ -4,6 +4,7 @@
 #
 #   scripts/build-dmg.sh           builds once
 #   scripts/build-dmg.sh --watch   builds, and until a build works, builds again each time the branch changes on GitHub
+#   scripts/build-dmg.sh --follow  builds and opens the app, and does both again each time the branch changes on GitHub
 set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
@@ -20,6 +21,26 @@ if [ "${1:-}" = --watch ]; then
       say "A new version has arrived."
     done
     exit 0
+  }
+fi
+
+if [ "${1:-}" = --follow ]; then
+  {
+    while true; do
+      before=$(git rev-parse HEAD)
+      if scripts/build-dmg.sh; then
+        # Only the copy built here is closed, never one in Applications.
+        pkill -f "$PWD/.macbuild/dmg/Fakeflix.app/Contents/MacOS/" || true
+        sleep 1
+        open .macbuild/dmg/Fakeflix.app || true
+      fi
+      say "Following the branch. Leave this open, or press Control-C to stop."
+      while [ "$(git rev-parse HEAD)" = "$before" ]; do
+        sleep 10
+        git pull --quiet --ff-only || true
+      done
+      say "A new version has arrived."
+    done
   }
 fi
 
