@@ -29,15 +29,15 @@ say "Building Fakeflix for the Mac (Release)... this takes a few minutes."
 rm -rf .macbuild/Build/Products/*/Fakeflix.app
 xcodebuild -project Fakeflix.xcodeproj -scheme FakeflixMac -configuration Release \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath .macbuild \
-  ARCHS=arm64 ONLY_ACTIVE_ARCH=NO build > mac-build.log 2>&1 || {
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > mac-build.log 2>&1 || {
   show_errors mac-build.log
   fail "the Mac build failed. The whole log is in mac-build.log."
 }
 
 app=$(find .macbuild/Build/Products -maxdepth 2 -name Fakeflix.app | head -n 1)
 [ -n "$app" ] || fail "the build finished without making Fakeflix.app."
-# Xcode doesn't sign again when only the empty frameworks went, so sign the finished app here.
-codesign --force --sign - --preserve-metadata=entitlements,flags "$app" 2>> mac-build.log || fail "the app couldn't be signed."
+# Signed here, once the empty frameworks are out: Xcode would try to sign those as they go.
+codesign --force --sign - "$app" 2>> mac-build.log || fail "the app couldn't be signed."
 codesign --verify --deep --strict "$app" 2>> mac-build.log || fail "the app's signature isn't right."
 
 rm -rf .macbuild/dmg Fakeflix.dmg
