@@ -19,92 +19,77 @@ enum TallCover {
 
     // MARK: - Above and below the cover
 
-    /// The square cover `pixels` in a taller picture, `top` pixels down. Around it the cover's colours carry on, out of
-    /// focus from the very edge, so no title shows there a second time.
+    /// The square cover `pixels` in a taller picture, `top` pixels down.
+    ///
+    /// Past the cover's first and last rows their colours carry on, more blurred the further they go, until only the
+    /// broad colours along that side are left. It starts from the very row it meets, so no line shows where the cover
+    /// ends, and takes nothing from further in, so no title or face shows there again.
     static func extended(_ pixels: [UInt32], width: Int, height: Int, top: Int) -> [UInt32] {
-        let step = 4
-        let (columns, rows) = (width / step, height / step)
-        /// The cover's row that a row of the tall picture mirrors.
-        func mirrored(_ y: Int) -> Int {
-            let line = y - top
-            return min(max(line < 0 ? -line - 1 : line >= width ? 2 * width - 1 - line : line, 0), width - 1)
-        }
-        // Small, blurred, then smoothly enlarged again, a channel at a time.
-        var soft: [[Float]] = []
-        for channel in 0..<3 {
-            let shift = UInt32(channel * 8)
-            var values = [Float](repeating: 0, count: columns * rows)
-            for y in 0..<rows {
-                for x in 0..<columns {
-                    var sum: UInt32 = 0
-                    for dy in 0..<step {
-                        let line = mirrored(y * step + dy) * width
-                        for dx in 0..<step { sum += pixels[line + x * step + dx] >> shift & 0xFF }
-                    }
-                    values[y * columns + x] = Float(sum) / Float(step * step)
-                }
-            }
-            soft.append(blurred(values, width: columns, height: rows, radius: columns / 16))
-        }
-        // The cover stays sharp to its edge, and gives way to the blur over a few pixels past it.
-        let ramp = Float(width) * 0.035
         var result = [UInt32](repeating: 0, count: width * height)
-        for y in 0..<height {
-            let source = mirrored(y) * width
-            let past = Float(y < top ? top - y : max(y - top - width + 1, 0))
-            if past == 0 {
-                for x in 0..<width { result[y * width + x] = pixels[source + x] }
-                continue
-            }
-            let along = min(past / ramp, 1)
-            let amount = along * along * (3 - 2 * along)
-            let smallY = min(max((Float(y) + 0.5) / Float(step) - 0.5, 0), Float(rows) - 1.01)
-            for x in 0..<width {
-                let smallX = min(max((Float(x) + 0.5) / Float(step) - 0.5, 0), Float(columns) - 1.01)
-                let at = Int(smallY) * columns + Int(smallX)
-                let (across, down) = (smallX - Float(Int(smallX)), smallY - Float(Int(smallY)))
-                var pixel: UInt32 = 0xFF00_0000
-                for channel in 0..<3 {
-                    let values = soft[channel]
-                    let upper = values[at] * (1 - across) + values[at + 1] * across
-                    let lower = values[at + columns] * (1 - across) + values[at + columns + 1] * across
-                    let blur = upper * (1 - down) + lower * down
-                    let sharp = Float(pixels[source + x] >> UInt32(channel * 8) & 0xFF)
-                    pixel |= UInt32(min(max(sharp + (blur - sharp) * amount + 0.5, 0), 255)) << UInt32(channel * 8)
+        for place in 0..<width * width { result[top * width + place] = pixels[place] }
+        let bottom = height - top - width
+        for isTop in [true, false] {
+            /// The average of the `count` rows of the cover nearest this side.
+            func outer(_ count: Int) -> [SIMD3<Float>] {
+                var sums = [SIMD3<Float>](repeating: .zero, count: width)
+                for row in 0..<count {
+                    let line = (isTop ? row : width - 1 - row) * width
+                    for x in 0..<width { sums[x] += colour(pixels[line + x]) }
                 }
-                result[y * width + x] = pixel
+                return sums.map { $0 / Float(count) }
+            }
+            let near = [outer(1)] + [6, 24, 72].map { blurred(outer(4), radius: $0 * width / 1080) }
+            let far = blurred(outer(max(width / 17, 1)), radius: width / 9)
+            let depth = isTop ? top : bottom
+            for past in 0..<depth {
+                let distance = Float(past + 1)
+                let level = blurLevel(distance * 1080 / Float(width))
+                let (less, more) = (near[Int(level)], near[min(Int(level) + 1, near.count - 1)])
+                let part = level - Float(Int(level))
+                let along = distance / Float(depth)
+                let fade = along * along * (3 - 2 * along)
+                let line = (isTop ? top - 1 - past : top + width + past) * width
+                for x in 0..<width {
+                    let close = less[x] + (more[x] - less[x]) * part
+                    result[line + x] = pixel(close + (far[x] - close) * fade)
+                }
             }
         }
         return result
     }
 
-    /// `values` blurred: three passes of a plain average, which come close to a true Gaussian blur.
-    static func blurred(_ values: [Float], width: Int, height: Int, radius: Int) -> [Float] {
-        var values = values
-        for _ in 0..<3 {
-            values = averaged(values, count: height, length: width, stride: 1, lineStride: width, radius: radius)
-            values = averaged(values, count: width, length: height, stride: width, lineStride: 1, radius: radius)
-        }
-        return values
+    /// Which of the ever more blurred rows to use this far past the cover, in pixels of a picture 1080 wide.
+    private static func blurLevel(_ distance: Float) -> Float {
+        if distance < 10 { return distance / 10 }
+        if distance < 40 { return 1 + (distance - 10) / 30 }
+        return min(2 + (distance - 40) / 70, 3)
     }
 
-    /// Each value averaged with those up to `radius` either side of it along its line. Past the ends, the end carries on.
-    private static func averaged(
-        _ values: [Float], count: Int, length: Int, stride: Int, lineStride: Int, radius: Int
-    ) -> [Float] {
-        var result = values
-        let share = 1 / Float(2 * radius + 1)
-        for line in 0..<count {
-            let start = line * lineStride
-            func value(_ place: Int) -> Float { values[start + min(max(place, 0), length - 1) * stride] }
-            var sum: Float = 0
+    private static func colour(_ pixel: UInt32) -> SIMD3<Float> {
+        SIMD3(Float(pixel & 0xFF), Float(pixel >> 8 & 0xFF), Float(pixel >> 16 & 0xFF))
+    }
+
+    private static func pixel(_ colour: SIMD3<Float>) -> UInt32 {
+        let whole = (colour + 0.5).clamped(lowerBound: .zero, upperBound: SIMD3(repeating: 255))
+        return 0xFF00_0000 | UInt32(whole.z) << 16 | UInt32(whole.y) << 8 | UInt32(whole.x)
+    }
+
+    /// A row blurred along its length: three passes of a plain average, which come close to a true Gaussian blur. Past
+    /// its ends, the end carries on.
+    static func blurred(_ row: [SIMD3<Float>], radius: Int) -> [SIMD3<Float>] {
+        guard radius > 0, !row.isEmpty else { return row }
+        var row = row
+        for _ in 0..<3 {
+            let source = row
+            func value(_ place: Int) -> SIMD3<Float> { source[min(max(place, 0), source.count - 1)] }
+            var sum = SIMD3<Float>.zero
             for place in -radius...radius { sum += value(place) }
-            for place in 0..<length {
-                result[start + place * stride] = sum * share
+            for place in source.indices {
+                row[place] = sum / Float(2 * radius + 1)
                 sum += value(place + radius + 1) - value(place - radius)
             }
         }
-        return result
+        return row
     }
 
     // MARK: - Bitmaps

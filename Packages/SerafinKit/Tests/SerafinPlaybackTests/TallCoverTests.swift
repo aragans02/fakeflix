@@ -24,9 +24,19 @@ import Testing
         #expect(tall.width == TallCover.width && tall.height == TallCover.height)
     }
 
-    @Test func blurKeepsAPlainPicturePlain() {
-        let plain = TallCover.blurred([Float](repeating: 7, count: 30 * 20), width: 30, height: 20, radius: 4)
-        #expect(plain.allSatisfy { abs($0 - 7) < 0.001 })
+    @Test func plainCoverHasNoVisibleEdge() {
+        let plain = [UInt32](repeating: 0xFF12_3456, count: 120 * 120)
+        #expect(TallCover.extended(plain, width: 120, height: 160, top: 13).allSatisfy { $0 == 0xFF12_3456 })
+    }
+
+    @Test func whatIsInsideTheCoverIsNotRepeatedOutside() {
+        // White in the middle, dark all round: none of the white may show above or below.
+        var cover = [UInt32](repeating: 0xFF10_1010, count: 120 * 120)
+        for y in 30..<90 {
+            for x in 30..<90 { cover[y * 120 + x] = 0xFFFF_FFFF }
+        }
+        let tall = TallCover.extended(cover, width: 120, height: 160, top: 13)
+        #expect((tall[..<(13 * 120)] + tall[(133 * 120)...]).allSatisfy { $0 == 0xFF10_1010 })
     }
 
     @Test func fileNamesHaveNoSlashes() {
