@@ -36,8 +36,16 @@ xcodebuild -project Fakeflix.xcodeproj -scheme FakeflixMac -configuration Releas
 
 app=$(find .macbuild/Build/Products -maxdepth 2 -name Fakeflix.app | head -n 1)
 [ -n "$app" ] || fail "the build finished without making Fakeflix.app."
-# Signed here, once the empty frameworks are out: Xcode would try to sign those as they go.
-codesign --force --sign - "$app" 2>> mac-build.log || fail "the app couldn't be signed."
+# Signed here, once the empty frameworks are out: Xcode would try to sign those as they go. With the Apple ID
+# certificate that Xcode made for the iPhone app, macOS knows each build as the same app and asks for the keychain once.
+# Without one the app is signed to run locally, and macOS asks again after every build.
+identity=$(security find-identity -v -p codesigning | sed -nE 's/.*([0-9A-F]{40}) "Apple Development.*/\1/p' | head -n 1)
+if [ -n "$identity" ] && codesign --force --sign "$identity" --timestamp=none "$app" 2>> mac-build.log; then
+  say "Signed with your Apple ID certificate."
+else
+  codesign --force --sign - "$app" 2>> mac-build.log || fail "the app couldn't be signed."
+  say "Signed to run locally."
+fi
 codesign --verify --deep --strict "$app" 2>> mac-build.log || fail "the app's signature isn't right."
 
 rm -rf .macbuild/dmg Fakeflix.dmg

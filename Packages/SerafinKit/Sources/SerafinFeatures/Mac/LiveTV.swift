@@ -142,6 +142,7 @@
         var body: some View {
             NavigationStack {
                 content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .navigationTitle(
                         String(localized: "Live TV", bundle: .module, comment: "Title of the live TV tab.")
                     )

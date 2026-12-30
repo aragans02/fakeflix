@@ -28,7 +28,7 @@ GitHub compiles and tests every pushed branch, and keeps the `.ipa` on the run's
 
 ## Fakeflix for Mac
 
-`scripts/build-dmg.sh` builds `Fakeflix.dmg` for Macs with Apple silicon on macOS 26.1 or later. Open it and drag Fakeflix to Applications. It's signed to run locally rather than notarised, which needs a paid developer account. A copy built on your own Mac opens as usual; macOS blocks a downloaded one the first time, until you choose Open Anyway in System Settings > Privacy & Security. Unlike the iPhone app, it doesn't expire.
+`scripts/build-dmg.sh` builds `Fakeflix.dmg` for Macs with Apple silicon on macOS 26.1 or later. Open it and drag Fakeflix to Applications. It's signed with your free Apple ID certificate when Xcode has made one, and to run locally otherwise; it isn't notarised, which needs a paid developer account. A copy built on your own Mac opens as usual; macOS blocks a downloaded one the first time, until you choose Open Anyway in System Settings > Privacy & Security. Unlike the iPhone app, it doesn't expire.
 
 It has everything the iPad app has, and three things of its own:
 
