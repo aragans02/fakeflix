@@ -632,7 +632,7 @@ private struct StorageSection: View {
             Button {
                 Task {
                     await session.clearCaches()
-                    await CoverLoops.shared.clear()
+                    await TallCovers.shared.clear()
                     clearCount += 1
                 }
             } label: {
@@ -710,7 +710,6 @@ private struct StorageSection: View {
 private struct MusicSettingsSection: View {
     @AppStorage("uk.aragan.fakeflix.dj.voice") private var djVoice = true
     @AppStorage(AudioEngine.crossfadeKey) private var crossfade = 0
-    @AppStorage(CoverMotion.settingKey) private var animatedCovers = true
 
     var body: some View {
         Section {
@@ -728,17 +727,6 @@ private struct MusicSettingsSection: View {
                         String(
                             localized: "Songs fade into each other. Off, they still play back to back with no gap.",
                             bundle: .module, comment: "Explanation under the crossfade setting."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Toggle(isOn: $animatedCovers) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(localized: "Animated Covers", bundle: .module, comment: "Setting toggle."))
-                    Text(
-                        String(
-                            localized: "Covers with a clear subject move in the player and on the Lock Screen. Made on this iPhone, so nothing extra is downloaded.",
-                            bundle: .module, comment: "Explanation under the animated covers toggle."))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

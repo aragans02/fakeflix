@@ -282,9 +282,9 @@ public enum AudioFailure: Sendable, Hashable {
         /// The covers of what's playing and what follows, by ``Artwork/pictureID(_:of:)``.
         @ObservationIgnored private var covers: [String: MPMediaItemArtwork] = [:]
         @ObservationIgnored private var coverTasks: [String: Task<Void, Never>] = [:]
-        /// The moving versions of the same covers, for the Lock Screen.
-        @ObservationIgnored private var movingCovers: [String: MPMediaItemAnimatedArtwork] = [:]
-        @ObservationIgnored private var movingCoverTasks: [String: Task<Void, Never>] = [:]
+        /// The same covers as the Lock Screen shows them from edge to edge.
+        @ObservationIgnored private var tallCovers: [String: MPMediaItemAnimatedArtwork] = [:]
+        @ObservationIgnored private var tallCoverTasks: [String: Task<Void, Never>] = [:]
     #endif
 
     /// Creates the player for one signed-in account.
@@ -1857,7 +1857,7 @@ public enum AudioFailure: Sendable, Hashable {
             forgetCovers(except: Set(wanted))
             guard let id = Self.coverID(item) else { return }
             if let cover = covers[id] {
-                makeMovingCover(from: cover, id: id)
+                makeTallCover(from: cover, id: id)
                 return
             }
             if again { coverTasks.removeValue(forKey: id)?.cancel() }
@@ -1874,7 +1874,7 @@ public enum AudioFailure: Sendable, Hashable {
                     self.covers[id] = Self.artwork(of: image)
                     self.coverTasks[id] = nil
                     self.updateNowPlaying()
-                    if let cover = self.covers[id] { self.makeMovingCover(from: cover, id: id) }
+                    if let cover = self.covers[id] { self.makeTallCover(from: cover, id: id) }
                     return
                 }
                 if !Task.isCancelled { self?.coverTasks[id] = nil }
@@ -1883,47 +1883,31 @@ public enum AudioFailure: Sendable, Hashable {
     }
 
     #if canImport(UIKit)
-        /// Has a song's cover made to move, for the Lock Screen, and shows it there once it's ready. Until then, and
-        /// when it can't be made, the still cover shows.
-        private func makeMovingCover(from cover: MPMediaItemArtwork, id: String) {
-            guard kind == .music, CoverMotion.isOn, !UIAccessibility.isReduceMotionEnabled,
-                let (_, shape) = Self.movingCoverKind, movingCovers[id] == nil, movingCoverTasks[id] == nil,
+        /// Has a song's cover made into the picture that fills the Lock Screen from edge to edge, and shows it there.
+        /// Until it's ready, a moment later, and on a device whose Lock Screen has no such picture, the square one shows.
+        private func makeTallCover(from cover: MPMediaItemArtwork, id: String) {
+            guard kind == .music, tallCovers[id] == nil, tallCoverTasks[id] == nil,
+                MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork),
                 let image = cover.image(at: cover.bounds.size)?.cgImage
             else { return }
-            movingCoverTasks[id] = Task { [weak self] in
-                let loop = await CoverLoops.shared.loop(of: image, id: id, shape: shape)
+            tallCoverTasks[id] = Task { [weak self] in
+                let picture = await TallCovers.picture(of: image)
                 // Forgotten meanwhile, when the queue moved on.
-                guard let self, self.movingCoverTasks[id] != nil else { return }
-                self.movingCoverTasks[id] = nil
-                guard let loop, let still = UIImage(contentsOfFile: loop.still.path) else { return }
-                self.movingCovers[id] = Self.movingArtwork(of: loop, still: still)
+                guard let self, self.tallCoverTasks[id] != nil else { return }
+                self.tallCoverTasks[id] = nil
+                guard let picture else { return }
+                self.tallCovers[id] = Self.tallArtwork(of: picture, id: id)
                 self.updateNowPlaying()
             }
         }
 
-        /// The shape of moving picture this device's Lock Screen shows, which the player shows part of as well, so each
-        /// cover's is made once. A square where the Lock Screen shows none.
-        public static var movingCoverShape: CoverMotion.Shape { movingCoverKind?.shape ?? .square }
-
-        /// Which moving picture this device's Lock Screen shows, or nil when it shows none.
-        private static var movingCoverKind: (key: String, shape: CoverMotion.Shape)? {
-            let keys = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
-            if keys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork) {
-                return (MPNowPlayingInfoProperty3x4AnimatedArtwork, .tall)
-            }
-            if keys.contains(MPNowPlayingInfoProperty1x1AnimatedArtwork) {
-                return (MPNowPlayingInfoProperty1x1AnimatedArtwork, .square)
-            }
-            return nil
-        }
-
-        /// The Lock Screen asks for these on a queue of its own, so they're set up outside the main actor.
-        nonisolated private static func movingArtwork(
-            of loop: CoverLoops.Loop, still: UIImage
-        ) -> MPMediaItemAnimatedArtwork {
-            MPMediaItemAnimatedArtwork(
-                artworkID: loop.id, previewImageRequestHandler: { _ in still },
-                videoAssetFileURLRequestHandler: { _ in loop.video })
+        /// The tall picture for the Lock Screen, with a video in which nothing moves, since iOS wants one. The system
+        /// asks for both on a queue of its own, so they're set up outside the main actor.
+        nonisolated private static func tallArtwork(of picture: CGImage, id: String) -> MPMediaItemAnimatedArtwork {
+            let still = UIImage(cgImage: picture)
+            return MPMediaItemAnimatedArtwork(
+                artworkID: TallCovers.fileName(id), previewImageRequestHandler: { _ in still },
+                videoAssetFileURLRequestHandler: { _ in await TallCovers.shared.video(of: picture, id: id) })
         }
     #endif
 
@@ -1935,9 +1919,8 @@ public enum AudioFailure: Sendable, Hashable {
                 task.cancel()
                 coverTasks[id] = nil
             }
-            // A video on its way is still finished and kept, for the next time the album plays.
-            movingCovers = movingCovers.filter { kept.contains($0.key) }
-            movingCoverTasks = movingCoverTasks.filter { kept.contains($0.key) }
+            tallCovers = tallCovers.filter { kept.contains($0.key) }
+            tallCoverTasks = tallCoverTasks.filter { kept.contains($0.key) }
         #endif
     }
 
@@ -2016,10 +1999,8 @@ public enum AudioFailure: Sendable, Hashable {
                 }
             }
             info[MPMediaItemPropertyArtwork] = Self.coverID(item).flatMap { covers[$0] }
-            if kind == .music, CoverMotion.isOn, let id = Self.coverID(item), let moving = movingCovers[id],
-                let (key, _) = Self.movingCoverKind
-            {
-                info[key] = moving
+            if kind == .music, let id = Self.coverID(item), let tall = tallCovers[id] {
+                info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = tall
             }
             return info
         }
