@@ -34,3 +34,6 @@ Fakeflix.ipa
 .macbuild/
 mac-build.log
 Fakeflix.dmg
+
+# Written by XcodeGen from project.yml
+App/Info-Mac.plist
