@@ -2,6 +2,10 @@ import SerafinCore
 import SerafinDesign
 import SwiftUI
 
+#if canImport(UIKit)
+    import UIKit
+#endif
+
 /// A screen pushed onto a tab's navigation stack.
 enum Route: Hashable {
     /// A movie, series or episode.
@@ -153,6 +157,15 @@ extension View {
             self
         #endif
     }
+
+    /// Keeps the bar of the stack a screen is in from becoming the Mac window's title bar.
+    func keepsBarInWindow() -> some View {
+        #if targetEnvironment(macCatalyst)
+            background { WindowBar().frame(width: 0, height: 0) }
+        #else
+            self
+        #endif
+    }
 }
 
 #if targetEnvironment(macCatalyst)
@@ -161,6 +174,34 @@ extension View {
 
         func body(content: Content) -> some View {
             content.toolbarVisibility(isPageShowing ? .automatic : .hidden, for: .navigationBar)
+                .keepsBarInWindow()
+        }
+    }
+
+    /// Keeps a stack's bar in the window. Left to itself it becomes the window's title bar, which takes the pointer from
+    /// everything under it, the menu at the top of the window included.
+    private struct WindowBar: UIViewControllerRepresentable {
+        func makeUIViewController(context: Context) -> UIViewController { Finder() }
+
+        func updateUIViewController(_ controller: UIViewController, context: Context) {}
+
+        private final class Finder: UIViewController {
+            override func didMove(toParent parent: UIViewController?) {
+                super.didMove(toParent: parent)
+                settle()
+            }
+
+            override func viewWillAppear(_ animated: Bool) {
+                super.viewWillAppear(animated)
+                settle()
+            }
+
+            private func settle() {
+                guard let bar = navigationController?.navigationBar, bar.preferredBehavioralStyle != .pad else {
+                    return
+                }
+                bar.preferredBehavioralStyle = .pad
+            }
         }
     }
 #endif

@@ -17,6 +17,7 @@ import SwiftUI
         var body: some View {
             NavigationStack(path: $path) {
                 MusicHome(viewID: $viewID)
+                    .keepsBarInWindow()
                     .navigationDestination(for: AudioRoute.self) { route in
                         AudioDestination(route: route)
                     }
@@ -610,10 +611,10 @@ import SwiftUI
             return Array(tiles.prefix(tiles.count - tiles.count % 2))
         }
 
-        /// Two columns on a phone, and on the Mac as many as fit.
+        /// Two columns on a phone, and four on the Mac, so the eight tiles fill both rows.
         private static var columns: [GridItem] {
             #if targetEnvironment(macCatalyst)
-                [GridItem(.adaptive(minimum: 250), spacing: 8)]
+                Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
             #else
                 [GridItem(.flexible(), spacing: 8), GridItem(.flexible())]
             #endif

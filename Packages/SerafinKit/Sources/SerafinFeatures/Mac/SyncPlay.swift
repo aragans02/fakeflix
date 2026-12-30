@@ -306,6 +306,7 @@
                     String(localized: "SyncPlay", bundle: .module, comment: "Title of the tab for watching together.")
                 )
                 .profileToolbar()
+                .hidesBarInBackground()
             }
         }
     }

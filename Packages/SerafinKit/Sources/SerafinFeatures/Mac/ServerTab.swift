@@ -41,6 +41,7 @@
                         }
                     }
                     .profileToolbar()
+                    .hidesBarInBackground()
             }
             .task(id: session.account?.key) { await open() }
         }

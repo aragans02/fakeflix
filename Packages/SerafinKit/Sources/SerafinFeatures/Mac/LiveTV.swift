@@ -149,6 +149,7 @@
                     // Over the page rather than in the toolbar, whose middle a Mac window doesn't show.
                     .safeAreaInset(edge: .top) { picker.padding(.vertical, Spacing.small) }
                     .profileToolbar()
+                    .hidesBarInBackground()
             }
             .task(id: session.account?.key) { await reload() }
             .alert(

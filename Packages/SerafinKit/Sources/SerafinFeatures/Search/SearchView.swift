@@ -139,7 +139,11 @@ struct SearchView: View {
 /// Before anything is typed: recent searches to run again, and a few suggested titles.
 private struct SearchStart: View {
     let model: SearchModel
-    @ScaledMetric(relativeTo: .subheadline) private var posterWidth = 104.0
+    #if targetEnvironment(macCatalyst)
+        private let posterWidth = 160.0
+    #else
+        @ScaledMetric(relativeTo: .subheadline) private var posterWidth = 104.0
+    #endif
 
     var body: some View {
         ScrollView {
@@ -425,8 +429,16 @@ private struct LibraryBookResults: View {
 /// Shows, movies, episodes, people and collections, in that order.
 private struct WatchResults: View {
     let results: MediaSearchResults
-    @ScaledMetric(relativeTo: .subheadline) private var posterWidth = 104.0
-    @ScaledMetric(relativeTo: .subheadline) private var thumbnailWidth = 220.0
+    #if targetEnvironment(macCatalyst)
+        private let posterWidth = 160.0
+    #else
+        @ScaledMetric(relativeTo: .subheadline) private var posterWidth = 104.0
+    #endif
+    #if targetEnvironment(macCatalyst)
+        private let thumbnailWidth = 300.0
+    #else
+        @ScaledMetric(relativeTo: .subheadline) private var thumbnailWidth = 220.0
+    #endif
     @ScaledMetric(relativeTo: .subheadline) private var personWidth = 96.0
 
     var body: some View {
