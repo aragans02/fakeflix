@@ -96,7 +96,7 @@ public struct SkipSegmentButton: View {
         .sensoryFeedback(.impact(weight: .light), trigger: taps)
         .accessibilityShowsLargeContentViewer()
         .environment(\.colorScheme, .dark)
-        .tint(.white)
+        .overVideoTint()
     }
 }
 

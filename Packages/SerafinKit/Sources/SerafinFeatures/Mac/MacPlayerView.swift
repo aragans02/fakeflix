@@ -4,6 +4,7 @@
     import SerafinDesign
     import SerafinPlayback
     import SwiftUI
+    import UIKit
 
     /// The full-window player on the Mac: mpv's picture under the same controls as everywhere else, with the mouse
     /// bringing the controls back and the keyboard playing, seeking and closing.
@@ -143,23 +144,20 @@
             playback.playNext()
         }
 
-        /// Buttons that exist for their keys alone.
+        /// The player's keys, while nothing covers it.
         private var keyboard: some View {
-            Group {
-                key(.space) { act { player.togglePlayPause() } }
-                key(.leftArrow) { act { player.skip(by: -10) } }
-                key(.rightArrow) { act { player.skip(by: 10) } }
-                key(.escape) { playback.stop() }
-                key("s") { showsTracks = true }
-                key("z") { act { player.setFillsScreen(!player.fillsScreen) } }
+            PlayerKeys(isListening: !showsTracks) { key in
+                switch key {
+                case .playPause: act { player.togglePlayPause() }
+                case .back: act { player.skip(by: -10) }
+                case .forward: act { player.skip(by: 10) }
+                case .close: playback.stop()
+                case .tracks: showsTracks = true
+                case .fill: act { player.setFillsScreen(!player.fillsScreen) }
+                }
             }
             .frame(width: 0, height: 0)
-            .opacity(0)
             .accessibilityHidden(true)
-        }
-
-        private func key(_ key: KeyEquivalent, _ action: @escaping () -> Void) -> some View {
-            Button("", action: action).keyboardShortcut(key, modifiers: [])
         }
 
         @ViewBuilder private var tracks: some View {
@@ -197,6 +195,72 @@
             }
             .padding(Spacing.large)
             .environment(\.colorScheme, .dark)
+        }
+    }
+
+    /// Hears the player's keys before macOS does, which otherwise keeps the arrows for moving between buttons.
+    private struct PlayerKeys: UIViewRepresentable {
+        enum Key: String, CaseIterable {
+            case playPause, back, forward, close, tracks, fill
+
+            var input: String {
+                switch self {
+                case .playPause: " "
+                case .back: UIKeyCommand.inputLeftArrow
+                case .forward: UIKeyCommand.inputRightArrow
+                case .close: UIKeyCommand.inputEscape
+                case .tracks: "s"
+                case .fill: "z"
+                }
+            }
+        }
+
+        let isListening: Bool
+        let press: (Key) -> Void
+
+        func makeUIView(context: Context) -> Listener { Listener() }
+
+        func updateUIView(_ view: Listener, context: Context) {
+            view.press = press
+            view.isListening = isListening
+            view.listen()
+        }
+
+        static func dismantleUIView(_ view: Listener, coordinator: ()) {
+            view.isListening = false
+            view.resignFirstResponder()
+        }
+
+        final class Listener: UIView {
+            var press: ((Key) -> Void)?
+            var isListening = false
+
+            override var canBecomeFirstResponder: Bool { isListening }
+
+            override var keyCommands: [UIKeyCommand]? {
+                Key.allCases.map { key in
+                    let command = UIKeyCommand(
+                        action: #selector(pressed), input: key.input, modifierFlags: [], propertyList: key.rawValue)
+                    command.wantsPriorityOverSystemBehavior = true
+                    return command
+                }
+            }
+
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                listen()
+            }
+
+            /// Takes the keyboard, once whatever had it, such as a sheet, has gone.
+            func listen() {
+                guard isListening, window != nil, !isFirstResponder else { return }
+                Task { @MainActor [weak self] in _ = self?.becomeFirstResponder() }
+            }
+
+            @objc private func pressed(_ command: UIKeyCommand) {
+                guard let name = command.propertyList as? String, let key = Key(rawValue: name) else { return }
+                press?(key)
+            }
         }
     }
 

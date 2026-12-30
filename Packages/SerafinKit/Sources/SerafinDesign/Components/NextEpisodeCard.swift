@@ -152,7 +152,7 @@ public struct NextEpisodeCard: View {
         .onTapGesture(perform: play)
         .sensoryFeedback(.impact(weight: .light), trigger: plays)
         .environment(\.colorScheme, .dark)
-        .tint(.white)
+        .overVideoTint()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityAddTraits(.isButton)

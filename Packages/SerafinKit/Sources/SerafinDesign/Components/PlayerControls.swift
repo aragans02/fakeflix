@@ -262,7 +262,7 @@ public struct PlayerControls<RoutePicker: View>: View {
         .coordinateSpace(.named(TransportLayout.space))
         .environment(\.colorScheme, .dark)
         // Symbols and text are white over the video, whatever the app's accent.
-        .tint(.white)
+        .overVideoTint()
         // Like the system player, the overlay stops growing at the largest standard size; the buttons offer the
         // Large Content Viewer instead.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
