@@ -97,6 +97,17 @@ targets:
         products:
           - SerafinFeatures
           - SerafinDesign
+    postBuildScripts:
+      # mpv's libraries are static, so they're inside the app's own program already. Xcode still copies an empty
+      # framework in for each, laid out as on iPhone, which a Mac app may not hold.
+      - name: Remove empty frameworks
+        basedOnDependencyAnalysis: false
+        script: |
+          program="$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
+          for framework in "$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"/*.framework; do
+            [ -d "$framework" ] || continue
+            if ! otool -L "$program" | grep -q "/$(basename "$framework")/"; then rm -rf "$framework"; fi
+          done
     info:
       path: App/Info-Mac.plist
       properties:
@@ -124,6 +135,8 @@ targets:
       base:
         PRODUCT_NAME: Fakeflix
         PRODUCT_MODULE_NAME: FakeflixMac
+        # For the script that removes the empty frameworks.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         PRODUCT_BUNDLE_IDENTIFIER: uk.aragan.fakeflix.mac
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
