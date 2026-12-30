@@ -69,12 +69,7 @@
             for name in ["pause", "paused-for-cache", "eof-reached"] {
                 mpv_observe_property(handle, 0, name, MPV_FORMAT_FLAG)
             }
-            mpv_set_wakeup_callback(
-                handle,
-                { context in
-                    guard let context else { return }
-                    Unmanaged<MPVCore>.fromOpaque(context).takeUnretainedValue().wake()
-                }, Unmanaged.passUnretained(self).toOpaque())
+            mpv_set_wakeup_callback(handle, Self.wakeUp, Unmanaged.passUnretained(self).toOpaque())
         }
 
         /// Adds one header to every request. The value holds commas, so it goes in as one list item.
@@ -141,6 +136,14 @@
             pointers.append(nil)
             defer { pointers.forEach { free(UnsafeMutablePointer(mutating: $0)) } }
             _ = mpv_command_async(handle, 0, &pointers)
+        }
+
+        /// mpv has events to read. It calls this from threads of its own, so this can't belong to the main actor, as
+        /// a closure written in the initializer would.
+        private nonisolated static let wakeUp: @convention(c) @Sendable (UnsafeMutableRawPointer?) -> Void = {
+            context in
+            guard let context else { return }
+            Unmanaged<MPVCore>.fromOpaque(context).takeUnretainedValue().wake()
         }
 
         private func wake() {

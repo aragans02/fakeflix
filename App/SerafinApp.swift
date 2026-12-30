@@ -13,7 +13,13 @@ struct SerafinApp: App {
 
     init() {
         LaunchSignpost.begin()
-        let session = AppSession.live(deviceName: UIDevice.current.model)
+        #if targetEnvironment(macCatalyst)
+            // Mac Catalyst calls itself an iPad.
+            let deviceName = "Mac"
+        #else
+            let deviceName = UIDevice.current.model
+        #endif
+        let session = AppSession.live(deviceName: deviceName)
         let lock = AppLock()
         let requests = AppRequests()
         _session = State(initialValue: session)

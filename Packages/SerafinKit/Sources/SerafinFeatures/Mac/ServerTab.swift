@@ -24,20 +24,20 @@
                 content
                     .navigationTitle(session.account?.server.name ?? "")
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
+                    // Over the page rather than in the toolbar, whose middle a Mac window doesn't show.
+                    .safeAreaInset(edge: .top) {
                         if isAdministrator {
-                            ToolbarItem(placement: .principal) {
-                                Picker(selection: $page) {
-                                    Text("Dashboard", bundle: .module, comment: "The server's admin pages.")
-                                        .tag(Page.dashboard)
-                                    Text("Web App", bundle: .module, comment: "The server's own web app.")
-                                        .tag(Page.web)
-                                } label: {
-                                    EmptyView()
-                                }
-                                .pickerStyle(.segmented)
-                                .fixedSize()
+                            Picker(selection: $page) {
+                                Text("Dashboard", bundle: .module, comment: "The server's admin pages.")
+                                    .tag(Page.dashboard)
+                                Text("Web App", bundle: .module, comment: "The server's own web app.")
+                                    .tag(Page.web)
+                            } label: {
+                                EmptyView()
                             }
+                            .pickerStyle(.segmented)
+                            .fixedSize()
+                            .padding(.vertical, Spacing.small)
                         }
                     }
                     .profileToolbar()

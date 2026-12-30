@@ -145,9 +145,8 @@
                     .navigationTitle(
                         String(localized: "Live TV", bundle: .module, comment: "Title of the live TV tab.")
                     )
-                    .toolbar {
-                        ToolbarItem(placement: .principal) { picker }
-                    }
+                    // Over the page rather than in the toolbar, whose middle a Mac window doesn't show.
+                    .safeAreaInset(edge: .top) { picker.padding(.vertical, Spacing.small) }
                     .profileToolbar()
             }
             .task(id: session.account?.key) { await reload() }
