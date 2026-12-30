@@ -49,6 +49,60 @@ import SerafinPlayback
         }
     }
 
+    #if targetEnvironment(macCatalyst)
+        /// Plays streams with mpv. Downloads, and anything mpv can't open, play through ``engine``.
+        @ObservationIgnored var macPlayer: MacPlayer?
+        /// The group watching together, which starts what's played for everyone.
+        @ObservationIgnored var syncPlay: SyncPlay?
+        /// Whether what's playing plays with mpv.
+        private(set) var usesMacPlayer = false
+
+        /// Plays a live channel or a recording.
+        func playLive(_ source: BaseItemDto, title: String, subtitle: String?) {
+            guard let macPlayer, let id = source.id else { return }
+            loading?.cancel()
+            nowPlaying = MediaItem(
+                card: MediaCard(id: id, kind: .movie, title: title, overview: subtitle), source: source)
+            zoomSource = nil
+            isPlayerPresented = true
+            usesMacPlayer = true
+            loading = Task {
+                await engine?.stop()
+                guard !Task.isCancelled else { return }
+                await macPlayer.load(source, from: .zero, maxBitrate: maxBitrate)
+            }
+        }
+
+        /// Plays what a group is watching, waiting paused at `position` until the group starts.
+        func playForGroup(_ source: BaseItemDto, at position: Duration) {
+            guard let macPlayer, let item = MediaItem(source) else { return }
+            loading?.cancel()
+            nowPlaying = item
+            zoomSource = nil
+            isPlayerPresented = true
+            usesMacPlayer = true
+            loading = Task {
+                await engine?.stop()
+                guard !Task.isCancelled else { return }
+                await macPlayer.load(source, from: position, maxBitrate: maxBitrate, playing: false)
+            }
+        }
+
+        /// Carries on in the system's player with the server converting, when mpv couldn't open something.
+        func playWithSystemPlayer() {
+            guard let nowPlaying, let source = nowPlaying.source, let engine, let macPlayer else { return }
+            let position = macPlayer.elapsed
+            let options = PlaybackOptions(maxBitrate: maxBitrate, startPosition: position)
+            loading?.cancel()
+            usesMacPlayer = false
+            loading = Task {
+                await macPlayer.stop()
+                guard !Task.isCancelled else { return }
+                await engine.load(source, options: options)
+            }
+        }
+    #endif
+
     /// Whether a preview is pretending to play.
     private var isPretending = false
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -121,6 +175,9 @@ import SerafinPlayback
 
     /// Whether playback is running rather than paused.
     var isPlaying: Bool {
+        #if targetEnvironment(macCatalyst)
+            if usesMacPlayer { return macPlayer?.state == .playing }
+        #endif
         guard let engine else { return isPretending }
         return engine.state == .playing
     }
@@ -129,7 +186,10 @@ import SerafinPlayback
     /// there's none. One the engine took from the downloads, as when the server couldn't say which comes next, shows
     /// as what was saved with it, with its pictures, since the server's can't load.
     var nextItem: MediaItem? {
-        engine?.nextItem.flatMap { Self.item(for: $0, among: downloads?.offlineItems ?? []) }
+        #if targetEnvironment(macCatalyst)
+            if usesMacPlayer { return macPlayer?.nextItem.flatMap { MediaItem($0) } }
+        #endif
+        return engine?.nextItem.flatMap { Self.item(for: $0, among: downloads?.offlineItems ?? []) }
     }
 
     /// `next` as the player shows it: as what was saved with its download, among the account's downloads as `saved`,
@@ -176,6 +236,25 @@ import SerafinPlayback
         let download = downloads?.playableDownload(of: item.id)
         let copy = download?.copy
         let startPosition = Self.startPosition(of: item, from: start, download: download?.record)
+        #if targetEnvironment(macCatalyst)
+            if copy == nil, let macPlayer {
+                if let syncPlay, syncPlay.isInGroup {
+                    isPlayerPresented = false
+                    nowPlaying = nil
+                    syncPlay.start(source, at: startPosition)
+                    return
+                }
+                usesMacPlayer = true
+                loading?.cancel()
+                loading = Task.immediate {
+                    await engine.stop()
+                    guard !Task.isCancelled else { return }
+                    await macPlayer.load(source, from: startPosition, maxBitrate: maxBitrate)
+                }
+                return
+            }
+            usesMacPlayer = false
+        #endif
         let options = PlaybackOptions(maxBitrate: maxBitrate, startPosition: startPosition)
         #if canImport(UIKit)
             engine.pictureInPictureDidStart = { [weak self] in self?.pictureInPictureStarted() }
@@ -228,11 +307,27 @@ import SerafinPlayback
     /// Tries the item again from where playback was.
     func retry() {
         guard let nowPlaying else { return }
+        #if targetEnvironment(macCatalyst)
+            if usesMacPlayer, let macPlayer {
+                if macPlayer.isLive, let source = nowPlaying.source {
+                    playLive(source, title: nowPlaying.card.title, subtitle: nowPlaying.card.overview)
+                } else {
+                    play(nowPlaying, from: .position(macPlayer.elapsed), continuing: true)
+                }
+                return
+            }
+        #endif
         play(nowPlaying, from: engine.map { .position($0.elapsed) } ?? .resume, continuing: true)
     }
 
     /// Pauses or resumes.
     func togglePlayPause() {
+        #if targetEnvironment(macCatalyst)
+            if usesMacPlayer {
+                macPlayer?.togglePlayPause()
+                return
+            }
+        #endif
         guard let engine else {
             isPretending.toggle()
             return
@@ -300,7 +395,7 @@ import SerafinPlayback
     /// hears where, and the screen behind shows again.
     func dismissPlayer() {
         #if canImport(UIKit)
-            if let engine,
+            if let engine, engine.state != .idle,
                 Self.dismissal(
                     minimizesToPictureInPicture: Self.minimizesToPictureInPicture(in: defaults),
                     state: engine.state,
@@ -383,6 +478,18 @@ import SerafinPlayback
         } else {
             nowPlaying = nil
         }
+        #if targetEnvironment(macCatalyst)
+            if usesMacPlayer {
+                usesMacPlayer = false
+                syncPlay?.stoppedWatching()
+                Task { [media, actions, macPlayer] in
+                    await macPlayer?.stop()
+                    await media.refresh()
+                    actions.reload()
+                }
+                return
+            }
+        #endif
         guard let engine else { return }
         let playedDownload = engine.plan?.isDownloaded == true
         Task { [media, actions, downloads] in

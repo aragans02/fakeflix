@@ -1,4 +1,5 @@
 import Foundation
+import JellyfinAPI
 import Observation
 import SerafinCore
 import SerafinPlayback
@@ -30,6 +31,14 @@ import os
     public private(set) var artwork: Artwork?
     /// Plays the current account's movies and episodes, or nil when no one is signed in.
     public private(set) var player: PlayerEngine?
+    #if targetEnvironment(macCatalyst)
+        /// Plays the current account's videos with mpv, or nil when no one is signed in.
+        private(set) var macPlayer: MacPlayer?
+        /// The current account's SyncPlay groups, or nil when no one is signed in.
+        private(set) var syncPlay: SyncPlay?
+        /// The current account's client, for the screens only the Mac has.
+        private(set) var client: JellyfinClient?
+    #endif
     /// Plays the current account's music and audiobooks, or nil when no one is signed in.
     public private(set) var audio: AudioEngine?
     /// The songs and audiobooks saved on this device for the signed-in account.
@@ -66,9 +75,14 @@ import os
     ///
     /// - Parameter deviceName: The device name servers show, such as "iPhone".
     public static func live(deviceName: String) -> AppSession {
-        AppSession(
+        #if targetEnvironment(macCatalyst)
+            let secrets = LoginKeychainSecretStore()
+        #else
+            let secrets = KeychainSecretStore()
+        #endif
+        return AppSession(
             accounts: Accounts(
-                secrets: KeychainSecretStore(),
+                secrets: secrets,
                 deviceName: deviceName,
                 downloads: .live(preparer: DownloadedCopyWriter())
             ),
@@ -171,7 +185,10 @@ import os
 
     /// Whether the player has nothing loaded, so the current account's server may move to another address.
     public var isPlayerIdle: Bool {
-        player.map { $0.state == .idle } ?? true
+        #if targetEnvironment(macCatalyst)
+            guard macPlayer.map({ $0.state == .idle }) ?? true else { return false }
+        #endif
+        return player.map { $0.state == .idle } ?? true
     }
 
     /// Which of `server`'s addresses answer as that server now, all asked at once.
@@ -376,11 +393,31 @@ import os
             pinning: accounts.pinning,
             playbackPreferences: { try await library.playbackPreferences() }
         )
+        #if targetEnvironment(macCatalyst)
+            let previousMac = macPlayer
+            syncPlay?.leave()
+            let mac = MacPlayer(
+                client: client, userID: current.user.id,
+                authorization: try? await accounts.authorization(for: current),
+                playbackPreferences: { try await library.playbackPreferences() })
+            macPlayer = mac
+            syncPlay = SyncPlay(client: client, player: mac)
+            self.client = client
+            await previousMac?.stop()
+        #endif
         await previous?.stop()
     }
 
     private func signOutScreens() async {
         let previous = player
+        #if targetEnvironment(macCatalyst)
+            let previousMac = macPlayer
+            syncPlay?.leave()
+            syncPlay = nil
+            macPlayer = nil
+            client = nil
+            await previousMac?.stop()
+        #endif
         library = nil
         artwork = nil
         player = nil

@@ -286,6 +286,20 @@ struct MainTabs: View {
                     BooksTab()
                 }
             #endif
+            #if targetEnvironment(macCatalyst)
+                Tab(
+                    String(localized: "Live TV", bundle: .module, comment: "Title of the live TV tab."),
+                    systemImage: "tv", value: AppTab.liveTV
+                ) { LiveTVTab() }
+                Tab(
+                    String(localized: "SyncPlay", bundle: .module, comment: "Title of the tab for watching together."),
+                    systemImage: "person.2.wave.2", value: AppTab.syncPlay
+                ) { SyncPlayTab() }
+                Tab(
+                    String(localized: "Server", bundle: .module, comment: "Title of the tab with the server's own pages."),
+                    systemImage: "server.rack", value: AppTab.server
+                ) { ServerTab() }
+            #endif
             Tab(value: AppTab.search, role: .search) {
                 TabStack(path: $paths.search) { SearchView().themeBackground() }
             }
@@ -313,6 +327,9 @@ struct MainTabs: View {
         )
         .environment(\.searchRequest, searchRequest)
         .modifier(TabChrome(playback: playback, playerZoom: playerZoom))
+        #if targetEnvironment(macCatalyst)
+            .modifier(MacPlayback(playback: playback))
+        #endif
         .modifier(AudioChrome(playback: playback))
         // Go to Album or Artist, from the player or a song's menu, opens in the Music tab.
         .onChange(of: AudioNavigator.shared.requests) { selection = .music }
@@ -451,6 +468,19 @@ enum AppTab: String, Hashable {
     case music
     case books
     case search
+    #if targetEnvironment(macCatalyst)
+        case liveTV
+        case syncPlay
+        case server
+    #endif
+
+    /// Whether the tab keeps its own screens, so a page asked for from outside opens on Home instead.
+    var keepsOwnScreens: Bool {
+        switch self {
+        case .home, .library, .search: false
+        default: true
+        }
+    }
 }
 
 /// The screens pushed onto each tab, kept together so Siri and Spotlight can push onto them.
@@ -466,7 +496,7 @@ struct TabPaths: Equatable {
             case .library: library
             case .search: search
             // The audio tabs keep their own screens; a page asked for there opens on Home.
-            case .music, .books: []
+            default: []
             }
         }
         set {
@@ -474,7 +504,7 @@ struct TabPaths: Equatable {
             case .home: home = newValue
             case .library: library = newValue
             case .search: search = newValue
-            case .music, .books: break
+            default: break
             }
         }
     }
@@ -483,7 +513,7 @@ struct TabPaths: Equatable {
     ///
     /// - Returns: The tab to show.
     mutating func show(_ id: String, from tab: AppTab) -> AppTab {
-        let tab = tab == .music || tab == .books ? AppTab.home : tab
+        let tab = tab.keepsOwnScreens ? AppTab.home : tab
         if self[tab].last != .item(id: id) {
             self[tab].append(.item(id: id))
         }

@@ -18,11 +18,15 @@ struct PlayerView: View {
                 .ignoresSafeArea()
             if let item = playback.nowPlaying {
                 #if os(iOS)
-                    if let engine = playback.engine {
-                        EnginePlayer(engine: engine, item: item)
-                    } else {
-                        PretendPlayer(item: item)
-                    }
+                    #if targetEnvironment(macCatalyst)
+                        if playback.usesMacPlayer, let macPlayer = playback.macPlayer {
+                            MacPlayerView(player: macPlayer, item: item)
+                        } else {
+                            systemPlayer(item)
+                        }
+                    #else
+                        systemPlayer(item)
+                    #endif
                 #else
                     PretendPlayer(item: item)
                 #endif
@@ -35,6 +39,17 @@ struct PlayerView: View {
             .onDisappear { InterfaceOrientations.playerDisappeared() }
         #endif
     }
+
+    #if os(iOS)
+        /// AVPlayer's picture under the controls, or the controls alone without an engine.
+        @ViewBuilder private func systemPlayer(_ item: MediaItem) -> some View {
+            if let engine = playback.engine {
+                EnginePlayer(engine: engine, item: item)
+            } else {
+                PretendPlayer(item: item)
+            }
+        }
+    #endif
 }
 
 #if os(iOS)

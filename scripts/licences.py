@@ -22,6 +22,7 @@ OUTPUT = ROOT / "Packages/SerafinKit/Sources/SerafinFeatures/Resources/Licences.
 NAMES = {
     "jellyfin-sdk-swift": "Jellyfin SDK for Swift",
     "get": "Get",
+    "mpvkit": "MPVKit (mpv and FFmpeg, on the Mac)",
     "nuke": "Nuke",
     "swift-atomics": "Swift Atomics",
     "swift-collections": "Swift Collections",
@@ -32,6 +33,8 @@ NAMES = {
 
 
 def licence_name(text):
+    if "GNU LESSER GENERAL PUBLIC LICENSE" in text and "Version 3" in text:
+        return "LGPL-3.0"
     if "Mozilla Public License Version 2.0" in text:
         return "MPL-2.0"
     if "Apache License" in text and "Version 2.0" in text:

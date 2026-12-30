@@ -20,6 +20,8 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/jellyfin/jellyfin-sdk-swift.git", exact: "3.3.0"),
         .package(url: "https://github.com/kean/Nuke.git", exact: "13.2.0"),
+        // Plays the formats AVPlayer can't on the Mac. The LGPL build; nothing links it on iPhone and iPad.
+        .package(url: "https://github.com/mpvkit/MPVKit.git", exact: "1.1.1"),
     ],
     targets: [
         // Networking, auth, stores, models and the image pipeline. No UI.
@@ -33,7 +35,10 @@ let package = Package(
         // AVPlayer wrapper, device profile, playback negotiation, progress, Now Playing and PiP.
         .target(
             name: "SerafinPlayback",
-            dependencies: ["SerafinCore", jellyfinAPI]
+            dependencies: [
+                "SerafinCore", jellyfinAPI,
+                .product(name: "MPVKit", package: "MPVKit", condition: .when(platforms: [.macCatalyst])),
+            ]
         ),
         // Tokens, components, mock fixtures and previews. Depends on nothing in the project.
         .target(

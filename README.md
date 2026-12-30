@@ -26,6 +26,16 @@ With a free Apple ID the app stops opening after 7 days. `scripts/iphone.sh` ren
 
 GitHub compiles and tests every pushed branch, and keeps the `.ipa` on the run's page for 14 days.
 
+## Fakeflix for Mac
+
+`scripts/build-dmg.sh` builds `Fakeflix.dmg` for Macs with Apple silicon on macOS 26.1 or later. Open it and drag Fakeflix to Applications. It's signed to run locally rather than notarised, which needs a paid developer account. A copy built on your own Mac opens as usual; macOS blocks a downloaded one the first time, until you choose Open Anyway in System Settings > Privacy & Security. Unlike the iPhone app, it doesn't expire.
+
+It has everything the iPad app has, and three things of its own:
+
+- **Video plays with mpv**, so files such as MKV with image subtitles play as they are instead of being converted by the server. Space plays and pauses, the arrows skip 10 seconds, Z fills the window, S opens audio and subtitles, and Escape closes.
+- **Live TV** has the channels, a 12-hour guide, and recordings. **SyncPlay** starts and joins Jellyfin's groups for watching together.
+- **Server** shows Jellyfin's dashboard to administrators, and its web app for what Fakeflix has no screen for. It signs in on its own, so Quick Connect must be on.
+
 ---
 
 ## Upstream README
