@@ -40,7 +40,7 @@
     };
     const el = h('div.settings', null, h('div.title', null, 'Settings'), h('div.list', { z: 'col' },
       row('Skip intros automatically', 'skipIntro'), row('Skip credits automatically', 'skipCredits'), row('Play the next episode automatically', 'nextEp'),
-      row('Trailers in the media bar', 'trailers'), row('Subtitle size', 'subSize', v => SIZES[v], v => (v + 1) % 3)),
+      F.TRAILER_PAGE ? row('Trailers in the media bar', 'trailers') : null, row('Subtitle size', 'subSize', v => SIZES[v], v => (v + 1) % 3)),
     h('p', null, `These settings are for ${F.me.name} on this TV. Connected to ${F.base.replace(/^https?:\/\//, '')}. Version ${F.VERSION}.`));
     F.push(el, { onclose: () => { if (tabs.home) tabs.home._bar.restart(); } }); F.focusFirst(el);
   };
@@ -162,7 +162,7 @@
   F.stopHome = stopHome;
   F.startHome = async () => {
     stopHome(); drawNav();
-    if (F.trailerPage === undefined) F.trailerPage = await F.timed(F.TRAILER_PAGE, {}, 1500).then(r => r.ok, () => false);
+    if (F.trailerPage === undefined) F.trailerPage = !!F.TRAILER_PAGE && await F.timed(F.TRAILER_PAGE, {}, 1500).then(r => r.ok, () => false);
     go('home');
     F.focus(F.$('#nav')._enter && [...document.querySelectorAll('#nav .f')].find(b => b._tab === 'home'));
     F.ready = () => { const b = tabs.home && tabs.home.querySelector('.hero .btn'); if (b && document.activeElement.closest('#nav')) F.focus(b); F.ready = null; };

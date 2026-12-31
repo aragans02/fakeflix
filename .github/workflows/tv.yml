@@ -1,0 +1,43 @@
+name: Samsung TV
+
+# Builds the public Fakeflix.wgt, which knows no server and asks for one, and puts it on the download page. Never put a
+# .wgt built with local.env there: it holds its owner's address.
+on:
+  push:
+    branches: [Tizen]
+  workflow_dispatch:
+
+concurrency:
+  group: tv
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  tv:
+    name: Build for Samsung TV
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the code
+        run: |
+          for f in js/*.js; do node --check "$f"; done
+          node test/server.test.js
+
+      - name: Build the .wgt
+        run: bash build.sh --public
+
+      - name: Publish Fakeflix.wgt
+        run: |
+          gh release view tv-app > /dev/null 2>&1 || gh release create tv-app --target "$GITHUB_SHA" --latest=false \
+            --title "Fakeflix for Samsung TV" --notes "The newest build, used on Tizen 9. It asks for your server's address when it first opens. It is unsigned: [how to install it](https://github.com/aragans02/fakeflix/tree/Tizen#install)."
+          gh release upload tv-app Fakeflix.wgt --clobber
+          # The tag follows the file, so the source that the release offers is the source it was built from.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/tv-app" -f sha="$GITHUB_SHA" -F force=true > /dev/null

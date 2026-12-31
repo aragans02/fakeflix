@@ -2,9 +2,10 @@
 // Names in double underscores are filled in from local.env by bundle.py, so no home address is in git.
 window.ffStarted = true;
 window.FF = {
-  VERSION: window.ffVersion || '1.2.1',
+  VERSION: window.ffVersion || '1.3.0',
   // Home network only, never the away address. The app only uses an address whose server ID matches, so a
   // sign-in token is never sent to some other machine that happens to have that IP.
+  // The public build (build.sh --public) has none of these: there the TV asks for an address, see js/server.js.
   SERVERS: ['http://__JELLYFIN_HOST__:8096'],
   SERVER_ID: '__JELLYFIN_SERVER_ID__',
   SIGN_IN_ADDRESS: '__JELLYFIN_HOST__:8096',

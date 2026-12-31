@@ -11,4 +11,10 @@ def fill(text,env):
         if not env.get(m[1]):sys.exit(m[1]+' is missing from local.env')
         return env[m[1]]
     return re.sub(r'__([A-Z]+(?:_[A-Z]+)*)__',one,text)
+def blank(text):
+    # The public build: no server, and nothing that names one.
+    text=re.sub(r"\['http://__JELLYFIN_HOST__[^']*'\]","[]",text)
+    text=re.sub(r"'(?:http://)?__JELLYFIN_[A-Z_]+__[^']*'","''",text)
+    if re.search(r'__[A-Z]+(?:_[A-Z]+)*__',text):sys.exit('An address is still in the public build.')
+    return text
 if __name__=='__main__':print(fill('__%s__'%sys.argv[1],load()))

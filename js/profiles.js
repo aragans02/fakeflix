@@ -23,7 +23,7 @@
       title.textContent = managing ? 'Choose a profile to remove from this TV' : l.length ? 'Who’s watching?' : 'Add yourself to get started';
       people.replaceChildren(...l.map(p => h('button.pf.f' + small + (managing ? '.gone-soon' : ''), { onclick: () => managing ? remove(p) : choose(p) }, F.avatar(p), h('span', null, p.name))),
         ...(managing ? [] : [h('button.pf.f' + small, { onclick: () => F.join() }, h('div.avatar.plus', { html: F.icon.plus }), h('span', null, 'Add profile'))]));
-      foot.replaceChildren(...(l.length ? [h('button.btn.f', { onclick: () => { managing = !managing; draw(); F.focusFirst(people); } }, managing ? 'Done' : 'Manage profiles')] : []));
+      foot.replaceChildren(...(l.length ? [h('button.btn.f', { onclick: () => { managing = !managing; draw(); F.focusFirst(people); } }, managing ? 'Done' : 'Manage profiles')] : []), ...(F.ownServer && !managing ? [h('button.btn.f', { onclick: () => F.changeServer(all()) }, 'Change server')] : []));
       const last = l.findIndex(p => p.id === F.store.get('last'));
       F.focus(people.children[Math.max(0, last)]);
     };
@@ -38,6 +38,8 @@
     draw();
   };
 
+  F.forgetProfiles = () => { all().forEach(p => F.store.del('set.' + p.id)); save([]); F.store.del('last'); F.store.del('quality'); F.quality = {}; };
+
   const choose = async p => {
     if (F.me) return;
     F.me = p; F.store.set('last', p.id);
@@ -48,7 +50,7 @@
     } catch (e) {
       if (F.me !== p) return;                       // expired: already sent to sign in again
       F.me = null;
-      if (e.status !== 401) F.toast('The server isn’t answering. Check that atlas is on, then try again.');
+      if (e.status !== 401) F.toast('The server isn’t answering. Check that it’s on, then try again.');
       return;
     }
     F.pop();

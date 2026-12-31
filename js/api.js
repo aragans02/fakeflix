@@ -15,6 +15,7 @@
 
   // Pick the first address that answers as the right server.
   F.connect = async () => {
+    if (F.ownServer) return F.reconnect();
     for (const s of [...F.SERVERS, ...F.SERVERS, ...F.SERVERS]) {
       try {
         const r = await timed(s + '/System/Info/Public', {}, 3500);

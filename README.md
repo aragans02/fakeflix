@@ -6,17 +6,17 @@
 
 Films and shows from your own Jellyfin server, made for the remote. Plain HTML, CSS and JavaScript, with no framework.
 
-**[Download the source](https://github.com/aragans02/fakeflix/archive/refs/heads/Tizen.zip)** and build it with your server's address. There's no ready-made app, because each copy is made for one server.
+**[Download Fakeflix.wgt](https://github.com/aragans02/fakeflix/releases/download/tv-app/Fakeflix.wgt)**, used on Tizen 9 with Jellyfin 12
 
 ## Install
 
-You need Python 3 on a Mac or Linux computer, and a TV in developer mode. It's used on Tizen 9 with Jellyfin 12.
+You need a computer on the same network as the TV, and the TV in developer mode.
 
-1. Copy `local.env.example` to `local.env`. Fill in `JELLYFIN_HOST` with your server's address on your home network, and `JELLYFIN_SERVER_ID` with the `Id` shown at `http://<your server>:8096/System/Info/Public`.
-2. Run `bash build.sh`. It makes `Fakeflix.wgt`.
-3. Install `Fakeflix.wgt` on the TV with Apps2Samsung. Use the same certificate each time.
+1. Install `Fakeflix.wgt` on the TV with Apps2Samsung, which signs it for your TV. Use the same certificate each time.
+2. Open Fakeflix and type the address you use to open Jellyfin, such as `192.168.1.20`.
+3. Add a profile with Quick Connect or a password.
 
-Keep `local.env` and the `Fakeflix.wgt` you build to yourself, because both hold your server's address.
+To update, download the newest file and install it again.
 
 ## What it does
 
@@ -25,8 +25,16 @@ Keep `local.env` and the `Fakeflix.wgt` you build to yourself, because both hold
 - A media bar on Home (needs the Media Bar Enhanced plugin).
 - Requests through Seerr, and 4K and HDR labels (both need the Jellyfin Enhanced plugin).
 
+## Build it yourself
+
+`bash build.sh --public` makes the same `Fakeflix.wgt` as the download. It only needs Python 3.
+
+You can also build it for one server, so the TV never asks for an address and can update without reinstalling. Copy `local.env.example` to `local.env` and fill in `JELLYFIN_HOST` with your server's address on your home network, and `JELLYFIN_SERVER_ID` with the `Id` shown at `http://<your server>:8096/System/Info/Public`. Then run `bash build.sh`. Keep `local.env` and that `Fakeflix.wgt` to yourself, because both hold your server's address.
+
 <details>
 <summary>Updating without reinstalling, and notes for developers</summary>
+
+These notes are for a copy built for one server.
 
 ### Updating (no reinstall)
 The installed app is a shell (`js/loader.js`). Each time it opens it loads `http://<Jellyfin host>:8099/app.json`.
@@ -50,7 +58,7 @@ Only needed if `config.xml`, `js/loader.js`, fonts or images change: raise the v
 - Optional trailer page: `server/install-trailer-page.sh` (same web folder; `--remove` undoes it). Without it the media bar shows still pictures and the Trailer button opens the YouTube app.
 
 ### Files
-`js/config.js` addresses, `js/core.js` remote and layers, `js/api.js` server calls, `js/player.js` AVPlay and the device profile, the rest are screens.
+`js/config.js` addresses, `js/server.js` asks for one in the public build, `js/core.js` remote and layers, `js/api.js` server calls, `js/player.js` AVPlay and the device profile, the rest are screens.
 
 ### Tests
 `test/record-fixtures.py` saves a read-only copy of library data, `test/mock.js` serves it on port 9000, `test/check-playback.py` asks the server how every file would play on the TV.
