@@ -18,7 +18,7 @@ Fakeflix plays the films, shows, music and audiobooks on your own [Jellyfin](htt
 <tr>
 <td align="center"><b>Download coming soon</b><br><a href="https://github.com/aragans02/fakeflix/tree/iPhone#install">How to install it</a></td>
 <td align="center"><b>Download coming soon</b><br><a href="https://github.com/aragans02/fakeflix/tree/MacOS#install">How to install it</a></td>
-<td align="center"><b><a href="https://github.com/aragans02/fakeflix/archive/refs/heads/Tizen.zip">Download the source</a></b><br><a href="https://github.com/aragans02/fakeflix/tree/Tizen#install">How to build it for your TV</a></td>
+<td align="center"><b><a href="https://github.com/aragans02/fakeflix/releases/download/tv-app/Fakeflix.wgt">Download the app</a></b><br><a href="https://github.com/aragans02/fakeflix/tree/Tizen#install">How to install it</a></td>
 </tr>
 </table>
 
