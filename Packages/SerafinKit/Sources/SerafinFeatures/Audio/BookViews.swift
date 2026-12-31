@@ -415,12 +415,18 @@ struct BookCover: View {
     var cornerRadius: CGFloat = 10
     /// A thin bar along the bottom for progress and a small tick, for list rows.
     var compact = false
+    #if targetEnvironment(macCatalyst)
+        /// The Mac draws its own progress bars with a track around them, too much to lay over a cover.
+        private var hasThinBar: Bool { true }
+    #else
+        private var hasThinBar: Bool { compact }
+    #endif
     private var progress: BookProgress { BookProgress(book) }
 
     var body: some View {
         AudioCover(item: book.first, cornerRadius: cornerRadius, symbol: "book.closed")
             .overlay(alignment: .bottom) {
-                if compact, progress.isInProgress(book), let fraction = progress.fraction(book) {
+                if hasThinBar, progress.isInProgress(book), let fraction = progress.fraction(book) {
                     GeometryReader { proxy in
                         Rectangle()
                             .fill(.tint)
@@ -733,8 +739,7 @@ private struct ContinueCard: View {
             }
             .buttonStyle(.card)
             .pointerLift()
-            .padding(.trailing, 10)
-            .padding(.bottom, 26)
+            .padding(12)
             .accessibilityLabel(String(localized: "Resume", bundle: .module, comment: "Button."))
         }
     #endif
