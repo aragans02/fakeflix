@@ -1,9 +1,10 @@
 name: Mac
 
 # Builds the Mac app and its .dmg, opens it, and keeps a picture of its first screen.
+# Only for MacOS, whose build is the download, and when asked for: GitHub is often short of Macs.
 on:
   push:
-    branches: ["**", "!serafin-features"]
+    branches: [MacOS]
   workflow_dispatch:
 
 concurrency:
