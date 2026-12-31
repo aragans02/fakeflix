@@ -52,7 +52,6 @@
         func play(_ video: String, for itemID: String, muted: Bool, hasControls: Bool = false) {
             stop()
             self.itemID = itemID
-            MacMemoryLog.trailer = itemID.prefix(6).description
             web.isUserInteractionEnabled = hasControls
             web.loadHTMLString(
                 Self.page(video: video, muted: muted, hasControls: hasControls), baseURL: Self.address)
@@ -114,7 +113,6 @@
             switch message {
             case "playing": reveal()
             case "ended": isPlaying = false
-            case let text where text.hasPrefix("quality"): MacMemoryLog.trailer += " " + text
             case "error":
                 hasFailed = true
                 isPlaying = false
@@ -162,7 +160,7 @@
                 <meta name="referrer" content="strict-origin-when-cross-origin">
                 <style>html,body{margin:0;height:100%;overflow:hidden;background:#000}
                 #p{position:absolute;border:0;\(size)}</style></head><body><div id="p"></div><script>
-                var player, frame, started = 0, shown = false, covers = \(hasControls ? "false" : "true");
+                var player, started = 0, shown = false, covers = \(hasControls ? "false" : "true");
                 function say(x) { webkit.messageHandlers.trailer.postMessage(String(x)); }
                 window.trailer = {
                     play: function () { if (player) player.playVideo(); },
@@ -173,18 +171,25 @@
                 // size of the window.
                 function fit() {
                     if (!covers) return;
-                    frame = document.getElementById('p');
-                    var scale = Math.max(innerWidth / frame.offsetWidth, innerHeight / frame.offsetHeight) * 1.05;
+                    var frame = document.getElementById('p');
+                    var page = document.documentElement;
+                    var scale = Math.max(page.clientWidth / frame.offsetWidth, page.clientHeight / frame.offsetHeight) * 1.05;
                     frame.style.transform = 'translate(-50%,-50%) scale(' + scale + ')';
                 }
-                addEventListener('resize', fit);
+                new ResizeObserver(fit).observe(document.documentElement);
+                // YouTube turns captions on by itself for a video that starts without sound.
+                function hideCaptions() {
+                    if (!covers || !player.unloadModule) return;
+                    player.unloadModule('captions');
+                    player.setOption('captions', 'track', {});
+                }
                 // It starts in low quality and sharpens within seconds. Behind Home's words it shows once it's sharp;
                 // one that never gets there leaves the still picture, which is.
                 function look() {
                     if (shown || !started) return;
                     var quality = player.getPlaybackQuality ? player.getPlaybackQuality() : '';
-                    if (!covers || /^(hd|highres)/.test(quality)) { shown = true; say('playing'); say('quality ' + quality); }
-                    else if (Date.now() - started > 9000) { shown = true; say('quality ' + quality + ' levels=' + player.getAvailableQualityLevels().join('/')); say('error'); }
+                    if (!covers || /^(hd|highres)/.test(quality)) { shown = true; say('playing'); }
+                    else if (Date.now() - started > 9000) { shown = true; say('error'); }
                 }
                 function onYouTubeIframeAPIReady() {
                     player = new YT.Player('p', {
@@ -192,10 +197,10 @@
                         playerVars: { autoplay: 1, mute: \(muted ? 1 : 0), controls: \(hasControls ? 1 : 0), disablekb: 1,
                             fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
                         events: {
-                            onReady: function (e) { say('quality env mse=' + ('MediaSource' in window) + ' mms=' + ('ManagedMediaSource' in window) + ' dpr=' + devicePixelRatio + ' w=' + innerWidth + ' levels=' + (e.target.getAvailableQualityLevels ? e.target.getAvailableQualityLevels().join('/') : '')); fit(); e.target.playVideo(); },
-                            onPlaybackQualityChange: look,
+                            onReady: function (e) { fit(); e.target.playVideo(); },
+                            onPlaybackQualityChange: look, onApiChange: hideCaptions,
                             onStateChange: function (e) {
-                                if (e.data === 1) { started = started || Date.now(); look(); }
+                                if (e.data === 1) { started = started || Date.now(); hideCaptions(); look(); }
                                 if (e.data === 0) say('ended');
                             },
                             onError: function () { say('error'); }

@@ -3,12 +3,6 @@
     import Libmpv
     import UIKit
 
-    /// TEMPORARY: how many players there are.
-    @MainActor public enum MPVCount {
-        public static var live = 0
-        public static var made = 0
-    }
-
     /// What mpv tells the player, in the order it happened.
     enum MPVEvent: Sendable {
         case position(Double)
@@ -89,8 +83,6 @@
                 mpv_observe_property(handle, 0, name, MPV_FORMAT_FLAG)
             }
             mpv_set_wakeup_callback(handle, Self.wakeUp, Unmanaged.passUnretained(self).toOpaque())
-            MPVCount.live += 1
-            MPVCount.made += 1
         }
 
         /// Adds one header to every request. The value holds commas, so it goes in as one list item.
@@ -145,7 +137,6 @@
                 _ = layer
                 // What mpv let go of goes back to the Mac now, rather than staying with the app.
                 malloc_zone_pressure_relief(nil, 0)
-                Task { @MainActor in MPVCount.live -= 1 }
             }
         }
 
