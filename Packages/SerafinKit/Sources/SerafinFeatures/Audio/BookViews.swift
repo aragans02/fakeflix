@@ -765,12 +765,13 @@ struct BookView: View {
     /// The chapters with how long each runs, worked out once for the parts: a long book has thousands, and doing it
     /// for every row as it's drawn froze the page.
     @State private var listed: [(chapter: AudioChapter, length: Duration)] = []
-    @State private var listedFor: [String?] = []
+    @State private var listedFor: [String] = []
 
     private func listChapters() {
-        let ids = parts.map(\.id)
-        guard ids != listedFor || listed.isEmpty else { return }
-        listedFor = ids
+        // The parts come without their chapters at first, so how many each has counts as a change too.
+        let source = parts.map { "\($0.id ?? "") \($0.chapters?.count ?? 0)" }
+        guard source != listedFor || listed.isEmpty else { return }
+        listedFor = source
         let chapters = AudioEngine.chapters(of: parts)
         listed = chapters.indices.map { i in
             let chapter = chapters[i]
