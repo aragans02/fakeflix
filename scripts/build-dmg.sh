@@ -80,11 +80,15 @@ else
 fi
 codesign --verify --deep --strict "$app" 2>> mac-build.log || fail "the app's signature isn't right."
 
-rm -rf .macbuild/dmg Fakeflix.dmg
+rm -rf .macbuild/dmg .macbuild/new.dmg
 mkdir -p .macbuild/dmg
-cp -R "$app" .macbuild/dmg/
+# A clone takes no space of its own.
+cp -cR "$app" .macbuild/dmg/ 2> /dev/null || cp -R "$app" .macbuild/dmg/
 ln -s /Applications .macbuild/dmg/Applications
-hdiutil create -quiet -volname Fakeflix -srcfolder .macbuild/dmg -format UDZO Fakeflix.dmg
+# The last installer stays until the new one is whole, as when the disk fills up half way.
+hdiutil create -quiet -volname Fakeflix -srcfolder .macbuild/dmg -format UDZO .macbuild/new.dmg \
+  || fail "the installer couldn't be made. Check there's room on the disk: $(df -h . | awk 'NR==2 {print $4}') is free."
+mv -f .macbuild/new.dmg Fakeflix.dmg
 # A version still open from the last build goes, whichever folder here it was opened from.
 if ps -o args= -p "$PPID" | grep -q -- --follow; then
   pkill -f "$PWD/.macbuild/.*/Fakeflix.app/Contents/MacOS/" || true
