@@ -1,0 +1,12 @@
+# this home's addresses
+local.env
+# built by build.sh / publish.sh
+Fakeflix.wgt
+app.json
+js/app.js
+build/
+# personal: a copy of the library with watch history
+test/fixtures.json
+test/*.mp4
+__pycache__/
+.DS_Store

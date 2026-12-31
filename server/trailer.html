@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Trailer</title>
+<style>html,body,#p{margin:0;width:100%;height:100%;overflow:hidden;background:#000;border:0}</style></head>
+<body><div id="p"></div>
+<script>
+// YouTube needs a real web address around its player; a packaged TV app doesn't have one.
+var q = new URLSearchParams(location.search), id = q.get('v') || '', mute = q.get('mute') === '1', player;
+function say(x) { parent.postMessage(x, '*'); }
+function onYouTubeIframeAPIReady() {
+  if (!/^[\w-]{11}$/.test(id)) return say('error');
+  player = new YT.Player('p', { width: '100%', height: '100%', videoId: id,
+    playerVars: { autoplay: 1, mute: mute ? 1 : 0, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
+    events: {
+      onReady: function (e) { if (mute) e.target.mute(); e.target.playVideo(); },
+      onStateChange: function (e) { if (e.data === 1) say('playing'); if (e.data === 0) say('ended'); },
+      onError: function () { say('error'); } } });
+}
+addEventListener('message', function (e) { if (e.data === 'toggle' && player) player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); });
+var s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = function () { say('error'); }; document.head.appendChild(s);
+</script></body></html>
