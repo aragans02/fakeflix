@@ -179,6 +179,32 @@
                 scene.titlebar?.titleVisibility = .hidden
                 scene.titlebar?.toolbar = nil
                 scene.sizeRestrictions?.minimumSize = CGSize(width: 900, height: 620)
+                Self.dropExtras(adding: scene)
+            }
+
+            /// The main windows opened so far.
+            private static let scenes = NSHashTable<UIWindowScene>.weakObjects()
+            /// When the first of them opened.
+            private static var firstOpened: ContinuousClock.Instant?
+
+            /// Closes all but the widest main window as the app starts. A Settings window that was closed can come
+            /// back as another main one, playing a trailer of its own. Windows opened later stay.
+            private static func dropExtras(adding scene: UIWindowScene) {
+                let first = firstOpened ?? .now
+                firstOpened = first
+                scenes.add(scene)
+                guard scenes.count > 1, first.duration(to: .now) < .seconds(5) else { return }
+                Task {
+                    // Their sizes settle first.
+                    try? await Task.sleep(for: .seconds(1))
+                    func width(_ scene: UIWindowScene) -> CGFloat {
+                        scene.effectiveGeometry.coordinateSpace.bounds.width
+                    }
+                    let open = scenes.allObjects.filter { $0.activationState != .unattached }
+                    for extra in open.sorted(by: { width($0) > width($1) }).dropFirst() {
+                        UIApplication.shared.requestSceneSessionDestruction(extra.session, options: nil)
+                    }
+                }
             }
         }
     }
