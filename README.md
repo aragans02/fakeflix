@@ -6,7 +6,7 @@
 
 Films, shows, music, audiobooks and live TV from your own Jellyfin server.
 
-For Macs with Apple silicon on macOS 26.1 or later. **The download is coming soon**; until then, you can [build it yourself](#build-it-yourself).
+**[Download Fakeflix.dmg](https://github.com/aragans02/fakeflix/releases/download/mac-app/Fakeflix.dmg)** for Macs with Apple silicon on macOS 26.1 or later
 
 ## Install
 
