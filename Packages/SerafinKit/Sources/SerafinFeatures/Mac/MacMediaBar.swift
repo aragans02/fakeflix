@@ -117,7 +117,8 @@
                 try? await Task.sleep(for: .milliseconds(900))
                 guard !Task.isCancelled else { return }
                 trailer.play(video, for: item.id, muted: isMuted)
-                if await trailer.starts() {
+                // Time for the player to arrive and for the picture to sharpen.
+                if await trailer.starts(within: .seconds(20)) {
                     await followTrailer()
                     return
                 }
@@ -507,33 +508,52 @@
         }
     }
 
+    /// One library: its name on the app's own colour, the same on every tile, with its symbol large and faint behind.
     private struct MacLibraryTile: View {
         let library: BaseItemDto
         let open: () -> Void
         @State private var isPointerInside = false
+        @Environment(\.accent) private var accent
+        @Environment(\.colorScheme) private var scheme
+
+        private var shape: RoundedRectangle { .rect(cornerRadius: 16, style: .continuous) }
 
         var body: some View {
             Button(action: open) {
-                HStack(spacing: Spacing.small) {
-                    Image(systemName: MacPageEntry.symbol(of: library.collectionType))
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 26)
-                    Text(library.name ?? "")
-                        .font(.system(size: 15, weight: .semibold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(.primary)
-                .padding(.horizontal, Spacing.medium)
-                .frame(height: 64)
-                .background(.primary.opacity(isPointerInside ? 0.16 : 0.08), in: .rounded(.small))
-                .contentShape(.rounded(.small))
+                Text(library.name ?? "")
+                    .font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .foregroundStyle(.white)
+                    .padding(Spacing.medium)
+                    .frame(maxWidth: .infinity, minHeight: 104, alignment: .bottomLeading)
+                    .background {
+                        colour.overlay(alignment: .topTrailing) {
+                            Image(systemName: MacPageEntry.symbol(of: library.collectionType))
+                                .font(.system(size: 64, weight: .medium))
+                                .foregroundStyle(.white.opacity(isPointerInside ? 0.34 : 0.2))
+                                .rotationEffect(.degrees(-8))
+                                .offset(x: 10, y: -4)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(.white.opacity(isPointerInside ? 0.45 : 0.1)) }
+                    .contentShape(shape)
             }
             .buttonStyle(.card)
-            .animation(.easeOut(duration: 0.12), value: isPointerInside)
+            .pointerLift()
+            .animation(.easeOut(duration: 0.15), value: isPointerInside)
             .onHover { isPointerInside = $0 }
+        }
+
+        /// The theme's colour from Settings, deep enough at both ends for white words.
+        private var colour: some View {
+            LinearGradient(
+                colors: [
+                    accent.mix(with: .black, by: scheme == .dark ? 0.3 : 0.12),
+                    accent.mix(with: .black, by: scheme == .dark ? 0.68 : 0.42),
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
         }
     }
 

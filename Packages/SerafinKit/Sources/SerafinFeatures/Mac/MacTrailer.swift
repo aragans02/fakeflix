@@ -114,6 +114,7 @@
             switch message {
             case "playing": reveal()
             case "ended": isPlaying = false
+            case let text where text.hasPrefix("quality"): MacMemoryLog.trailer += " " + text
             case "error":
                 hasFailed = true
                 isPlaying = false
@@ -136,6 +137,9 @@
             return web
         }
 
+        /// How wide the trailer behind Home's words is laid out, for a picture in 1440p where there is one.
+        private static let pictureWidth = 2560
+
         /// YouTube asks an app to say who it is with an address made of its bundle ID.
         private static let address = URL(string: "https://\(Bundle.main.bundleIdentifier?.lowercased() ?? "fakeflix")")
 
@@ -144,32 +148,54 @@
             let size =
                 hasControls
                 ? "width:100%;height:100%;left:0;top:0"
-                : "width:max(105vw,186.7vh);height:max(59.1vw,105vh);left:50%;top:50%;transform:translate(-50%,-50%)"
+                : "width:\(Self.pictureWidth)px;height:\(Self.pictureWidth * 9 / 16)px;left:50%;top:50%"
             return """
                 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width">
                 <meta name="referrer" content="strict-origin-when-cross-origin">
                 <style>html,body{margin:0;height:100%;overflow:hidden;background:#000}
                 #p{position:absolute;border:0;\(size)}</style></head><body><div id="p"></div><script>
-                var player;
+                var player, frame, started = 0, shown = false, covers = \(hasControls ? "false" : "true");
                 function say(x) { webkit.messageHandlers.trailer.postMessage(String(x)); }
                 window.trailer = {
                     play: function () { if (player) player.playVideo(); },
                     pause: function () { if (player) player.pauseVideo(); },
                     mute: function (on) { if (!player) return; if (on) player.mute(); else { player.unMute(); player.setVolume(60); } }
                 };
+                // YouTube picks the picture's quality by the player's size, so it's laid out large and drawn at the
+                // size of the window.
+                function fit() {
+                    if (!covers) return;
+                    frame = document.getElementById('p');
+                    var scale = Math.max(innerWidth / frame.offsetWidth, innerHeight / frame.offsetHeight) * 1.05;
+                    frame.style.transform = 'translate(-50%,-50%) scale(' + scale + ')';
+                }
+                addEventListener('resize', fit);
+                // It starts in low quality and sharpens within seconds. Behind Home's words it shows once it's sharp;
+                // one that never gets there leaves the still picture, which is.
+                function look() {
+                    if (shown || !started) return;
+                    var quality = player.getPlaybackQuality ? player.getPlaybackQuality() : '';
+                    if (!covers || /^(hd|highres)/.test(quality)) { shown = true; say('playing'); say('quality ' + quality); }
+                    else if (Date.now() - started > 9000) { shown = true; say('quality ' + quality); say('error'); }
+                }
                 function onYouTubeIframeAPIReady() {
                     player = new YT.Player('p', {
                         width: '100%', height: '100%', videoId: '\(video)',
                         playerVars: { autoplay: 1, mute: \(muted ? 1 : 0), controls: \(hasControls ? 1 : 0), disablekb: 1,
                             fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
                         events: {
-                            onReady: function (e) { e.target.playVideo(); },
-                            onStateChange: function (e) { if (e.data === 1) say('playing'); if (e.data === 0) say('ended'); },
+                            onReady: function (e) { fit(); e.target.playVideo(); },
+                            onPlaybackQualityChange: look,
+                            onStateChange: function (e) {
+                                if (e.data === 1) { started = started || Date.now(); look(); }
+                                if (e.data === 0) say('ended');
+                            },
                             onError: function () { say('error'); }
                         }
                     });
                 }
                 setInterval(function () {
+                    look();
                     if (player && player.getDuration && player.getDuration() > 0)
                         say(player.getCurrentTime() / player.getDuration());
                 }, 500);
