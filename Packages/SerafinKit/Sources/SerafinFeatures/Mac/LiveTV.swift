@@ -339,8 +339,8 @@
 
         private func place(of programme: BaseItemDto) -> (start: CGFloat, width: CGFloat)? {
             guard let begins = programme.startDate, let ends = programme.endDate else { return nil }
-            let start = max(begins.timeIntervalSince(model.guideStart), 0) / 3600 * Self.hour
-            let end = min(ends.timeIntervalSince(model.guideStart) / 3600 * Self.hour, width)
+            let start = CGFloat(max(begins.timeIntervalSince(model.guideStart), 0) / 3600) * Self.hour
+            let end = min(CGFloat(ends.timeIntervalSince(model.guideStart) / 3600) * Self.hour, width)
             return end - start > 4 ? (start, end - start) : nil
         }
 
