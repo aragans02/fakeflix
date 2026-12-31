@@ -733,7 +733,8 @@ private struct ContinueCard: View {
             }
             .buttonStyle(.card)
             .pointerLift()
-            .padding(10)
+            .padding(.trailing, 10)
+            .padding(.bottom, 26)
             .accessibilityLabel(String(localized: "Resume", bundle: .module, comment: "Button."))
         }
     #endif
@@ -895,10 +896,20 @@ struct BookView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .frame(width: 24, height: 24)
+                    #if targetEnvironment(macCatalyst)
+                        .macChip()
+                    #else
+                        .frame(width: 24, height: 24)
+                    #endif
                     .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
             }
-            .buttonStyle(.glass)
+            #if targetEnvironment(macCatalyst)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            #else
+                .buttonStyle(.glass)
+            #endif
         }
         .controlSize(.large)
     }
