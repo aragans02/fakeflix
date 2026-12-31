@@ -50,3 +50,27 @@ jobs:
             mac-build.log
             mac-check/
           retention-days: 7
+
+  download:
+    name: Put it on the download page
+    # The file people get from the Download link in README.md: always the newest MacOS build that passed. Made here and
+    # never on a personal Mac, whose signature would carry its owner's name.
+    if: github.ref == 'refs/heads/MacOS'
+    needs: mac
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish Fakeflix.dmg
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name Fakeflix.dmg --dir built
+          gh release view mac-app > /dev/null 2>&1 || gh release create mac-app --target "$GITHUB_SHA" --latest=false \
+            --title "Fakeflix for Mac" --notes "The newest build, for Macs with Apple silicon on macOS 26.1 or later. It isn't notarised: [how to open it](https://github.com/aragans02/fakeflix/tree/MacOS#install)."
+          gh release upload mac-app built/Fakeflix.dmg --clobber
+          # The tag follows the file, so the source that the release offers is the source it was built from.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/mac-app" -f sha="$GITHUB_SHA" -F force=true > /dev/null
