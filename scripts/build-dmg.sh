@@ -29,8 +29,8 @@ if [ "${1:-}" = --follow ]; then
     while true; do
       before=$(git rev-parse HEAD)
       if scripts/build-dmg.sh; then
-        # Only the copy built here is closed, never one in Applications.
-        running="$PWD/.macbuild/dmg/Fakeflix.app/Contents/MacOS/"
+        # Only copies built here are closed, never one in Applications.
+        running="$PWD/.macbuild/.*/Fakeflix.app/Contents/MacOS/"
         pkill -f "$running" || true
         # An app still quitting doesn't open again.
         for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -85,4 +85,8 @@ mkdir -p .macbuild/dmg
 cp -R "$app" .macbuild/dmg/
 ln -s /Applications .macbuild/dmg/Applications
 hdiutil create -quiet -volname Fakeflix -srcfolder .macbuild/dmg -format UDZO Fakeflix.dmg
+# A version still open from the last build goes, whichever folder here it was opened from.
+if ps -o args= -p "$PPID" | grep -q -- --follow; then
+  pkill -f "$PWD/.macbuild/.*/Fakeflix.app/Contents/MacOS/" || true
+fi
 say "Done: $PWD/Fakeflix.dmg ($(du -h Fakeflix.dmg | cut -f1 | tr -d ' '))"
