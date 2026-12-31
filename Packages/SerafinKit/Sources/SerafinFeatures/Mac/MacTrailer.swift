@@ -226,6 +226,9 @@
                     }
                 } else {
                     MacTrailerView(trailer: trailer).ignoresSafeArea()
+                    if !trailer.isPlaying, trailer.progress == 0 {
+                        ProgressView().controlSize(.large).tint(.white).allowsHitTesting(false)
+                    }
                 }
             }
             .overlay(alignment: .topTrailing) {
