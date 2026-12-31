@@ -33,7 +33,7 @@ Films, shows, music, audiobooks and downloads work with any Jellyfin server. Req
 
 ## Privacy
 
-Your Jellyfin sign-in goes only to your own server. What you type in search is also sent to Apple, Deezer and Lidarr's catalogue, and sometimes Wikipedia, to find music you don't have. [The full list](https://github.com/aragans02/fakeflix/blob/main/docs/SECURITY.md#outside-services) says what goes where.
+Your Jellyfin sign-in goes only to your own server. What you type in search is also sent to Apple, Deezer and Lidarr's catalogue, and sometimes Wikipedia, to find music you don't have. You can turn that off in Settings. [The full list](https://github.com/aragans02/fakeflix/blob/main/docs/SECURITY.md#outside-services) says what goes where.
 
 ## Made with AI
 

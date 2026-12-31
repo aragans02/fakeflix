@@ -35,6 +35,7 @@ struct SettingsView: View {
                 }
             }
             LockSection()
+            OutsideSearchSection()
             AboutSection()
             #if DEBUG
                 DesignSection()
@@ -304,6 +305,29 @@ extension LockSection {
                 localized:
                     "Keeps your library private when someone else picks up this device, and out of Spotlight and Siri.",
                 bundle: .module, comment: "Settings footer under the lock while it's off.")
+        }
+    }
+}
+
+/// Whether search may ask services outside the user's own server.
+private struct OutsideSearchSection: View {
+    @AppStorage(OutsideSearch.key) private var isOn = true
+
+    var body: some View {
+        Section {
+            Toggle(
+                String(
+                    localized: "Search Outside Services", bundle: .module,
+                    comment: "Settings switch: whether search also asks Apple, Deezer, Lidarr and Wikipedia."),
+                isOn: $isOn)
+        } header: {
+            Text(String(localized: "Search", bundle: .module, comment: "Title of the search tab."))
+        } footer: {
+            Text(
+                String(
+                    localized:
+                        "Sends what you type in search to Apple, Deezer and Lidarr to find music you don't have, and sometimes to Wikipedia to check a spelling. When it's off, search only uses your own server.",
+                    bundle: .module, comment: "Settings footer under Search Outside Services."))
         }
     }
 }
