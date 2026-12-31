@@ -125,6 +125,7 @@
     struct MacGeneralSettings: View {
         @AppStorage(MacAppearance.key) private var appearance = MacAppearance.system
         @AppStorage(Accent.storageKey) private var accent = Accent.standard
+        @AppStorage(MacMediaStyle.key) private var mediaStyle = MacMediaStyle.logo
         @AppStorage(MacTrailer.playsKey) private var playsTrailers = true
         @AppStorage(MacTrailer.mutedKey) private var isMuted = true
         @AppStorage(MacCardControls.previewsKey) private var playsPreviews = true
@@ -143,6 +144,15 @@
                 ThemeToggles()
             } header: {
                 Text(AccentColourView.title)
+            }
+            Section {
+                MacMediaStylePicker(selection: $mediaStyle)
+            } header: {
+                Text("My Media", bundle: .module, comment: "Home row of the server's libraries.")
+            } footer: {
+                Text(
+                    "Both colours end in your theme colour. Pictures shows something from each library, and changes daily.",
+                    bundle: .module, comment: "Settings footer under the looks for Home's row of libraries.")
             }
             Section {
                 Toggle(
