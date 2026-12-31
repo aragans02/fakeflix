@@ -23,6 +23,11 @@ struct BeamColoursTests {
         #expect((0.7...0.78).contains(beam.start.hue))
     }
 
+    @Test func aVioletThemesBeamStartsInBlue() {
+        let beam = BeamColours(.neighbour, theme: RGB(red: 0.47, green: 0.36, blue: 0.9))
+        #expect((0.52...0.62).contains(beam.start.hue))
+    }
+
     @Test func aGreyThemeStaysGrey() {
         let beam = BeamColours(.neighbour, theme: RGB(red: 0.45, green: 0.45, blue: 0.45))
         #expect(beam.start.saturation < 0.01)

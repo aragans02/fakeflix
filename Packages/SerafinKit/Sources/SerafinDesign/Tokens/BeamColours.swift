@@ -40,10 +40,11 @@ public struct BeamColours: Equatable, Sendable {
         } else if theme.saturation < 0.15 {
             first = theme.scaled(by: 0.55)
         } else {
-            // Reds and oranges turn towards pink, and the rest away from yellow, which looks muddy when it's dark.
-            let turn = theme.hue < 0.2 || theme.hue > 0.85 ? -0.125 : 0.14
+            // Blue and violet pair with each other, and reds and oranges with pink. The rest turn away from yellow,
+            // which looks muddy when it's dark.
+            let turn = theme.hue < 0.2 || theme.hue > 0.66 ? -0.13 : 0.14
             first = RGB(
-                hue: theme.hue + turn, saturation: max(theme.saturation * 0.85, 0.5),
+                hue: theme.hue + turn, saturation: max(theme.saturation, 0.7),
                 brightness: max(theme.brightness, 0.75))
         }
         self.start = Self.readable(first)
@@ -62,7 +63,7 @@ public struct BeamColours: Equatable, Sendable {
         if step > 0.5 { step -= 1 }
         if step < -0.5 { step += 1 }
         return RGB(
-            hue: first.hue + step / 2, saturation: (first.saturation + second.saturation) / 2 * 0.9,
+            hue: first.hue + step / 2, saturation: (first.saturation + second.saturation) / 2,
             brightness: (first.brightness + second.brightness) / 2)
     }
 
