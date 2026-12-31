@@ -54,11 +54,7 @@ struct ItemArtwork<Content: View>: View {
                     onLoad(image)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                measuredWidth = $0
-            }
+            .measuresPicture($measuredWidth)
         } else {
             content(sampleImage)
         }
@@ -107,11 +103,7 @@ struct PersonPhoto<Content: View>: View {
                 content($0.image)
             }
             .pipeline(artwork.pipeline)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
-            } action: {
-                measuredWidth = $0
-            }
+            .measuresPicture($measuredWidth)
         } else {
             content(nil)
         }

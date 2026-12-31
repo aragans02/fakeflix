@@ -52,7 +52,9 @@
                 // The app draws its own controls, and nothing in the user's own mpv settings applies here.
                 "config": "no", "osc": "no", "osd-level": "0", "input-default-bindings": "no", "terminal": "no",
                 "ytdl": "no", "load-scripts": "no", "keep-open": "yes", "video-rotate": "no", "pause": "yes",
-                "cache": "yes", "demuxer-max-bytes": "150MiB", "demuxer-max-back-bytes": "50MiB",
+                "cache": "yes",
+                // Enough for a slow moment on the way from the server, without holding much of the film in memory.
+                "demuxer-max-bytes": "64MiB", "demuxer-max-back-bytes": "16MiB",
                 "network-timeout": "20", "sub-auto": "no",
                 // mpv accepts any certificate unless told otherwise.
                 "tls-verify": "yes", "tls-ca-file": "/etc/ssl/cert.pem",
@@ -141,6 +143,8 @@
                 mpv_terminate_destroy(ending)
                 continuation.finish()
                 _ = layer
+                // What mpv let go of goes back to the Mac now, rather than staying with the app.
+                malloc_zone_pressure_relief(nil, 0)
                 Task { @MainActor in MPVCount.live -= 1 }
             }
         }

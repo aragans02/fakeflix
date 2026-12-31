@@ -41,8 +41,8 @@
         }
     }
 
-    /// The Mac's pages, under a menu that floats at the top of the window. A page opened once is kept, so going back to
-    /// it finds it as it was.
+    /// The Mac's pages, under a menu that floats at the top of the window. The last few pages are kept, so going
+    /// back to one finds it as it was.
     struct MacPages: View {
         @Binding var selection: AppTab
         @Binding var paths: TabPaths
@@ -82,7 +82,7 @@
             .environment(\.openMacPage, OpenMacPageAction { open($0) })
             .environment(\.macLibraries, libraries)
             .onChange(of: page, initial: true) { _, page in
-                if !visited.contains(page) { visited.append(page) }
+                visit(page)
                 MacMemoryLog.page = String(describing: page).prefix(40).description
                 MacMemoryLog.start()
             }
@@ -131,6 +131,16 @@
 
         private func path(of page: MacPage) -> Binding<[Route]> {
             Binding(get: { shelfPaths[page] ?? [] }, set: { shelfPaths[page] = $0 })
+        }
+
+        /// How many pages are kept: the one showing and the ones before it.
+        private static let keptPages = 4
+
+        /// Notes that `page` is showing, and lets go of the one seen longest ago once there are too many.
+        private func visit(_ page: MacPage) {
+            visited.removeAll { $0 == page }
+            visited.append(page)
+            if visited.count > Self.keptPages { visited.removeFirst(visited.count - Self.keptPages) }
         }
 
         /// Opens a page, or goes back to the first screen of the one already showing.

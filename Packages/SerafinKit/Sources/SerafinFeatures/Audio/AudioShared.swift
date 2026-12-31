@@ -194,7 +194,7 @@ struct AudioCover: View {
                 }
             }
             .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .measuresPicture($width)
             .accessibilityHidden(true)
     }
 
