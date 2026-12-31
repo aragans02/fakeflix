@@ -20,6 +20,25 @@
             }
         }
 
+        /// Gives windows' title bars and the app's menus this appearance too. AppKit draws those, out of SwiftUI's
+        /// reach, and would leave a title white on a light window when the Mac itself is dark.
+        @MainActor func applyToTitleBars() {
+            guard let applications = NSClassFromString("NSApplication") as? NSObject.Type,
+                let app = applications.value(forKey: "sharedApplication") as? NSObject
+            else { return }
+            let name: String? =
+                switch self {
+                case .system: nil
+                case .light: "NSAppearanceNameAqua"
+                case .dark: "NSAppearanceNameDarkAqua"
+                }
+            let named = NSSelectorFromString("appearanceNamed:")
+            guard let name, let appearances = NSClassFromString("NSAppearance") as? NSObject.Type,
+                appearances.responds(to: named)
+            else { return app.setValue(nil, forKey: "appearance") }
+            app.setValue(appearances.perform(named, with: name)?.takeUnretainedValue(), forKey: "appearance")
+        }
+
         var title: String {
             switch self {
             case .system: String(localized: "Automatic", bundle: .module, comment: "Appearance that follows the Mac's.")
@@ -34,7 +53,9 @@
         @AppStorage(MacAppearance.key) private var appearance = MacAppearance.system
 
         func body(content: Content) -> some View {
-            content.preferredColorScheme(appearance.scheme)
+            content
+                .preferredColorScheme(appearance.scheme)
+                .onChange(of: appearance, initial: true) { appearance.applyToTitleBars() }
         }
     }
 
