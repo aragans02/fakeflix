@@ -16,7 +16,7 @@ public struct KeychainSecretStore: SecretStore {
     /// Creates a store.
     ///
     /// - Parameter service: The Keychain service for the items. Tests pass a unique one.
-    public init(service: String = Logger.serafinSubsystem) {
+    public init(service: String = AppData.name(Logger.serafinSubsystem)) {
         self.service = service
     }
 

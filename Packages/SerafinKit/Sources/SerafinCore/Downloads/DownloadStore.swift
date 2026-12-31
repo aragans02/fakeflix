@@ -66,7 +66,7 @@ public actor DownloadStore {
 
     /// The default folder for downloads.
     public static var defaultDirectory: URL {
-        URL.applicationSupportDirectory.appending(path: "Fakeflix/Downloads", directoryHint: .isDirectory)
+        AppData.support.appending(path: "Fakeflix/Downloads", directoryHint: .isDirectory)
     }
 
     /// The folder the files are saved in.

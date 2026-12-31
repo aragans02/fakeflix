@@ -91,8 +91,7 @@ import SwiftUI
 
         private static func snapshotFile(for userID: String) -> URL? {
             guard ItemID.isPlain(userID) else { return nil }
-            return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-                .appending(path: "music-home-\(userID).json")
+            return AppData.caches.appending(path: "music-home-\(userID).json")
         }
 
         /// Shows the home as it was last time, straight away, and returns the library it was for. Nothing happens

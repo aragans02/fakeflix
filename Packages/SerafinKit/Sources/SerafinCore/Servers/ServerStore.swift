@@ -41,7 +41,7 @@ public actor ServerStore {
 
     /// The default location of the server list.
     public static var defaultFileURL: URL {
-        URL.applicationSupportDirectory.appending(path: "Fakeflix/servers.json", directoryHint: .notDirectory)
+        AppData.support.appending(path: "Fakeflix/servers.json", directoryHint: .notDirectory)
     }
 
     /// Every saved server, in the order they were added.

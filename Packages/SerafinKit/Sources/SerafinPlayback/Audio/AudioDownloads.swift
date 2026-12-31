@@ -65,9 +65,7 @@ import os
 
     /// The folder for an account's saved audio.
     public static func directory(serverID: String, userID: String) -> URL? {
-        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        else { return nil }
-        return support.appending(path: "AudioDownloads/\(serverID)-\(userID)", directoryHint: .isDirectory)
+        AppData.support.appending(path: "AudioDownloads/\(serverID)-\(userID)", directoryHint: .isDirectory)
     }
 
     /// Uses another address of the same server for downloads from now on.
@@ -316,7 +314,7 @@ import os
 /// The background session audio downloads run in, shared by every account. Each task says where its file goes, so a
 /// file that finishes while the app is closed still lands in its account's folder.
 final class AudioDownloadSession: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    static let identifier = "uk.aragan.fakeflix.audio-downloads"
+    static let identifier = AppData.name("uk.aragan.fakeflix.audio-downloads")
     @MainActor static let shared = AudioDownloadSession()
 
     private lazy var session: URLSession = {
@@ -358,10 +356,8 @@ final class AudioDownloadSession: NSObject, URLSessionDownloadDelegate, @uncheck
     /// Where the folder named in a task is now.
     private static func current(_ folder: String) -> URL {
         let named = URL(filePath: folder, directoryHint: .isDirectory)
-        guard !FileManager.default.fileExists(atPath: folder),
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        else { return named }
-        return support.appending(path: "AudioDownloads/\(named.lastPathComponent)", directoryHint: .isDirectory)
+        guard !FileManager.default.fileExists(atPath: folder) else { return named }
+        return AppData.support.appending(path: "AudioDownloads/\(named.lastPathComponent)", directoryHint: .isDirectory)
     }
 
     @MainActor func start(_ request: URLRequest, itemID: String, fileName: String, directory: URL) {

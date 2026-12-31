@@ -16,7 +16,7 @@
         private static let logger = Logger(serafinCategory: "keychain")
 
         /// Creates a store.
-        public init(service: String = Logger.serafinSubsystem) {
+        public init(service: String = AppData.name(Logger.serafinSubsystem)) {
             self.service = service
         }
 

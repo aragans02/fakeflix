@@ -30,7 +30,7 @@ public final class DownloadTransfers: NSObject, URLSessionDownloadDelegate, Send
     }
 
     /// The identifier of the app's background session, which iOS uses to hand back its events.
-    public static let backgroundIdentifier = "uk.aragan.fakeflix.downloads"
+    public static let backgroundIdentifier = AppData.name("uk.aragan.fakeflix.downloads")
 
     /// The background session for the app: launch events on, never left to the system's discretion.
     public static func backgroundConfiguration() -> URLSessionConfiguration {

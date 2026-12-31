@@ -13,10 +13,7 @@ struct DiskResponseCache: Sendable {
 
     /// The folder for an account's answers.
     static func directory(forAccount key: String) -> URL? {
-        guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else {
-            return nil
-        }
-        return caches.appending(path: "Responses", directoryHint: .isDirectory)
+        AppData.caches.appending(path: "Responses", directoryHint: .isDirectory)
             .appending(path: hashed(key), directoryHint: .isDirectory)
     }
 

@@ -249,7 +249,7 @@ extension ImagePipeline {
     /// The largest image download allowed. Sized images are far smaller; this stops a server sending something huge.
     nonisolated static let responseLimit = 20 * 1024 * 1024
     /// The name of the image disk cache's folder in Caches.
-    nonisolated static let diskCacheName = "uk.aragan.fakeflix.images"
+    nonisolated static let diskCacheName = AppData.name("uk.aragan.fakeflix.images")
 
     /// The pipeline Fakeflix loads every image through.
     ///
