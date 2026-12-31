@@ -17,6 +17,9 @@ struct LibrariesView: View {
         content
             .background(Color.background)
             .navigationTitle(String(localized: "Library", bundle: .module, comment: "Title of the library tab."))
+            #if targetEnvironment(macCatalyst)
+                .toolbar(removing: .title)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     NavigationLink(value: Route.downloads) {

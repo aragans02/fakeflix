@@ -19,6 +19,9 @@ struct SearchView: View {
         content
             .background(Color.background)
             .navigationTitle(String(localized: "Search", bundle: .module, comment: "Title of the search tab."))
+            #if targetEnvironment(macCatalyst)
+                .toolbar(removing: .title)
+            #endif
             .profileToolbar()
             .searchable(
                 text: $model.query, isPresented: $isSearchPresented, placement: fieldPlacement,
