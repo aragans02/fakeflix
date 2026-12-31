@@ -86,8 +86,17 @@ mkdir -p .macbuild/dmg
 cp -cR "$app" .macbuild/dmg/ 2> /dev/null || cp -R "$app" .macbuild/dmg/
 ln -s /Applications .macbuild/dmg/Applications
 # The last installer stays until the new one is whole, as when the disk fills up half way.
-hdiutil create -quiet -volname Fakeflix -srcfolder .macbuild/dmg -format UDZO .macbuild/new.dmg \
-  || fail "the installer couldn't be made. Check there's room on the disk: $(df -h . | awk 'NR==2 {print $4}') is free."
+# macOS sometimes has the disk image it's making busy for a moment, on GitHub's Macs above all, so it gets three tries.
+for try in 1 2 3; do
+  if hdiutil create -ov -volname Fakeflix -srcfolder .macbuild/dmg -format UDZO .macbuild/new.dmg >> mac-build.log 2>&1; then
+    break
+  fi
+  [ "$try" -lt 3 ] || {
+    tail -n 3 mac-build.log >&2
+    fail "the installer couldn't be made. Check there's room on the disk: $(df -h . | awk 'NR==2 {print $4}') is free."
+  }
+  sleep 10
+done
 mv -f .macbuild/new.dmg Fakeflix.dmg
 # A version still open from the last build goes, whichever folder here it was opened from.
 if ps -o args= -p "$PPID" | grep -q -- --follow; then
