@@ -1,6 +1,8 @@
 name: CI
 
-# Runs on every push to any branch of the fork, so no pull request is needed to find out whether a branch compiles.
+# Every push tests the scripts and the Jam service, on Linux. GitHub is often short of Macs, so compiling and testing
+# the apps happens on the owner's Mac (see AGENTS.md), and only main asks for one here, to build the download. "Run
+# workflow" on the Actions page builds and tests any branch here.
 # serafin-features is left out: it carries upstream's naming, and upstream's own CI checks it.
 on:
   push:
@@ -17,6 +19,7 @@ permissions:
 jobs:
   iphone:
     name: Build for iPhone
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     # Xcode 27, as on the Mac that installs the app. The .ipa is the one scripts/build-ipa.sh makes there: unsigned,
     # for Sideloadly, AltStore and the like. Download it from the run's page.
     runs-on: xcode-27
@@ -67,7 +70,8 @@ jobs:
 
   test:
     name: Test
-    # Xcode 26 on an iOS 26 simulator, so every change is checked on the oldest OS the app supports.
+    # Xcode 26 on an iOS 26 simulator, the oldest OS the app supports. Only when asked for.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -141,7 +145,10 @@ jobs:
     name: Put it on the download page
     # The file people get from the Download link in README.md: always the newest main build that passed. Made here and
     # never on a personal Mac, whose signature would carry its owner's name.
-    if: github.ref == 'refs/heads/main'
+    # The tests only run when asked for, and being skipped doesn't hold the file back; failing does.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && needs.iphone.result == 'success'
+      && needs.scripts.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.test.result)
     needs: [iphone, test, scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
