@@ -128,14 +128,22 @@
             configuration.websiteDataStore = .nonPersistent()
             configuration.allowsInlineMediaPlayback = true
             configuration.mediaTypesRequiringUserActionForPlayback = []
+            // As a phone, the page would only get YouTube's one small file.
+            configuration.defaultWebpagePreferences.preferredContentMode = .desktop
             configuration.userContentController.add(listener, name: "trailer")
             let web = WKWebView(frame: .zero, configuration: configuration)
+            web.customUserAgent = Self.browser
             web.isOpaque = false
             web.backgroundColor = .clear
             web.scrollView.isScrollEnabled = false
             web.scrollView.contentInsetAdjustmentBehavior = .never
             return web
         }
+
+        /// Safari on this Mac, which is what draws the page.
+        private static let browser =
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+            + "Version/26.0 Safari/605.1.15"
 
         /// How wide the trailer behind Home's words is laid out, for a picture in 1440p where there is one.
         private static let pictureWidth = 2560
@@ -176,7 +184,7 @@
                     if (shown || !started) return;
                     var quality = player.getPlaybackQuality ? player.getPlaybackQuality() : '';
                     if (!covers || /^(hd|highres)/.test(quality)) { shown = true; say('playing'); say('quality ' + quality); }
-                    else if (Date.now() - started > 9000) { shown = true; say('quality ' + quality); say('error'); }
+                    else if (Date.now() - started > 9000) { shown = true; say('quality ' + quality + ' levels=' + player.getAvailableQualityLevels().join('/')); say('error'); }
                 }
                 function onYouTubeIframeAPIReady() {
                     player = new YT.Player('p', {
@@ -184,7 +192,7 @@
                         playerVars: { autoplay: 1, mute: \(muted ? 1 : 0), controls: \(hasControls ? 1 : 0), disablekb: 1,
                             fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
                         events: {
-                            onReady: function (e) { fit(); e.target.playVideo(); },
+                            onReady: function (e) { say('quality env mse=' + ('MediaSource' in window) + ' mms=' + ('ManagedMediaSource' in window) + ' dpr=' + devicePixelRatio + ' w=' + innerWidth + ' levels=' + (e.target.getAvailableQualityLevels ? e.target.getAvailableQualityLevels().join('/') : '')); fit(); e.target.playVideo(); },
                             onPlaybackQualityChange: look,
                             onStateChange: function (e) {
                                 if (e.data === 1) { started = started || Date.now(); look(); }
