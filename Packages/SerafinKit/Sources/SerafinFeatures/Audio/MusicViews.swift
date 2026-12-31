@@ -501,6 +501,33 @@ import SwiftUI
         }
 
         private func header(_ songs: [BaseItemDto]) -> some View {
+            #if targetEnvironment(macCatalyst)
+                MacMusicHeader(
+                    kind: String(localized: "Playlist", bundle: .module, comment: "Kind of item on a card."), title: title
+                ) {
+                    if playlist.name == LibraryRepository.onRepeatName {
+                        OnRepeatCover(compact: true).clipShape(.rect(cornerRadius: 10, style: .continuous))
+                    } else {
+                        AudioCover(item: playlist, cornerRadius: 10, symbol: "music.note.list")
+                    }
+                } details: {
+                    EmptyView()
+                } buttons: {
+                    PlayShuffleButtons(songs: songs, source: title) {
+                        if canEdit {
+                            Button {
+                                addingSongs = true
+                            } label: {
+                                Label(
+                                    String(localized: "Add Songs", bundle: .module, comment: "Button that adds to a playlist."),
+                                    systemImage: "plus"
+                                )
+                                .macChip()
+                            }
+                        }
+                    }
+                }
+            #else
             VStack(spacing: 12) {
                 Group {
                     if playlist.name == LibraryRepository.onRepeatName {
@@ -531,6 +558,7 @@ import SwiftUI
             }
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+            #endif
         }
 
         @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -969,10 +997,19 @@ import SwiftUI
 
     /// The row over a list of songs, laid out like a streaming service's: how many songs and how long on the left,
     /// Shuffle and a big round Play on the right.
-    struct PlayShuffleButtons: View {
+    struct PlayShuffleButtons<More: View>: View {
         let songs: [BaseItemDto]
         /// What the songs are from, for the player's "Playing from".
-        var source: String? = nil
+        let source: String?
+        private let more: More
+
+        /// Creates the buttons, with `more` of a page's own after them on the Mac.
+        init(songs: [BaseItemDto], source: String? = nil, @ViewBuilder more: () -> More) {
+            self.songs = songs
+            self.source = source
+            self.more = more()
+        }
+
         @Environment(AudioEngine.self) private var audio: AudioEngine?
 
         private var summary: String {
@@ -986,10 +1023,30 @@ import SwiftUI
 
         var body: some View {
             HStack(spacing: 20) {
-                Text(summary)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
+                #if targetEnvironment(macCatalyst)
+                    playButton
+                    shuffleButton
+                    more
+                    Spacer(minLength: 0)
+                    Text(summary)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                #else
+                    Text(summary)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    shuffleButton
+                    playButton
+                #endif
+            }
+            .buttonStyle(.plain)
+            .disabled(songs.isEmpty)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+
+        private var shuffleButton: some View {
                 Button {
                     audio?.play(songs: songs, shuffled: true, source: source)
                 } label: {
@@ -999,7 +1056,11 @@ import SwiftUI
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
                 }
+                .pointerLift()
                 .accessibilityLabel(String(localized: "Shuffle", bundle: .module, comment: "Button that shuffles."))
+        }
+
+        private var playButton: some View {
                 Button {
                     audio?.play(songs: songs, source: source)
                 } label: {
@@ -1010,13 +1071,15 @@ import SwiftUI
                         .background(.tint, in: .circle)
                         .contentShape(.circle)
                 }
+                .pointerLift()
                 .accessibilityLabel(String(localized: "Play", bundle: .module, comment: "Button that starts playback."))
                 .sensoryFeedback(.impact, trigger: audio?.current?.id)
-            }
-            .buttonStyle(.plain)
-            .disabled(songs.isEmpty)
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
+        }
+    }
+
+    extension PlayShuffleButtons where More == EmptyView {
+        init(songs: [BaseItemDto], source: String? = nil) {
+            self.init(songs: songs, source: source) { EmptyView() }
         }
     }
 
@@ -1075,9 +1138,21 @@ import SwiftUI
         @Environment(\.audioLibrary) private var library
         @State private var addingToPlaylist = false
         @State private var queued = 0
+        @State private var isPointerInside = false
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
         private var isCurrent: Bool { audio?.current?.id == song.id }
+
+        // The Mac's own text styles are too small for a list of songs.
+        #if targetEnvironment(macCatalyst)
+            private static let titleFont = Font.system(size: 14, weight: .medium)
+            private static let artistFont = Font.system(size: 13)
+            private static let coverSide: CGFloat = 44
+        #else
+            private static let titleFont = Font.body
+            private static let artistFont = Font.subheadline
+            private static let coverSide: CGFloat = 52
+        #endif
 
         /// Every artist on the song, as "benny blanco, Juice WRLD".
         private var artistLine: String {
@@ -1090,16 +1165,25 @@ import SwiftUI
                 Button(action: play) {
                     HStack(spacing: 14) {
                         if showsCover {
-                            AudioCover(item: song, cornerRadius: 4).frame(width: 52)
+                            AudioCover(item: song, cornerRadius: 4).frame(width: Self.coverSide)
+                                .overlay {
+                                    // Only the Mac has a pointer to show it for.
+                                    if isPointerInside {
+                                        Image(systemName: "play.fill")
+                                            .foregroundStyle(.white)
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .background(.black.opacity(0.5), in: .rect(cornerRadius: 4))
+                                    }
+                                }
                         } else if let number {
-                            Text(String(number))
+                            Text(isPointerInside ? "▶" : String(number))
                                 .font(.body.monospacedDigit())
                                 .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                                 .frame(minWidth: 24, alignment: .trailing)
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             Text(song.name ?? "")
-                                .font(.body)
+                                .font(Self.titleFont)
                                 .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                                 .lineLimit(1)
                             HStack(spacing: 5) {
@@ -1126,8 +1210,22 @@ import SwiftUI
                                         .lineLimit(1)
                                 }
                             }
-                            .font(.subheadline)
+                            .font(Self.artistFont)
                         }
+                        #if targetEnvironment(macCatalyst)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if showsCover {
+                                Text(song.album ?? "")
+                                    .font(Self.artistFont)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            Text(song.runTimeTicks.map { AudioTime.clock(Ticks.duration($0)) } ?? "")
+                                .font(Self.artistFont.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 60, alignment: .trailing)
+                        #endif
                         Spacer(minLength: 0)
                     }
                     .contentShape(.rect)
@@ -1143,9 +1241,18 @@ import SwiftUI
                         .contentShape(.rect)
                 }
                 .tint(.secondary)
+                #if targetEnvironment(macCatalyst)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .opacity(isPointerInside ? 1 : 0.4)
+                #endif
                 .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
             }
             .padding(.vertical, 4)
+            #if targetEnvironment(macCatalyst)
+                .modifier(MacSongRowStyle(isPointerInside: $isPointerInside))
+                .macListRow(margin: Spacing.panel - Spacing.xSmall)
+            #endif
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             // Swipe right to play it next, left to add it to the end of the queue.
@@ -1288,6 +1395,27 @@ import SwiftUI
         var body: some View {
             // A list, not a scroll view, so songs can be swiped to the queue.
             List {
+                #if targetEnvironment(macCatalyst)
+                    MacMusicHeader(
+                        kind: String(localized: "Album", bundle: .module, comment: "Kind of item on a card."),
+                        title: album.name ?? ""
+                    ) {
+                        AudioCover(item: album, cornerRadius: 10)
+                    } details: {
+                        HStack(spacing: Spacing.small) {
+                            if let artist = album.albumArtist {
+                                if let route = AudioRoute.artist(of: album) {
+                                    AudioLink(route) { Text(artist).foregroundStyle(.tint) }.buttonStyle(.plain)
+                                } else {
+                                    Text(artist)
+                                }
+                            }
+                            Text(year).foregroundStyle(.secondary)
+                        }
+                    } buttons: {
+                        PlayShuffleButtons(songs: loadedTracks, source: album.name)
+                    }
+                #else
                 VStack(spacing: 16) {
                     AudioCover(item: album, cornerRadius: 14)
                         .frame(maxWidth: 280)
@@ -1298,6 +1426,7 @@ import SwiftUI
                 }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
+                #endif
                 trackList
             }
             .listStyle(.plain)

@@ -188,6 +188,7 @@
         let open: (MacPage) -> Void
         let openDownloads: () -> Void
         @Environment(\.showSettings) private var showSettings
+        @Environment(\.colorScheme) private var scheme
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Namespace private var marker
         /// The entry under the pointer.
@@ -247,7 +248,7 @@
                         .font(.system(size: 14, weight: .medium))
                     if showsName { Text(entry.name).font(.system(size: 14, weight: .medium)) }
                 }
-                .foregroundStyle(isShowing ? Color.background : Color.primary)
+                .foregroundStyle(isShowing ? (scheme == .dark ? Color.black : Color.white) : Color.primary)
                 .padding(.horizontal, Spacing.small)
                 .frame(height: 34)
                 .contentShape(.capsule)
@@ -262,7 +263,8 @@
 
         @ViewBuilder private func mark(_ marked: MacPage) -> some View {
             if marked == page {
-                Capsule().fill(Color.primary).matchedGeometryEffect(id: "page", in: marker)
+                Capsule().fill(scheme == .dark ? Color.white : Color.black).matchedGeometryEffect(
+                    id: "page", in: marker)
             } else if marked == hovered {
                 Capsule().fill(Color.primary.opacity(0.15)).transition(.opacity)
             }
@@ -317,7 +319,7 @@
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(isUnderMore ? Color.background : Color.primary)
+                    .foregroundStyle(isUnderMore ? (scheme == .dark ? Color.black : Color.white) : Color.primary)
                     .frame(width: 38, height: 34)
                     .contentShape(.capsule)
             }
@@ -325,7 +327,7 @@
             .menuIndicator(.hidden)
             .background {
                 if isUnderMore {
-                    Capsule().fill(Color.primary)
+                    Capsule().fill(scheme == .dark ? Color.white : Color.black)
                 } else if isOverMore {
                     Capsule().fill(Color.primary.opacity(0.15))
                 }

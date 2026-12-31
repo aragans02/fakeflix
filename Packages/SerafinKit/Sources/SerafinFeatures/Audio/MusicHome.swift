@@ -1029,6 +1029,18 @@ import SwiftUI
         var body: some View {
             let songs = songs
             return List {
+                #if targetEnvironment(macCatalyst)
+                    MacMusicHeader(
+                        kind: String(localized: "Mix", bundle: .module, comment: "Kind of item on a card."),
+                        title: mix.title
+                    ) {
+                        MixCover(mix: mix, compact: true).clipShape(.rect(cornerRadius: 10, style: .continuous))
+                    } details: {
+                        Text(mix.subtitle).foregroundStyle(.secondary)
+                    } buttons: {
+                        PlayShuffleButtons(songs: songs, source: mix.title)
+                    }
+                #else
                 VStack(alignment: .leading, spacing: 12) {
                     MixCover(mix: mix)
                         .frame(maxWidth: 240)
@@ -1044,6 +1056,7 @@ import SwiftUI
                 }
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
+                #endif
                 if songs.isEmpty {
                     ContentUnavailableView(
                         String(localized: "Nothing in This Mix Yet", bundle: .module, comment: "Empty mix."),
