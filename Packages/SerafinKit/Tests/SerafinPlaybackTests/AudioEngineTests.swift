@@ -281,6 +281,15 @@ import Testing
     }
 }
 
+@Suite struct StreamTimeTests {
+    @Test func aTimeWithNoNumberIsZeroSeconds() {
+        #expect(AudioEngine.wholeSeconds(.indefinite) == 0)
+        #expect(AudioEngine.wholeSeconds(.invalid) == 0)
+        #expect(AudioEngine.wholeSeconds(.positiveInfinity) == 0)
+        #expect(AudioEngine.wholeSeconds(CMTime(seconds: 12.7, preferredTimescale: 600)) == 12)
+    }
+}
+
 #if canImport(UIKit)
     /// What the Lock Screen is told while songs from the device really play, one after the other.
     @Suite(.serialized) @MainActor struct LockScreenClockTests {

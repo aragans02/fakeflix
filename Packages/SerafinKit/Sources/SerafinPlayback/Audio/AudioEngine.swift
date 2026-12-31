@@ -1570,13 +1570,19 @@ public enum AudioFailure: Sendable, Hashable {
             case .paused: "paused"
             default: "waiting(\(player.reasonForWaitingToPlay?.rawValue ?? "-"))"
             }
-        let buffered = item.loadedTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
-        let seekable = item.seekableTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
+        let buffered = item.loadedTimeRanges.last.map { Self.wholeSeconds(CMTimeRangeGetEnd($0.timeRangeValue)) } ?? 0
+        let seekable = item.seekableTimeRanges.last.map { Self.wholeSeconds(CMTimeRangeGetEnd($0.timeRangeValue)) } ?? 0
         let http = item.errorLog()?.events.last.map { "http \($0.errorStatusCode) \($0.errorComment ?? "")" } ?? ""
         let error = (item.error as NSError?).map { "err \($0.domain) \($0.code)" } ?? ""
         diagnostics = [
             isConverting ? "converted" : "direct", status, control, "buf \(buffered)s", "seek ≤\(seekable)s", http, error,
         ].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The whole seconds in `time`, or 0 when it has no number, as the end of a stream whose length isn't known yet.
+    nonisolated static func wholeSeconds(_ time: CMTime) -> Int {
+        let seconds = time.seconds
+        return seconds.isFinite ? Int(seconds) : 0
     }
 
     /// Saves the place in the book playing, and its listening history, on the device.
