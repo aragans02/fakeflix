@@ -1,0 +1,65 @@
+name: Server extras
+
+# Tests the programs that people run beside their own Jellyfin server, checks that both Docker images build, and puts
+# the Jam service on the download page. The music request helper is a single Python file, so it needs no download.
+on:
+  push:
+    branches: [main]
+    paths: ["jam-server/**", "music-requests/**", "server/**", ".github/workflows/server-extras.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: server-extras
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build for Linux servers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: jam-server/go.mod
+          cache-dependency-path: jam-server/go.sum
+
+      - name: Test
+        run: |
+          (cd jam-server && go vet ./... && go test ./...)
+          (cd music-requests && python3 -m unittest)
+
+      - name: Build and start them with Docker, as the guide says
+        run: |
+          cd server
+          docker compose --profile music build
+          docker compose up -d
+          sleep 2
+          curl --fail --silent --show-error http://127.0.0.1:8098/jam/health
+          docker run --rm fakeflix-music-requests python3 /app/fakeflix_requests.py --help
+          docker compose down
+
+      - name: Build the Jam service
+        run: |
+          cd jam-server
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o "../fakeflix-jam-linux-$arch" .
+          done
+
+      - name: Publish
+        if: github.ref == 'refs/heads/main'
+        run: |
+          gh release view server-extras > /dev/null 2>&1 || gh release create server-extras --target "$GITHUB_SHA" --latest=false \
+            --title "Jam service for Linux servers" --notes "Lets guests control the music in Fakeflix. [How to set it up](https://github.com/aragans02/fakeflix/blob/main/docs/SERVER.md#jam)."
+          gh release upload server-extras fakeflix-jam-linux-amd64 fakeflix-jam-linux-arm64 --clobber
+          # The tag follows the files, so the source that the release offers is the source they were built from.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/server-extras" -f sha="$GITHUB_SHA" -F force=true > /dev/null

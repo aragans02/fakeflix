@@ -132,6 +132,11 @@ jobs:
           go vet ./...
           go test ./...
 
+      - name: Test the music request helper
+        run: |
+          cd music-requests
+          python3 -m unittest
+
   download:
     name: Put it on the download page
     # The file people get from the Download link in README.md: always the newest main build that passed. Made here and

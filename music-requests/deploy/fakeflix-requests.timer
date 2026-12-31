@@ -1,0 +1,9 @@
+[Unit]
+Description=Ask Lidarr for missing music every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

@@ -18,10 +18,25 @@ the iPhone.
 
 ## Installing
 
-It's one program with no other files. Build it for a Linux server and run it beside Jellyfin:
+[The server guide](../docs/SERVER.md#jam) has the steps for Docker, and for the reverse proxy that everyone needs.
+
+### Without Docker
+
+It's one program with no other files. Download it for a Linux server with an
+[Intel or AMD](https://github.com/aragans02/fakeflix/releases/download/server-extras/fakeflix-jam-linux-amd64) or
+[ARM](https://github.com/aragans02/fakeflix/releases/download/server-extras/fakeflix-jam-linux-arm64) processor, or
+build it with Go 1.26 or later:
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o jam .
+CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o fakeflix-jam .
+```
+
+Then run it with systemd, from this folder, with the program beside this file as `fakeflix-jam`:
+
+```sh
+sudo install -m 755 fakeflix-jam /usr/local/bin/fakeflix-jam
+sudo install -m 644 deploy/fakeflix-jam.service /etc/systemd/system/
+sudo systemctl enable --now fakeflix-jam
 ```
 
 | Setting | Default | |
@@ -29,9 +44,9 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o jam
 | `JAM_LISTEN` | `127.0.0.1:8098` | Where it listens. Keep it local and put the proxy in front. |
 | `JAM_JELLYFIN` | `http://127.0.0.1:8096` | The Jellyfin server. |
 
-`deploy/fakeflix-jam.service` runs it with systemd. `deploy/nginx.conf` is the location to add to the site that already
-serves Jellyfin, so that `/jam/` shares its https address. The app looks for `/jam/health` at each of the server's
-addresses, and needs one that guests can reach from anywhere.
+Both are in the service file. The proxy has to serve `/jam/` on the same address as Jellyfin: `deploy/nginx.conf` and
+`deploy/Caddyfile` show how. The app looks for `/jam/health` at each of the server's addresses, and needs one that guests
+can reach.
 
 ## Checking changes
 

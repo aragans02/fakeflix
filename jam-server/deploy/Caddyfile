@@ -1,0 +1,9 @@
+# The site you already have for Jellyfin, with Jam added in front. Use your own address in place of jellyfin.example.com.
+jellyfin.example.com {
+	handle /jam/* {
+		reverse_proxy 127.0.0.1:8098
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8096
+	}
+}

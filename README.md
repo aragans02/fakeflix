@@ -24,6 +24,9 @@ Fakeflix plays the films, shows, music and audiobooks on your own [Jellyfin](htt
 
 You need your own Jellyfin server. Fakeflix comes with nothing to watch or listen to.
 
+> [!NOTE]
+> Fakeflix is an early version, and most of its code was written with AI. [More about that](#made-with-ai).
+
 ## What each app has
 
 | | iPhone and iPad | Mac | Samsung TV |
@@ -38,6 +41,28 @@ You need your own Jellyfin server. Fakeflix comes with nothing to watch or liste
 | Live TV and SyncPlay | | ✓ | |
 | Profile picker | | | ✓ |
 
+## What your server needs
+
+Films, shows, music, audiobooks and downloads work with any Jellyfin server. These need something extra on the server:
+
+| Feature | What it needs |
+| --- | --- |
+| Requests for films and shows | Seerr and the Jellyfin Enhanced plugin |
+| Skip intro and credits | The Intro Skipper plugin |
+| Lyrics | Lyrics files, or the LrcLib plugin |
+| Jam | The Jam service and a reverse proxy |
+| Requests for missing music | Lidarr and the music request helper |
+
+**[How to set each one up](docs/SERVER.md)**
+
+## Privacy
+
+Fakeflix has no servers, accounts or tracking of its own. Your Jellyfin sign-in goes only to your own server. On iPhone, iPad and Mac, what you type in search is also sent to Apple, Deezer and Lidarr's catalogue, and sometimes Wikipedia, to find music you don't have. [The full list](docs/SECURITY.md#outside-services) says what goes where.
+
+## Made with AI
+
+Most of the code in Fakeflix was written by AI (Anthropic's Claude), directed by [Aragan](https://github.com/aragans02), who uses the apps on their own server. It's an early version that few people have tried, so expect rough edges. Try it with a Jellyfin account that isn't an administrator first.
+
 ## The code
 
 | Branch | What it holds |
@@ -46,6 +71,8 @@ You need your own Jellyfin server. Fakeflix comes with nothing to watch or liste
 | [`iPhone`](https://github.com/aragans02/fakeflix/tree/iPhone) | Work on the iPhone and iPad app |
 | [`MacOS`](https://github.com/aragans02/fakeflix/tree/MacOS) | The Mac app |
 | [`Tizen`](https://github.com/aragans02/fakeflix/tree/Tizen) | The Samsung TV app, which shares no code with the others |
+
+The server extras are in [`jam-server`](jam-server) and [`music-requests`](music-requests) on `main`.
 
 [AGENTS.md](AGENTS.md) covers the architecture, conventions and tests, and [SECURITY.md](docs/SECURITY.md) covers security.
 
