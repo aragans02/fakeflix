@@ -18,16 +18,20 @@ struct DownloadsView: View {
     var body: some View {
         #if os(iOS)
             VStack(spacing: 0) {
-                Picker(selection: $kind) {
-                    ForEach(DownloadKind.allCases, id: \.self) { kind in
-                        Text(kind.title).tag(kind)
+                #if targetEnvironment(macCatalyst)
+                    macHeader
+                #else
+                    Picker(selection: $kind) {
+                        ForEach(DownloadKind.allCases, id: \.self) { kind in
+                            Text(kind.title).tag(kind)
+                        }
+                    } label: {
+                        EmptyView()
                     }
-                } label: {
-                    EmptyView()
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                #endif
                 switch kind {
                 case .video: videos
                 case .music: DownloadedMusicView()
@@ -35,6 +39,11 @@ struct DownloadsView: View {
                 }
             }
             .navigationTitle(Self.title)
+            #if targetEnvironment(macCatalyst)
+                .toolbar(removing: .title)
+                .scrollContentBackground(.hidden)
+                .background(ThemeBackground())
+            #endif
             .onAppear {
                 // Open on whichever kind has something, films and TV first.
                 if session.downloads?.records.isEmpty != false, let audioDownloads {
@@ -49,6 +58,30 @@ struct DownloadsView: View {
             videos.navigationTitle(Self.title)
         #endif
     }
+
+    #if targetEnvironment(macCatalyst)
+        /// The page's name and a button for each kind of download, in the page itself.
+        private var macHeader: some View {
+            HStack(spacing: Spacing.small) {
+                Text(Self.title)
+                    .font(.system(size: 28, weight: .semibold))
+                    .padding(.trailing, Spacing.xSmall)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(DownloadKind.allCases, id: \.self) { one in
+                    Button {
+                        kind = one
+                    } label: {
+                        Text(one.title).macChip(isSelected: kind == one)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(kind == one ? .isSelected : [])
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Spacing.page)
+            .padding(.vertical, Spacing.xSmall)
+        }
+    #endif
 
     @ViewBuilder private var videos: some View {
         Group {
@@ -139,16 +172,11 @@ private struct DownloadGroupSection: View {
                     state: DownloadCenter.state(of: record, progress: progress),
                     isUnderItsShow: group.isShow
                 )
-                .swipeActions {
-                    Button(role: .destructive) {
-                        delete([record])
-                    } label: {
-                        Label(
-                            String(
-                                localized: "Delete", bundle: .module, comment: "Swipe action that deletes a download."),
-                            systemImage: "trash")
-                    }
-                }
+                .swipeActions { deleteButton(record) }
+                #if targetEnvironment(macCatalyst)
+                    // A mouse has no swipe.
+                    .contextMenu { deleteButton(record) }
+                #endif
             }
         } header: {
             Text(group.title)
@@ -160,6 +188,16 @@ private struct DownloadGroupSection: View {
                         localized: "Downloads use \(size) on this device.", bundle: .module,
                         comment: "Footer on the downloads screen. The value is a size, such as 4.2 GB."))
             }
+        }
+    }
+
+    private func deleteButton(_ record: DownloadRecord) -> some View {
+        Button(role: .destructive) {
+            delete([record])
+        } label: {
+            Label(
+                String(localized: "Delete", bundle: .module, comment: "Swipe action that deletes a download."),
+                systemImage: "trash")
         }
     }
 }

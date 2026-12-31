@@ -302,12 +302,15 @@
                 Group {
                     if let syncPlay = session.syncPlay { SyncPlayGroups(syncPlay: syncPlay) }
                 }
-                .navigationTitle(
-                    String(localized: "SyncPlay", bundle: .module, comment: "Title of the tab for watching together.")
-                )
-                .profileToolbar()
+                .navigationTitle(Self.title)
+                .toolbar(removing: .title)
+                .background(ThemeBackground())
                 .hidesBarInBackground()
             }
+        }
+
+        fileprivate static var title: String {
+            String(localized: "SyncPlay", bundle: .module, comment: "Title of the tab for watching together.")
         }
     }
 
@@ -317,76 +320,107 @@
         @State private var isBusy = false
 
         var body: some View {
-            Form {
-                if let failure = syncPlay.failure {
-                    Section { Label(failure.message, systemImage: failure.systemImage) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.large) {
+                    HStack {
+                        Text(SyncPlayTab.title)
+                            .font(.system(size: 28, weight: .semibold))
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if syncPlay.isInGroup { leaveButton } else { startButton }
+                    }
+                    Text(
+                        "Play any film or episode and it starts for everyone in the group.", bundle: .module,
+                        comment: "Explanation under a SyncPlay group's members."
+                    )
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    if let failure = syncPlay.failure {
+                        Label(failure.message, systemImage: failure.systemImage).font(.system(size: 14))
+                    }
+                    if let group = syncPlay.group { joined(group) } else { available }
                 }
-                if let group = syncPlay.group { joined(group) } else { available }
+                .padding(.horizontal, Spacing.page)
+                .padding(.vertical, Spacing.xSmall)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .readableWidth()
             .disabled(isBusy)
             .task { await syncPlay.refresh() }
             .refreshable { await syncPlay.refresh() }
         }
 
         @ViewBuilder private func joined(_ group: GroupInfoDto) -> some View {
-            Section {
-                ForEach(Array((group.participants ?? []).enumerated()), id: \.offset) { _, name in
-                    Label(name, systemImage: "person")
-                }
-            } header: {
-                Text(group.groupName ?? "")
-            } footer: {
-                Text(
-                    "Play any film or episode and it starts for everyone in the group.", bundle: .module,
-                    comment: "Explanation under a SyncPlay group's members.")
-            }
-            Section {
-                Button(role: .destructive) {
-                    syncPlay.leave()
-                } label: {
-                    Text("Leave Group", bundle: .module, comment: "Button that leaves a SyncPlay group.")
-                }
+            heading(Text(group.groupName ?? ""))
+            ForEach(Array((group.participants ?? []).enumerated()), id: \.offset) { _, name in
+                row { Label(name, systemImage: "person.fill") }
             }
         }
 
         @ViewBuilder private var available: some View {
-            Section {
-                Button {
-                    run {
-                        let name = session.account?.user.name ?? ""
-                        await syncPlay.create(
-                            named: String(
-                                localized: "\(name)'s group", bundle: .module,
-                                comment: "The name of a new SyncPlay group."))
+            heading(Text("Open Groups", bundle: .module, comment: "Header over the SyncPlay groups to join."))
+            ForEach(syncPlay.groups, id: \.groupID) { group in
+                row {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.groupName ?? "")
+                        Text((group.participants ?? []).joined(separator: ", "))
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
                     }
-                } label: {
-                    Label {
-                        Text("Start a Group", bundle: .module, comment: "Button that makes a SyncPlay group.")
-                    } icon: {
-                        Image(systemName: "plus")
-                    }
-                }
-            }
-            Section {
-                ForEach(syncPlay.groups, id: \.groupID) { group in
+                    Spacer()
                     Button {
                         run { await syncPlay.join(group) }
                     } label: {
-                        LabeledContent {
-                            Text((group.participants ?? []).joined(separator: ", "))
-                        } label: {
-                            Text(group.groupName ?? "")
-                        }
+                        Text("Join", bundle: .module, comment: "Button that joins a SyncPlay group.").macChip()
                     }
+                    .buttonStyle(.plain)
                 }
-                if syncPlay.groups.isEmpty {
-                    Text("No groups are open.", bundle: .module, comment: "Shown when there's no SyncPlay group.")
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("Open Groups", bundle: .module, comment: "Header over the SyncPlay groups to join.")
             }
+            if syncPlay.groups.isEmpty {
+                Text("No groups are open.", bundle: .module, comment: "Shown when there's no SyncPlay group.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        private var startButton: some View {
+            Button {
+                run {
+                    let name = session.account?.user.name ?? ""
+                    await syncPlay.create(
+                        named: String(
+                            localized: "\(name)'s group", bundle: .module,
+                            comment: "The name of a new SyncPlay group."))
+                }
+            } label: {
+                Label {
+                    Text("Start a Group", bundle: .module, comment: "Button that makes a SyncPlay group.")
+                } icon: {
+                    Image(systemName: "plus")
+                }
+                .macChip(isSelected: true)
+            }
+            .buttonStyle(.plain)
+        }
+
+        private var leaveButton: some View {
+            Button {
+                syncPlay.leave()
+            } label: {
+                Text("Leave Group", bundle: .module, comment: "Button that leaves a SyncPlay group.").macChip()
+            }
+            .buttonStyle(.plain)
+        }
+
+        private func heading(_ title: Text) -> some View {
+            title.font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+        }
+
+        private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+            HStack { content() }
+                .font(.system(size: 14, weight: .medium))
+                .padding(.horizontal, Spacing.medium)
+                .frame(maxWidth: 720, minHeight: 52, alignment: .leading)
+                .background(.primary.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
         }
 
         private func run(_ action: @escaping () async -> Void) {

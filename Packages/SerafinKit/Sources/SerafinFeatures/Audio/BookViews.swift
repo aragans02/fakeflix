@@ -634,7 +634,7 @@ struct BookSeriesView: View {
 
 #if targetEnvironment(macCatalyst)
     /// A book in the Mac's grid: its cover, with a button over it under the pointer that plays it.
-    private struct MacBookCard: View {
+    struct MacBookCard: View {
         let book: Audiobook
         @State private var isPointerInside = false
         @Environment(AudioEngine.self) private var audio: AudioEngine?

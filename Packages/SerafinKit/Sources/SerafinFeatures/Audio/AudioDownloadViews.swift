@@ -200,9 +200,47 @@ import SwiftUI
     struct DownloadedBooksView: View {
         @Environment(AudioDownloads.self) private var downloads: AudioDownloads?
 
-        var body: some View {
+        #if targetEnvironment(macCatalyst)
+            var body: some View {
+                let books = downloads?.books ?? []
+                if books.isEmpty { list } else { grid(books) }
+            }
+
+            private func grid(_ books: [Audiobook]) -> some View {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Spacing.large) {
+                        LazyVGrid(
+                            columns: [GridItem(.adaptive(minimum: 160), spacing: Spacing.large, alignment: .top)],
+                            alignment: .leading, spacing: Spacing.large
+                        ) {
+                            ForEach(books) { book in
+                                MacBookCard(book: book).contextMenu {
+                                    Button(role: .destructive) {
+                                        downloads?.delete(book.parts.compactMap(\.id))
+                                    } label: {
+                                        Label(
+                                            String(
+                                                localized: "Remove Download", bundle: .module,
+                                                comment: "Confirmation button."), systemImage: "trash")
+                                    }
+                                }
+                            }
+                        }
+                        footer
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, Spacing.page)
+                    .padding(.vertical, Spacing.small)
+                }
+            }
+        #else
+            var body: some View { list }
+        #endif
+
+        private var list: some View {
             let books = downloads?.books ?? []
-            List {
+            return List {
                 if books.isEmpty {
                     Text(
                         String(
@@ -226,17 +264,21 @@ import SwiftUI
                                 }
                         }
                     } footer: {
-                        if let downloads {
-                            let size = ByteCountFormatter.string(fromByteCount: downloads.usedBytes, countStyle: .file)
-                            Text(
-                                String(
-                                    localized: "Music and books use \(size) on this device.", bundle: .module,
-                                    comment: "Footer under downloaded books. The value is a size."))
-                        }
+                        footer
                     }
                 }
             }
             .scrollContentBackground(.hidden)
+        }
+
+        @ViewBuilder private var footer: some View {
+            if let downloads {
+                let size = ByteCountFormatter.string(fromByteCount: downloads.usedBytes, countStyle: .file)
+                Text(
+                    String(
+                        localized: "Music and books use \(size) on this device.", bundle: .module,
+                        comment: "Footer under downloaded books. The value is a size."))
+            }
         }
     }
 
