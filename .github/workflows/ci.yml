@@ -131,3 +131,27 @@ jobs:
           cd jam-server
           go vet ./...
           go test ./...
+
+  download:
+    name: Put it on the download page
+    # The file people get from the Download link in README.md: always the newest main build that passed. Made here and
+    # never on a personal Mac, whose signature would carry its owner's name.
+    if: github.ref == 'refs/heads/main'
+    needs: [iphone, test, scripts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Publish Fakeflix.ipa
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name Fakeflix.ipa --dir built
+          gh release view iphone-app > /dev/null 2>&1 || gh release create iphone-app --target "$GITHUB_SHA" --latest=true \
+            --title "Fakeflix for iPhone and iPad" --notes "The newest build, for iOS and iPadOS 26.1 or later. It is unsigned: [how to install it](https://github.com/aragans02/fakeflix/tree/iPhone#install)."
+          gh release upload iphone-app built/Fakeflix.ipa --clobber
+          # The tag follows the file, so the source that the release offers is the source it was built from.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/iphone-app" -f sha="$GITHUB_SHA" -F force=true > /dev/null

@@ -21,6 +21,14 @@ Downloads are Phase 4 in `docs/PLAN.md`, for 1.1, built on their own branch unti
 - Never use the Jellyfin logo. Serafin has its own icon.
 - The name and icon are trademarks reserved by the project owner; the code is MIT. See `TRADEMARK.md`.
 
+## Branches (Fakeflix)
+
+- `main` is the default branch: the landing page that links to each app, over the current iPhone and iPad code. Its `README.md` differs from the one on `iPhone`; keep both when merging.
+- `iPhone` is where the iPhone and iPad app is worked on. When a round of work is done and passes, merge it into `main`.
+- `MacOS` is the Mac app, and `Tizen` the Samsung TV app, which shares no code or history with the others.
+- The download links point at the `iphone-app` and `mac-app` releases (never `iphone` or `macos`, which a Mac would confuse with the branches). GitHub replaces `Fakeflix.ipa` after each push to `main` that passes, and `Fakeflix.dmg` after each push to `MacOS` that passes. Never upload a file built on a personal Mac, or any `Fakeflix.wgt`: they carry their owner's details.
+- The pictures in every README are read from `docs/images` on `main`.
+
 ## Toolchain
 
 - Xcode 26 or later. The owner builds with Xcode 27 and the iOS 27 simulator; CI builds the app with Xcode 27 and tests it with Xcode 26.6 on an iOS 26.5 simulator, so the iOS 26 floor is checked on every push. Code must compile on both. Swift 6 language mode, strict concurrency checking set to complete.

@@ -4,7 +4,7 @@ name: Retry when no Mac was free
 # nothing ran. This starts such jobs again, up to three times. GitHub only runs this file from the main branch.
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, Mac]
     types: [completed]
 
 permissions:
