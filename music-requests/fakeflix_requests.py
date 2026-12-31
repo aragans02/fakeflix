@@ -291,7 +291,11 @@ class Helper:
                 log(f'{user.get("Name")}: skipped this time: {type(error).__name__} {error}')
         ids = sorted(to_search)
         if ids:
-            self.keep_monitored(ids)
+            try:
+                self.keep_monitored(ids)
+            except (Refused, OSError, *UNREADABLE) as error:
+                # These are already written down as asked for, so the search below must still go out.
+                log(f'Could not check what Lidarr monitors: {type(error).__name__} {error}')
         for start in range(0, len(ids), 50):
             self.lidarr('/command', {'name': 'AlbumSearch', 'albumIds': ids[start:start + 50]})
         if ids:
