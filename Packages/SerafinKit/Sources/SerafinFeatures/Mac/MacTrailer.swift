@@ -52,6 +52,7 @@
         func play(_ video: String, for itemID: String, muted: Bool, hasControls: Bool = false) {
             stop()
             self.itemID = itemID
+            MacMemoryLog.trailer = itemID.prefix(6).description
             web.isUserInteractionEnabled = hasControls
             web.loadHTMLString(
                 Self.page(video: video, muted: muted, hasControls: hasControls), baseURL: Self.address)

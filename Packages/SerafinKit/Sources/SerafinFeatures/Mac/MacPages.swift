@@ -83,6 +83,8 @@
             .environment(\.macLibraries, libraries)
             .onChange(of: page, initial: true) { _, page in
                 if !visited.contains(page) { visited.append(page) }
+                MacMemoryLog.page = String(describing: page).prefix(40).description
+                MacMemoryLog.start()
             }
             // Asked for from outside, such as Spotlight or a menu command, a tab shows over any other page.
             .onChange(of: selection) { shelf = nil }
