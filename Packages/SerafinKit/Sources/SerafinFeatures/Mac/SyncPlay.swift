@@ -305,7 +305,7 @@
                 .navigationTitle(Self.title)
                 .toolbar(removing: .title)
                 .background(ThemeBackground())
-                .hidesBarInBackground()
+                .keepsBarInWindow()
             }
         }
 

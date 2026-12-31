@@ -125,10 +125,10 @@ struct TabStack<Root: View>: View {
     var body: some View {
         NavigationStack(path: path) {
             root
-                .hidesBarInBackground()
+                .keepsBarInWindow()
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route)
-                        .hidesBarInBackground()
+                        .keepsBarInWindow()
                 }
         }
         .environment(\.zoomNamespace, zoom)
@@ -151,15 +151,6 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Takes a screen's bar away while another page shows on the Mac, where every bar shares the window's title bar.
-    func hidesBarInBackground() -> some View {
-        #if targetEnvironment(macCatalyst)
-            modifier(BackgroundBar())
-        #else
-            self
-        #endif
-    }
-
     /// Keeps the bar of the stack a screen is in from becoming the Mac window's title bar.
     func keepsBarInWindow() -> some View {
         #if targetEnvironment(macCatalyst)
@@ -171,15 +162,6 @@ extension View {
 }
 
 #if targetEnvironment(macCatalyst)
-    private struct BackgroundBar: ViewModifier {
-        @Environment(\.isPageShowing) private var isPageShowing
-
-        func body(content: Content) -> some View {
-            content.toolbarVisibility(isPageShowing ? .automatic : .hidden, for: .navigationBar)
-                .keepsBarInWindow()
-        }
-    }
-
     private struct BarInWindow: ViewModifier {
         @Environment(\.barStaysInWindow) private var staysInWindow
 

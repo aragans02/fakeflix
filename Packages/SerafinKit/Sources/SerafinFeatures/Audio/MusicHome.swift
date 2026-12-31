@@ -37,7 +37,7 @@ import SwiftUI
         let route: AudioRoute
 
         var body: some View {
-            page.themeBackground().hidesBarInBackground()
+            page.themeBackground().keepsBarInWindow()
         }
 
         @ViewBuilder private var page: some View {

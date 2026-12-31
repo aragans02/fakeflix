@@ -50,7 +50,7 @@ struct BooksTab: View {
         NavigationStack(path: $path) {
             BooksHome()
                 .themeBackground()
-                .hidesBarInBackground()
+                .keepsBarInWindow()
                 .navigationDestination(for: AudioRoute.self) { route in
                     AudioDestination(route: route)
                 }
