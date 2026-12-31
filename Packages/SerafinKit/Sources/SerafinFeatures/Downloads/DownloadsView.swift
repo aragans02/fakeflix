@@ -67,7 +67,7 @@ struct DownloadsView: View {
 
     /// The screen's title, its row in Settings, and the heading over the downloads on Home when the server can't be
     /// reached.
-    static var title: String {
+    nonisolated static var title: String {
         String(
             localized: "Downloads", bundle: .module,
             comment:

@@ -361,7 +361,7 @@ import SwiftUI
         }
 
         private var detail: String {
-            guard track.songID == nil, let status else { return track.artistLine }
+            guard track.songID == nil, status != nil else { return track.artistLine }
             return "\(track.artistLine) · \(statusText)"
         }
 
