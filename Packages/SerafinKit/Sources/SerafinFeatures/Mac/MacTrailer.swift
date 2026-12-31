@@ -59,8 +59,12 @@
 
         /// Waits for the picture, and says whether it came. A trailer that's been taken down, or can't be shown outside
         /// YouTube, never does.
-        func starts() async -> Bool {
-            for _ in 0..<40 {
+        ///
+        /// - Parameter patience: How long to wait. YouTube's player can take ten seconds or more to arrive the first
+        ///   time, which is worth it for a trailer that was asked for.
+        func starts(within patience: Duration = .seconds(8)) async -> Bool {
+            let deadline = ContinuousClock.now + patience
+            while ContinuousClock.now < deadline {
                 if isPlaying { return true }
                 if hasFailed || Task.isCancelled { break }
                 try? await Task.sleep(for: .milliseconds(200))
@@ -251,7 +255,7 @@
             .environment(\.colorScheme, .dark)
             .task {
                 trailer.play(video, for: itemID, muted: false, hasControls: true)
-                if await !trailer.starts(), !Task.isCancelled { hasFailed = true }
+                if await !trailer.starts(within: .seconds(40)), !Task.isCancelled { hasFailed = true }
             }
             .onDisappear { trailer.stop() }
         }
