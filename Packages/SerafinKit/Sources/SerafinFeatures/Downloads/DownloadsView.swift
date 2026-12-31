@@ -33,12 +33,14 @@ struct DownloadsView: View {
                     .padding(.vertical, 8)
                 #endif
                 switch kind {
-                case .video: videos
+                case .video: videos.frame(maxHeight: .infinity)
                 case .music: DownloadedMusicView()
                 case .books: DownloadedBooksView()
                 }
             }
             .navigationTitle(Self.title)
+            // With nothing downloaded the page is still a whole page, its heading at the top.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             #if targetEnvironment(macCatalyst)
                 .toolbar(removing: .title)
                 .scrollContentBackground(.hidden)
