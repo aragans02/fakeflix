@@ -9,7 +9,7 @@
         /// The YouTube video of the title's first trailer there, from what the server knows of it.
         var youTubeTrailer: String? {
             for address in (remoteTrailers ?? []).compactMap(\.url) {
-                guard let parts = URLComponents(string: address), let host = parts.host()?.lowercased() else {
+                guard let parts = URLComponents(string: address), let host = parts.host?.lowercased() else {
                     continue
                 }
                 let id: String?

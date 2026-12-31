@@ -577,10 +577,11 @@
             ) {
                 TextField(String(localized: "Message", bundle: .module, comment: "Field."), text: $message)
                 Button(String(localized: "Send", bundle: .module, comment: "Alert button.")) {
-                    guard !message.isEmpty else { return }
+                    let text = message
+                    guard !text.isEmpty else { return }
                     actions.run {
                         _ = try await $0.send(
-                            Paths.sendMessageCommand(sessionID: id, MessageCommand(text: message, timeoutMs: 8000)))
+                            Paths.sendMessageCommand(sessionID: id, MessageCommand(text: text, timeoutMs: 8000)))
                     }
                     message = ""
                 }
