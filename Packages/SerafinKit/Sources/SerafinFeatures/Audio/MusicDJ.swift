@@ -294,7 +294,7 @@ import SwiftUI
                             : String(
                                 localized: "Your music, picked and introduced by your own DJ.", bundle: .module,
                                 comment: "DJ card description."))
-                        .font(.caption)
+                        .font(musicCardCaption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)

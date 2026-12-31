@@ -486,6 +486,7 @@
 
         var body: some View {
             let tiles = libraries.compactMap { library in library.id.map { Tile(library: library, id: $0) } }
+                .sorted { MacPageEntry.rank($0.library.macPage) < MacPageEntry.rank($1.library.macPage) }
             if !tiles.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.small) {
                     RowHeader(

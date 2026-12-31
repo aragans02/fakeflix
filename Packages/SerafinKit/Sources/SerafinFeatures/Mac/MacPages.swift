@@ -262,9 +262,9 @@
 
         @ViewBuilder private func mark(_ marked: MacPage) -> some View {
             if marked == page {
-                Capsule().fill(.primary).matchedGeometryEffect(id: "page", in: marker)
+                Capsule().fill(Color.primary).matchedGeometryEffect(id: "page", in: marker)
             } else if marked == hovered {
-                Capsule().fill(.primary.opacity(0.15)).transition(.opacity)
+                Capsule().fill(Color.primary.opacity(0.15)).transition(.opacity)
             }
         }
 
@@ -325,9 +325,9 @@
             .menuIndicator(.hidden)
             .background {
                 if isUnderMore {
-                    Capsule().fill(.primary)
+                    Capsule().fill(Color.primary)
                 } else if isOverMore {
-                    Capsule().fill(.primary.opacity(0.15))
+                    Capsule().fill(Color.primary.opacity(0.15))
                 }
             }
             .onHover { isOverMore = $0 }

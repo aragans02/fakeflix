@@ -95,10 +95,19 @@
             web.evaluateJavaScript("window.trailer && trailer.\(script)", completionHandler: nil)
         }
 
+        /// Shows the picture once YouTube's own play button, drawn over the first moment, has gone.
+        private func reveal() {
+            guard !isPlaying, let itemID else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(1400))
+                if self.itemID == itemID, !hasFailed { isPlaying = true }
+            }
+        }
+
         fileprivate func heard(_ message: String) {
             guard itemID != nil else { return }
             switch message {
-            case "playing": isPlaying = true
+            case "playing": reveal()
             case "ended": isPlaying = false
             case "error":
                 hasFailed = true

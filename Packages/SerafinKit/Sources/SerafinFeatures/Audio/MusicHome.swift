@@ -686,6 +686,13 @@ import SwiftUI
         @ViewBuilder let cards: Cards
 
         var body: some View {
+            #if targetEnvironment(macCatalyst)
+                MacScrollRow(margin: Spacing.panel) {
+                    heading.accessibilityAddTraits(.isHeader)
+                } cards: {
+                    HStack(alignment: .top, spacing: 18) { cards }.buttonStyle(.plain)
+                }
+            #else
             VStack(alignment: .leading, spacing: 14) {
                 heading
                     .accessibilityAddTraits(.isHeader)
@@ -698,6 +705,7 @@ import SwiftUI
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
             }
+            #endif
         }
 
         @ViewBuilder private var heading: some View {
@@ -731,7 +739,7 @@ import SwiftUI
     }
 
     /// The small text under a card. The Mac's footnote is too small to read there.
-    private var cardCaption: Font {
+    var musicCardCaption: Font {
         #if targetEnvironment(macCatalyst)
             .system(size: 13)
         #else
@@ -750,7 +758,7 @@ import SwiftUI
                     .frame(width: 168, height: 168)
                     .clipShape(.rect(cornerRadius: 8, style: .continuous))
                 Text(subtitle)
-                    .font(cardCaption)
+                    .font(musicCardCaption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -863,7 +871,7 @@ import SwiftUI
                     .font(cardName)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(cardCaption)
+                    .font(musicCardCaption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }

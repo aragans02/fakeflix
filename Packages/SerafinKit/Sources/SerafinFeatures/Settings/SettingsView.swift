@@ -935,6 +935,10 @@ private struct AudioDownloadsSection: View {
         let pane: MacSettingsPane
 
         var body: some View {
+            page.navigationBarTitleDisplayMode(.inline)
+        }
+
+        @ViewBuilder private var page: some View {
             switch pane {
             case .video: SettingsPageView(page: .video).formStyle(.grouped)
             case .music: SettingsPageView(page: .music).formStyle(.grouped)

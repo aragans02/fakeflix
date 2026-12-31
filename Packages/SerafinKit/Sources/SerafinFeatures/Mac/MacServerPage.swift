@@ -456,7 +456,6 @@
                 ),
                 (String(localized: "Albums", bundle: .module, comment: "Music section."), counts.albumCount),
                 (String(localized: "Songs", bundle: .module, comment: "Music section."), counts.songCount),
-                (String(localized: "Books", bundle: .module, comment: "Title of the books tab."), counts.bookCount),
             ].compactMap { name, value in value.flatMap { $0 > 0 ? Count(id: name, value: $0) : nil } }
         }
 

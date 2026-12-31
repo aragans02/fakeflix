@@ -146,6 +146,8 @@ struct TabStack<Root: View>: View {
 extension EnvironmentValues {
     /// Whether the page a view is on is the one showing. The Mac keeps the others behind it.
     @Entry var isPageShowing = true
+    /// Whether a stack's bar stays inside the window. In Settings it's the window's title bar, as usual on the Mac.
+    @Entry var barStaysInWindow = true
 }
 
 extension View {
@@ -161,7 +163,7 @@ extension View {
     /// Keeps the bar of the stack a screen is in from becoming the Mac window's title bar.
     func keepsBarInWindow() -> some View {
         #if targetEnvironment(macCatalyst)
-            background { WindowBar().frame(width: 0, height: 0) }
+            modifier(BarInWindow())
         #else
             self
         #endif
@@ -175,6 +177,14 @@ extension View {
         func body(content: Content) -> some View {
             content.toolbarVisibility(isPageShowing ? .automatic : .hidden, for: .navigationBar)
                 .keepsBarInWindow()
+        }
+    }
+
+    private struct BarInWindow: ViewModifier {
+        @Environment(\.barStaysInWindow) private var staysInWindow
+
+        func body(content: Content) -> some View {
+            content.background { if staysInWindow { WindowBar().frame(width: 0, height: 0) } }
         }
     }
 

@@ -36,11 +36,13 @@
             return entries
         }
 
-        private static func rank(_ page: MacPage) -> Int {
+        static func rank(_ page: MacPage) -> Int {
             switch page {
             case .library(let library): library.kind.homeOrder
             case .tab(.music): 4
             case .tab(.books): 5
+            case .collections: 7
+            case .playlists: 8
             default: 6
             }
         }

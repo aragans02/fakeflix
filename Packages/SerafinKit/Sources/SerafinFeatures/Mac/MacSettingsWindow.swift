@@ -68,6 +68,7 @@
                     MacSettingsPage(pane: pane ?? .general)
                 }
                 .id(pane)
+                .environment(\.barStaysInWindow, false)
             }
             .navigationSplitViewStyle(.balanced)
             .onChange(of: pane) { path = [] }

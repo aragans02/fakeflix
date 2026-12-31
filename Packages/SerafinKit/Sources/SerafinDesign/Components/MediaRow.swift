@@ -87,14 +87,10 @@ public struct MediaRow<Item: Identifiable, Card: View>: View {
                 // A card grows a little under the pointer.
                 .scrollClipDisabled()
                 .scrollPosition($position)
-                .onScrollGeometryChange(for: RowPlace.self) { geometry in
-                    RowPlace(
-                        offset: geometry.contentOffset.x + geometry.contentInsets.leading,
-                        visible: geometry.containerSize.width,
-                        content: geometry.contentSize.width + geometry.contentInsets.leading
-                            + geometry.contentInsets.trailing)
-                } action: { _, new in
-                    place = new
+                .onScrollGeometryChange(for: RowPlace.self) {
+                    RowPlace($0)
+                } action: {
+                    place = $1
                 }
             #endif
         }
@@ -156,6 +152,48 @@ public struct RowHeader: View {
 }
 
 #if targetEnvironment(macCatalyst)
+    /// A row of any cards on the Mac: its heading, with arrows at the end when it runs past the page, over the cards.
+    public struct MacScrollRow<Heading: View, Cards: View>: View {
+        private let margin: CGFloat
+        private let heading: Heading
+        private let cards: Cards
+        @State private var position = ScrollPosition()
+        @State private var place = RowPlace()
+
+        /// Creates a row.
+        ///
+        /// - Parameters:
+        ///   - margin: The page's margin, which the heading and the first card line up with.
+        ///   - heading: The row's title.
+        ///   - cards: The cards, in a stack.
+        public init(margin: CGFloat, @ViewBuilder heading: () -> Heading, @ViewBuilder cards: () -> Cards) {
+            self.margin = margin
+            self.heading = heading()
+            self.cards = cards()
+        }
+
+        public var body: some View {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                HStack {
+                    heading
+                    Spacer()
+                    if place.overflows { RowArrows(place: place) { position.scrollTo(x: $0) } }
+                }
+                .padding(.horizontal, margin)
+                ScrollView(.horizontal) { cards }
+                    .contentMargins(.horizontal, margin, for: .scrollContent)
+                    .scrollIndicators(.never)
+                    .scrollClipDisabled()
+                    .scrollPosition($position)
+                    .onScrollGeometryChange(for: RowPlace.self) {
+                        RowPlace($0)
+                    } action: {
+                        place = $1
+                    }
+            }
+        }
+    }
+
     /// Where a row has been scrolled to, for its arrows.
     struct RowPlace: Equatable {
         var offset: CGFloat = 0
@@ -164,6 +202,14 @@ public struct RowHeader: View {
 
         var end: CGFloat { max(content - visible, 0) }
         var overflows: Bool { end > 1 }
+
+        init() {}
+
+        init(_ geometry: ScrollGeometry) {
+            offset = geometry.contentOffset.x + geometry.contentInsets.leading
+            visible = geometry.containerSize.width
+            content = geometry.contentSize.width + geometry.contentInsets.leading + geometry.contentInsets.trailing
+        }
     }
 
     /// Moves a row by most of what shows, for a mouse without a sideways wheel.
