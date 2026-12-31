@@ -403,10 +403,7 @@ import SwiftUI
                     }
                     .buttonStyle(.plain)
                 case .library(let item):
-                    AudioLink(route(item)) { label }
-                        .buttonStyle(.plain)
-                        .navigationLinkIndicatorVisibility(.hidden)
-                        .simultaneousGesture(TapGesture().onEnded { recents.add(hit) })
+                    link(to: route(item), for: hit)
                 case .song(let song):
                     Button {
                         chosen = .song(song)
@@ -424,10 +421,7 @@ import SwiftUI
                     }
                     .buttonStyle(.plain)
                 case .artist(let artist):
-                    AudioLink(.remoteArtist(artist)) { label }
-                        .buttonStyle(.plain)
-                        .navigationLinkIndicatorVisibility(.hidden)
-                        .simultaneousGesture(TapGesture().onEnded { recents.add(hit) })
+                    link(to: .remoteArtist(artist), for: hit)
                 }
                 HitActions(hit: hit, isRequested: isRequested(hit)) { item in chosen = item }
                 if recent {
@@ -446,6 +440,23 @@ import SwiftUI
             }
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+        }
+
+        /// A hit that opens a page. It's a button, because a tap gesture beside a navigation link, to remember the
+        /// hit, kept the link from opening.
+        @ViewBuilder private func link(to route: AudioRoute, for hit: MusicHit) -> some View {
+            let button = Button {
+                recents.add(hit)
+                AudioNavigator.shared.open(route)
+            } label: {
+                HitLabel(hit: hit)
+            }
+            .buttonStyle(.plain)
+            if AudioCardMenu.hasMenu(route) {
+                button.contextMenu { AudioCardMenu(route: route) }
+            } else {
+                button
+            }
         }
 
         private func route(_ item: BaseItemDto) -> AudioRoute {
