@@ -1311,6 +1311,13 @@ public enum AudioFailure: Sendable, Hashable {
         report(force: false)
     }
 
+    /// Where `range` ends. While a song starts, or is live, it may have no end yet, and turning that into a whole number
+    /// would crash.
+    static func wholeSeconds(to range: CMTimeRange) -> Int {
+        let end = CMTimeRangeGetEnd(range).seconds
+        return end.isFinite ? Int(end) : 0
+    }
+
     private func updateDiagnostics() {
         guard let item = player.currentItem else { return diagnostics = "" }
         let status =
@@ -1325,8 +1332,8 @@ public enum AudioFailure: Sendable, Hashable {
             case .paused: "paused"
             default: "waiting(\(player.reasonForWaitingToPlay?.rawValue ?? "-"))"
             }
-        let buffered = item.loadedTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
-        let seekable = item.seekableTimeRanges.last.map { Int(CMTimeRangeGetEnd($0.timeRangeValue).seconds) } ?? 0
+        let buffered = item.loadedTimeRanges.last.map { Self.wholeSeconds(to: $0.timeRangeValue) } ?? 0
+        let seekable = item.seekableTimeRanges.last.map { Self.wholeSeconds(to: $0.timeRangeValue) } ?? 0
         let http = item.errorLog()?.events.last.map { "http \($0.errorStatusCode) \($0.errorComment ?? "")" } ?? ""
         let error = (item.error as NSError?).map { "err \($0.domain) \($0.code)" } ?? ""
         diagnostics = [

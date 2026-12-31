@@ -21,6 +21,15 @@ import Testing
 
     private func id(_ number: Int) -> String { String(format: "%032x", number) }
 
+    @Test func aRangeWithNoEndYetCountsAsNothing() {
+        // What a song's stream says while it starts, which once crashed the player.
+        #expect(AudioEngine.wholeSeconds(to: .invalid) == 0)
+        #expect(AudioEngine.wholeSeconds(to: CMTimeRange(start: .zero, duration: .positiveInfinity)) == 0)
+        let range = CMTimeRange(start: CMTime(value: 2, timescale: 1), duration: CMTime(value: 7, timescale: 2))
+        #expect(AudioEngine.wholeSeconds(to: range) == 5)
+        #expect(Duration(CMTime.indefinite) == .zero)
+    }
+
     @Test func songsAddedWhileShuffledStayWhenShuffleIsTurnedOff() throws {
         let audio = try engine()
         defer { audio.stop() }

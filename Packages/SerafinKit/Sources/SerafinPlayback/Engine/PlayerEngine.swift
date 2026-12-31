@@ -1848,6 +1848,8 @@ extension CMTime {
 extension Duration {
     /// A duration for `time`, which must be numeric.
     init(_ time: CMTime) {
-        self = .milliseconds(Int64((time.seconds * 1000).rounded()))
+        // A time that isn't known yet, or never ends, can't become a whole number.
+        let seconds = time.seconds
+        self = seconds.isFinite ? .milliseconds(Int64((seconds * 1000).rounded())) : .zero
     }
 }
