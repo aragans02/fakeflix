@@ -756,9 +756,16 @@ public enum AudioFailure: Sendable, Hashable {
     /// Whether the player can jump to `seconds` in `item` now. An item that doesn't know yet says yes.
     static func canReach(_ seconds: Double, in item: AVPlayerItem) -> Bool {
         let ranges = item.seekableTimeRanges.map(\.timeRangeValue)
+        return canReach(seconds, in: ranges)
+    }
+
+    /// Whether `seconds` is in one of `ranges`. An MP3 streamed to a Mac says where its range starts but not where it
+    /// ends, which is as good as not knowing.
+    static func canReach(_ seconds: Double, in ranges: [CMTimeRange]) -> Bool {
         guard !ranges.isEmpty else { return true }
         return ranges.contains { range in
-            seconds >= range.start.seconds - 1 && seconds <= CMTimeRangeGetEnd(range).seconds + 1
+            let (start, end) = (range.start.seconds, CMTimeRangeGetEnd(range).seconds)
+            return (!start.isFinite || seconds >= start - 1) && (!end.isFinite || seconds <= end + 1)
         }
     }
 
@@ -1153,7 +1160,14 @@ public enum AudioFailure: Sendable, Hashable {
     /// The universal audio address: the file itself when iOS plays its format, otherwise AAC over HLS.
     private func streamURL(itemID: String, playSession: String, converting: Bool) -> URL? {
         guard ItemID.isPlain(itemID), let token = client.accessToken else { return nil }
-        let base = client.configuration.url.appending(path: "Audio/\(itemID)/universal")
+        // The universal address answers with a playlist that points at another, by an address with spaces in it, which
+        // macOS won't follow. That other one can be asked for itself.
+        #if targetEnvironment(macCatalyst)
+            let path = converting ? "Audio/\(itemID)/main.m3u8" : "Audio/\(itemID)/universal"
+        #else
+            let path = "Audio/\(itemID)/universal"
+        #endif
+        let base = client.configuration.url.appending(path: path)
         var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
         components?.queryItems = [
             URLQueryItem(name: "UserId", value: userID),

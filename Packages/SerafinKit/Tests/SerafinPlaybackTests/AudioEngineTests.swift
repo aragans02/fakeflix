@@ -30,6 +30,15 @@ import Testing
         #expect(Duration(CMTime.indefinite) == .zero)
     }
 
+    @Test func aRangeWithNoKnownEndCanBeReachedAnywherePastItsStart() {
+        let open = CMTimeRange(start: .zero, duration: .indefinite)
+        #expect(AudioEngine.canReach(103, in: [open]))
+        let known = CMTimeRange(start: .zero, duration: CMTime(value: 60, timescale: 1))
+        #expect(AudioEngine.canReach(30, in: [known]))
+        #expect(!AudioEngine.canReach(103, in: [known]))
+        #expect(AudioEngine.canReach(103, in: []))
+    }
+
     @Test func songsAddedWhileShuffledStayWhenShuffleIsTurnedOff() throws {
         let audio = try engine()
         defer { audio.stop() }
