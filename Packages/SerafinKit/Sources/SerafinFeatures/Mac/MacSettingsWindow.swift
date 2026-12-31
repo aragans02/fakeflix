@@ -20,11 +20,14 @@
             }
         }
 
-        /// Gives windows' title bars and the app's menus this appearance too. AppKit draws those, out of SwiftUI's
-        /// reach, and would leave a title white on a light window when the Mac itself is dark.
+        /// Gives windows' title bars this appearance too. AppKit draws those, out of SwiftUI's reach, and would leave
+        /// a title white on a light window when the Mac itself is dark.
+        ///
+        /// Only the bars are touched: with the whole app or window set, UIKit stops following the Mac afterwards.
         @MainActor func applyToTitleBars() {
             guard let applications = NSClassFromString("NSApplication") as? NSObject.Type,
-                let app = applications.value(forKey: "sharedApplication") as? NSObject
+                let app = applications.value(forKey: "sharedApplication") as? NSObject,
+                let windows = app.value(forKey: "windows") as? [NSObject]
             else { return }
             let name: String? =
                 switch self {
@@ -32,11 +35,19 @@
                 case .light: "NSAppearanceNameAqua"
                 case .dark: "NSAppearanceNameDarkAqua"
                 }
+            var look: Any?
             let named = NSSelectorFromString("appearanceNamed:")
-            guard let name, let appearances = NSClassFromString("NSAppearance") as? NSObject.Type,
+            if let name, let appearances = NSClassFromString("NSAppearance") as? NSObject.Type,
                 appearances.responds(to: named)
-            else { return app.setValue(nil, forKey: "appearance") }
-            app.setValue(appearances.perform(named, with: name)?.takeUnretainedValue(), forKey: "appearance")
+            {
+                look = appearances.perform(named, with: name)?.takeUnretainedValue()
+            }
+            let button = NSSelectorFromString("standardWindowButton:")
+            for window in windows where window.responds(to: button) {
+                // The close button is number 0, which is what nil passes. Its superview is the bar.
+                let close = window.perform(button, with: nil)?.takeUnretainedValue() as? NSObject
+                (close?.value(forKey: "superview") as? NSObject)?.setValue(look, forKey: "appearance")
+            }
         }
 
         var title: String {
@@ -55,7 +66,12 @@
         func body(content: Content) -> some View {
             content
                 .preferredColorScheme(appearance.scheme)
-                .onChange(of: appearance, initial: true) { appearance.applyToTitleBars() }
+                .task(id: appearance) {
+                    appearance.applyToTitleBars()
+                    // A window that's just opening gets its bar a moment later.
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if !Task.isCancelled { appearance.applyToTitleBars() }
+                }
         }
     }
 
