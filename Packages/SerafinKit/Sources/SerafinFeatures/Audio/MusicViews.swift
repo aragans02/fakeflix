@@ -1214,6 +1214,8 @@ import SwiftUI
                         }
                         #if targetEnvironment(macCatalyst)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        #endif
+                        #if targetEnvironment(macCatalyst)
                             if showsCover {
                                 Text(song.album ?? "")
                                     .font(Self.artistFont)
