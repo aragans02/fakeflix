@@ -1,0 +1,17 @@
+[Unit]
+Description=Ask Lidarr for the music Fakeflix users are missing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/fakeflix-requests.env
+ExecStart=/usr/bin/python3 -u /usr/local/bin/fakeflix_requests.py
+TimeoutStartSec=1h
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

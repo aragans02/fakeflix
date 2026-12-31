@@ -22,10 +22,22 @@ With a free Apple ID the app stops opening after 7 days. Install it again to ren
 
 - **Films and shows:** downloads for offline viewing, skipping of intros, and requests for missing titles through Seerr (needs the Jellyfin Enhanced plugin on your server).
 - **Music:** mixes made from your own library, lyrics, an equaliser, crossfade, and playlists brought over from Spotify and Apple Music.
-- **Jam:** guests scan a QR code and choose the music from their browser while it plays on your iPhone. It needs the small [Jam service](jam-server/README.md) beside your Jellyfin server.
+- **Jam:** guests scan a QR code and choose the music from their browser while it plays on your iPhone. It needs the small [Jam service](https://github.com/aragans02/fakeflix/blob/main/docs/SERVER.md#jam) beside your Jellyfin server.
 - **Audiobooks:** chapters, bookmarks, a sleep timer, playback speeds and a listening history for each book.
 - **Search** that copes with typos, and **Siri and Shortcuts** actions across the app.
 - **Home and away:** give your server more than one address and Fakeflix uses the one that answers. It respects Low Data Mode.
+
+## What your server needs
+
+Films, shows, music, audiobooks and downloads work with any Jellyfin server. Requests for films and shows, intro skipping, lyrics, Jam and requests for missing music each need something extra on the server. **[How to set each one up](https://github.com/aragans02/fakeflix/blob/main/docs/SERVER.md)**
+
+## Privacy
+
+Your Jellyfin sign-in goes only to your own server. What you type in search is also sent to Apple, Deezer and Lidarr's catalogue, and sometimes Wikipedia, to find music you don't have. [The full list](https://github.com/aragans02/fakeflix/blob/main/docs/SECURITY.md#outside-services) says what goes where.
+
+## Made with AI
+
+Most of the code in Fakeflix was written by AI (Anthropic's Claude), directed by [Aragan](https://github.com/aragans02), who uses the apps on their own server. It's an early version that few people have tried, so expect rough edges. Try it with a Jellyfin account that isn't an administrator first.
 
 ## Build it yourself
 

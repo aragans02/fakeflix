@@ -26,7 +26,9 @@ Downloads are Phase 4 in `docs/PLAN.md`, for 1.1, built on their own branch unti
 - `main` is the default branch: the landing page that links to each app, over the current iPhone and iPad code. Its `README.md` differs from the one on `iPhone`; keep both when merging.
 - `iPhone` is where the iPhone and iPad app is worked on. When a round of work is done and passes, merge it into `main`.
 - `MacOS` is the Mac app, and `Tizen` the Samsung TV app, which shares no code or history with the others.
-- The download links point at the `iphone-app` and `mac-app` releases (never `iphone` or `macos`, which a Mac would confuse with the branches). GitHub replaces `Fakeflix.ipa` after each push to `main` that passes, and `Fakeflix.dmg` after each push to `MacOS` that passes. Never upload a file built on a personal Mac, or any `Fakeflix.wgt`: they carry their owner's details.
+- The download links point at the `iphone-app`, `mac-app` and `tv-app` releases (never `iphone` or `macos`, which a Mac would confuse with the branches). GitHub replaces `Fakeflix.ipa` after each push to `main` that passes, and `Fakeflix.dmg` after each push to `MacOS` that passes. `Fakeflix.wgt` follows each push to `Tizen`. Never upload a file signed with a personal certificate, or a `Fakeflix.wgt` built with `local.env`: they carry their owner's details.
+- The server extras are `jam-server` and `music-requests`. People build them from `main` with `server/compose.yml`, and `docs/SERVER.md` is their guide. `.github/workflows/server-extras.yml` puts the Jam program in the `server-extras` release. Nothing here updates the owner's own server.
+- `docs/SECURITY.md` lists every outside service the apps contact. Update it with any change that adds one or changes what it's sent.
 - The pictures in every README are read from `docs/images` on `main`.
 
 ## Toolchain

@@ -1,0 +1,39 @@
+# Fakeflix's optional server extras. docs/SERVER.md explains what each one is for.
+#
+#   docker compose up -d --build                    Jam only
+#   docker compose --profile music up -d --build    Jam and requests for missing music
+#
+# Settings go in a file called .env beside this one; .env.example lists them. Docker builds both from the source on
+# GitHub, so there's nothing else to download.
+services:
+  jam:
+    build: https://github.com/aragans02/fakeflix.git#main:jam-server
+    image: fakeflix-jam
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      JAM_JELLYFIN: ${JELLYFIN_URL:-http://host.docker.internal:8096}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["${JAM_BIND:-127.0.0.1}:8098:8098"]
+
+  music-requests:
+    profiles: [music]
+    build: https://github.com/aragans02/fakeflix.git#main:music-requests
+    image: fakeflix-music-requests
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      JELLYFIN_URL: ${JELLYFIN_URL:-http://host.docker.internal:8096}
+      JELLYFIN_KEY: ${JELLYFIN_KEY:-}
+      LIDARR_URL: ${LIDARR_URL:-http://host.docker.internal:8686}
+      LIDARR_KEY: ${LIDARR_KEY:-}
+      SEERR_URL: ${SEERR_URL:-}
+      SEERR_KEY: ${SEERR_KEY:-}
+      LIDARR_ROOT_FOLDER: ${LIDARR_ROOT_FOLDER:-}
+      LIDARR_QUALITY_PROFILE: ${LIDARR_QUALITY_PROFILE:-}
+      LIDARR_METADATA_PROFILE: ${LIDARR_METADATA_PROFILE:-}
+    extra_hosts: ["host.docker.internal:host-gateway"]

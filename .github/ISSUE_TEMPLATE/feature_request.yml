@@ -1,12 +1,12 @@
 name: Feature request
-description: Something you wish Serafin did.
+description: Something you wish Fakeflix did.
 title: "[Feature] "
 labels: ["enhancement", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Before filing, check the roadmap (docs/PLAN-3.md and the Projects board) and search existing requests; add a 👍 to one that already exists instead of opening a duplicate. Reactions are how we rank requests.
+        Before filing, search existing requests, and add a 👍 to one that already exists instead of opening a duplicate.
   - type: textarea
     id: problem
     attributes:
@@ -17,7 +17,7 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: How would you expect it to work in Serafin?
+      label: How would you expect it to work in Fakeflix?
       description: Optional. If another app does this well, name it and say what you like about its approach.
   - type: dropdown
     id: area

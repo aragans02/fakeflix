@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Serafin isn't working the way it should.
+description: Something in Fakeflix isn't working the way it should.
 title: "[Bug] "
 labels: ["bug", "needs-triage"]
 body:
@@ -21,7 +21,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Open Serafin, go to Home
+        1. Open Fakeflix, go to Home
         2. Tap an episode in Continue Watching
         3. ...
     validations:
@@ -38,6 +38,10 @@ body:
         - Movie / show pages
         - Settings
         - Siri, Shortcuts or Spotlight
+        - Music, playlists or audiobooks
+        - Jam
+        - Requests (Seerr or Lidarr)
+        - Installing the app
         - Design or accessibility
         - Other
     validations:
@@ -45,15 +49,15 @@ body:
   - type: input
     id: device
     attributes:
-      label: Device and iOS version
-      placeholder: "iPhone 16 Pro, iOS 26.1"
+      label: Device and its software version
+      placeholder: "iPhone 16 Pro, iOS 26.1, or Samsung S90D, Tizen 9"
     validations:
       required: true
   - type: input
     id: app-version
     attributes:
-      label: Serafin version
-      description: Settings › About › Version
+      label: Fakeflix version
+      description: The version in Settings, or the day you downloaded the app
       placeholder: "1.1.0 (42)"
     validations:
       required: true
