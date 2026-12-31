@@ -10,3 +10,5 @@ test/fixtures.json
 test/*.mp4
 __pycache__/
 .DS_Store
+# private notes with home addresses
+WORKLOG.md
