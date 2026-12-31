@@ -6,7 +6,7 @@
 
 Films, shows, music and audiobooks from your own Jellyfin server.
 
-For iOS and iPadOS 26.1 or later. **The download is coming soon**; until then, you can [build it yourself](#build-it-yourself).
+**[Download Fakeflix.ipa](https://github.com/aragans02/fakeflix/releases/download/iphone-app/Fakeflix.ipa)** for iOS and iPadOS 26.1 or later
 
 ## Install
 
