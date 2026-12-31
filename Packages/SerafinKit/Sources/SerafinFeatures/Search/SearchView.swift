@@ -277,6 +277,7 @@ private struct SearchResultsView: View {
     let model: SearchModel
     let results: MediaSearchResults
     @Environment(\.media) private var media
+    @AppStorage(OutsideSearch.key) private var usesOutsideSearch = true
 
     var body: some View {
         ScrollView {
@@ -304,7 +305,11 @@ private struct SearchResultsView: View {
                     Task { await model.include(ids, from: media) }
                 }
                 #if os(iOS)
-                    DiscoverMusicSection(term: model.meantTerm, inLibrary: results.music) { model.noteNamesBeyond($0) }
+                    if usesOutsideSearch {
+                        DiscoverMusicSection(term: model.meantTerm, inLibrary: results.music) {
+                            model.noteNamesBeyond($0)
+                        }
+                    }
                 #endif
             }
             .padding(.horizontal, Spacing.page)

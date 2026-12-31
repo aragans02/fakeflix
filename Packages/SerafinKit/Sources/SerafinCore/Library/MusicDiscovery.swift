@@ -62,7 +62,7 @@ public enum MusicCatalogue {
         ]
         guard let url = components?.url else { return [] }
         try await gate.wait()
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await OutsideSearch.data(from: url, using: session)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
             let groups = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
         else { return [] }
@@ -112,7 +112,7 @@ public enum MusicCatalogue {
         var components = URLComponents(string: "https://api.deezer.com/search")
         components?.queryItems = [URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: "25")]
         guard let url = components?.url else { return [] }
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await OutsideSearch.data(from: url, using: session)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return deezerTracks(from: data)
     }
@@ -144,7 +144,7 @@ public enum MusicCatalogue {
             URLQueryItem(name: "country", value: Locale.current.region?.identifier ?? "GB"),
         ]
         guard let url = components?.url else { return [] }
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await OutsideSearch.data(from: url, using: session)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let results = root["results"] as? [[String: Any]]
@@ -181,6 +181,8 @@ public enum MusicCatalogue {
     /// Songs and releases for `term`, and artists if wanted. Lidarr's service needs names spelt right, so when the
     /// songs show that `term` isn't, it's asked again with the words put right.
     public static func searchEverything(_ term: String, artists wantsArtists: Bool) async -> Findings {
+        // Checked here too, so answers kept from before it was turned off don't show.
+        guard OutsideSearch.isOn else { return Findings() }
         async let foundSongs = try? searchSongs(term)
         async let foundReleases = try? search(term)
         async let foundArtists = wantsArtists ? artistsOrNone(term) : []
@@ -216,7 +218,7 @@ public enum MusicCatalogue {
         var components = URLComponents(string: "https://api.lidarr.audio/api/v0.4/search")
         components?.queryItems = [URLQueryItem(name: "type", value: "artist"), URLQueryItem(name: "query", value: term)]
         guard let url = components?.url else { return [] }
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await OutsideSearch.data(from: url, using: session)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
             let found = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
         else { return [] }
@@ -230,7 +232,7 @@ public enum MusicCatalogue {
         let key = "releases:" + artist.id
         if let saved = await releaseAnswers.saved(key) { return saved }
         guard let url = URL(string: "https://api.lidarr.audio/api/v0.4/artist/\(artist.id)") else { return [] }
-        let (data, response) = try await session.data(from: url)
+        let (data, response) = try await OutsideSearch.data(from: url, using: session)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
             let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let albums = root["Albums"] as? [[String: Any]]
