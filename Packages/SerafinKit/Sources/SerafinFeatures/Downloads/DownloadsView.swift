@@ -145,6 +145,9 @@ struct DownloadsList: View {
                     )
                 }
             }
+            #if targetEnvironment(macCatalyst)
+                .listStyle(.plain)
+            #endif
             .toolbar {
                 if !watched.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
@@ -163,33 +166,64 @@ private struct DownloadGroupSection: View {
     /// The space the downloads take up, said under the last group, or nil under the others.
     let usedBytes: Int64?
     let delete: ([DownloadRecord]) -> Void
+    @Environment(\.navigate) private var navigate
 
     var body: some View {
         Section {
             ForEach(group.records) { record in
-                DownloadRow(
-                    record: record,
-                    state: DownloadCenter.state(of: record, progress: progress),
-                    isUnderItsShow: group.isShow
-                )
-                .swipeActions { deleteButton(record) }
                 #if targetEnvironment(macCatalyst)
-                    // A mouse has no swipe.
-                    .contextMenu { deleteButton(record) }
+                    macRow(record)
+                #else
+                    row(record).swipeActions { deleteButton(record) }
                 #endif
             }
         } header: {
-            Text(group.title)
+            Text(group.title).macSectionInsets()
         } footer: {
             if let usedBytes {
                 let size = DownloadRow.size(usedBytes)
                 Text(
                     String(
                         localized: "Downloads use \(size) on this device.", bundle: .module,
-                        comment: "Footer on the downloads screen. The value is a size, such as 4.2 GB."))
+                        comment: "Footer on the downloads screen. The value is a size, such as 4.2 GB.")
+                ).macSectionInsets()
             }
         }
     }
+
+    private func row(_ record: DownloadRecord) -> some View {
+        DownloadRow(
+            record: record,
+            state: DownloadCenter.state(of: record, progress: progress),
+            isUnderItsShow: group.isShow
+        )
+    }
+
+    #if targetEnvironment(macCatalyst)
+        /// A row that opens the title's page, with a button to delete the download, since a mouse has no swipe.
+        private func macRow(_ record: DownloadRecord) -> some View {
+            HStack {
+                Button {
+                    navigate(.item(id: record.itemID))
+                } label: {
+                    row(record).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                deleteButton(record)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .pointerLift()
+            }
+            .padding(.horizontal, Spacing.medium)
+            .padding(.vertical, Spacing.xxSmall)
+            .background(.primary.opacity(0.06), in: .rect(cornerRadius: 12, style: .continuous))
+            .contextMenu { deleteButton(record) }
+            .listRowInsets(EdgeInsets(top: 4, leading: Spacing.page, bottom: 4, trailing: Spacing.page))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+        }
+    #endif
 
     private func deleteButton(_ record: DownloadRecord) -> some View {
         Button(role: .destructive) {
@@ -199,6 +233,17 @@ private struct DownloadGroupSection: View {
                 String(localized: "Delete", bundle: .module, comment: "Swipe action that deletes a download."),
                 systemImage: "trash")
         }
+    }
+}
+
+extension View {
+    /// Lines a list's heading or footer up with the page's own margin on the Mac.
+    fileprivate func macSectionInsets() -> some View {
+        #if targetEnvironment(macCatalyst)
+            listRowInsets(EdgeInsets(top: 8, leading: Spacing.page, bottom: 8, trailing: Spacing.page))
+        #else
+            self
+        #endif
     }
 }
 
