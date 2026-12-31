@@ -1,20 +1,24 @@
-![Fakeflix: your Jellyfin library on iPhone, iPad, Mac and Samsung TV](docs/images/banner.png)
+<p align="center"><a href="https://github.com/aragans02/fakeflix">Home</a> &nbsp;·&nbsp; <b>iPhone and iPad</b> &nbsp;·&nbsp; <a href="https://github.com/aragans02/fakeflix/tree/MacOS">Mac</a> &nbsp;·&nbsp; <a href="https://github.com/aragans02/fakeflix/tree/Tizen">Samsung TV</a></p>
 
-# Fakeflix
+<p align="center"><img src="https://raw.githubusercontent.com/aragans02/fakeflix/main/docs/images/iphone.png" width="400" alt="Fakeflix for iPhone and iPad"></p>
 
-Fakeflix plays the films, shows, music and audiobooks on your own [Jellyfin](https://jellyfin.org) server. There are three apps, each on its own branch.
+# Fakeflix for iPhone and iPad
 
-| App | Branch | Runs on | Plays |
-| --- | --- | --- | --- |
-| **iPhone and iPad** | [`iPhone`](https://github.com/aragans02/fakeflix/tree/iPhone) (this one) | iOS and iPadOS 26.1 or later | Films, shows, music, audiobooks |
-| **Mac** | [`MacOS`](https://github.com/aragans02/fakeflix/tree/MacOS) | macOS 26.1 or later, Apple silicon | The same, plus live TV |
-| **Samsung TV** | [`Tizen`](https://github.com/aragans02/fakeflix/tree/Tizen) | Tizen; used on Tizen 9 | Films and shows |
+Films, shows, music and audiobooks from your own Jellyfin server.
 
-It's a personal project, so there's no App Store version and there are no ready-made downloads. You build the app you want from its branch, and you need a Jellyfin server to use it.
+For iOS and iPadOS 26.1 or later. **The download is coming soon**; until then, you can [build it yourself](#build-it-yourself).
+
+## Install
+
+The app isn't in the App Store, so you sign it with your own Apple ID.
+
+1. Download `Fakeflix.ipa` on your computer.
+2. Open it in [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io) with your iPhone connected, and sign in with your Apple ID.
+3. Open Fakeflix and enter your server's address.
+
+With a free Apple ID the app stops opening after 7 days. Install it again to renew it.
 
 ## What it does
-
-### iPhone and iPad
 
 - **Films and shows:** downloads for offline viewing, skipping of intros, and requests for missing titles through Seerr (needs the Jellyfin Enhanced plugin on your server).
 - **Music:** mixes made from your own library, lyrics, an equaliser, crossfade, and playlists brought over from Spotify and Apple Music.
@@ -23,21 +27,7 @@ It's a personal project, so there's no App Store version and there are no ready-
 - **Search** that copes with typos, and **Siri and Shortcuts** actions across the app.
 - **Home and away:** give your server more than one address and Fakeflix uses the one that answers. It respects Low Data Mode.
 
-### Mac
-
-- Video plays with mpv, so files such as MKVs with image subtitles play as they are.
-- Live TV with a 12-hour guide and recordings, and SyncPlay for watching together.
-- A menu bar, keyboard shortcuts and pages laid out for a wide window.
-
-The newest iPhone work, such as book bookmarks and the wider Siri actions, isn't in the Mac app yet.
-
-### Samsung TV
-
-- Made for the remote, in plain HTML, CSS and JavaScript.
-- A profile picker, with Quick Connect so nobody has to type a password on the TV.
-- Automatic skipping of intros and credits, preview pictures while seeking, and a next episode countdown.
-
-## Build the iPhone app
+## Build it yourself
 
 You need a Mac with Xcode 26 or later and [Homebrew](https://brew.sh). Once per Mac:
 
@@ -50,8 +40,6 @@ open Fakeflix.xcodeproj
 ```
 
 In Xcode, choose your Apple ID team under Signing & Capabilities for the Fakeflix target, pick your iPhone and press Run. After that, `scripts/iphone.sh` builds and installs it from Terminal. With a free Apple ID the app stops opening after 7 days, and running the script again renews it.
-
-For the other apps, follow the [Mac](https://github.com/aragans02/fakeflix/tree/MacOS#fakeflix-for-mac) or [Samsung TV](https://github.com/aragans02/fakeflix/tree/Tizen#setting-up) instructions.
 
 <details>
 <summary>Other scripts</summary>
@@ -69,6 +57,4 @@ For the other apps, follow the [Mac](https://github.com/aragans02/fakeflix/tree/
 
 ## Credits and licence
 
-The iPhone and Mac apps are a fork of **[Serafin](https://github.com/timsullivan2019/serafin)** by Timothy Sullivan, and wouldn't exist without it. Their code is under the [MIT licence](LICENSE). The Serafin name and icon belong to its owner and aren't used here; see [TRADEMARK.md](TRADEMARK.md). The Mac app also uses mpv and FFmpeg through MPVKit (LGPL 3.0).
-
-Fakeflix is an independent project. It isn't affiliated with or endorsed by Jellyfin, Serafin or Netflix.
+This app is a fork of **[Serafin](https://github.com/timsullivan2019/serafin)** by Timothy Sullivan, and wouldn't exist without it. The code is under the [MIT licence](LICENSE). The Serafin name and icon belong to its owner and aren't used here; see [TRADEMARK.md](TRADEMARK.md).
