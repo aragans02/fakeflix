@@ -46,7 +46,7 @@ extension MockMedia {
             Button {
             } label: {
                 Label {
-                    Text(verbatim: "Add to Favorites")
+                    Text(verbatim: "Add to Favourites")
                 } icon: {
                     Image(systemName: "heart")
                 }

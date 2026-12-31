@@ -250,7 +250,7 @@ private struct GenreLink: View {
             .dynamicTypeSize(.accessibility5)
     }
 
-    #Preview("No favorites") {
+    #Preview("No favourites") {
         TabStack { LibrariesView() }
             .environment(\.media, SampleMediaSource(includesFavourites: false))
             .previewEnvironment()

@@ -10,10 +10,10 @@ struct ShortcutEmptyState: View {
         switch shortcut {
         case .favourites:
             EmptyState(
-                String(localized: "No Favorites", bundle: .module, comment: "Title when there are no favorites."),
+                String(localized: "No Favourites", bundle: .module, comment: "Title when there are no favourites."),
                 message: String(
-                    localized: "Movies and shows you mark as favorites appear here.", bundle: .module,
-                    comment: "Explanation when there are no favorites."),
+                    localized: "Movies and shows you mark as favourites appear here.", bundle: .module,
+                    comment: "Explanation when there are no favourites."),
                 systemImage: "heart"
             )
         case .unwatched:
@@ -324,8 +324,8 @@ private struct LibraryChips: View {
             if model.scope.offersFavouritesChip {
                 GlassChip(
                     String(
-                        localized: "Favorites", bundle: .module,
-                        comment: "Favorites: the library filter chip, and the Library tab's row and grid."),
+                        localized: "Favourites", bundle: .module,
+                        comment: "Favourites: the library filter chip, and the Library tab's row and grid."),
                     systemImage: "heart",
                     isSelected: model.options.favouritesOnly
                 ) { animate { model.options.favouritesOnly.toggle() } }

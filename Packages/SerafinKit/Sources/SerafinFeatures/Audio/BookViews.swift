@@ -77,12 +77,17 @@ private struct BooksHome: View {
     var body: some View {
         content
             .navigationTitle(String(localized: "Books", bundle: .module, comment: "Title of the books tab."))
-            .searchable(
-                text: $filter,
-                prompt: String(
-                    localized: "Search title or author", bundle: .module, comment: "Prompt of the books filter."))
-            .toolbar { toolbar }
-            .profileToolbar()
+            #if targetEnvironment(macCatalyst)
+                .toolbar(removing: .title)
+            #else
+                .searchable(
+                    text: $filter,
+                    prompt: String(
+                        localized: "Search title or author", bundle: .module, comment: "Prompt of the books filter.")
+                )
+                .toolbar { toolbar }
+                .profileToolbar()
+            #endif
             .task { await load() }
             .onChange(of: NetworkWatcher.shared.connection.isOnline) { Task { await load() } }
             .refreshable {
@@ -117,6 +122,9 @@ private struct BooksHome: View {
         case .loaded(let all):
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    #if targetEnvironment(macCatalyst)
+                        macHeader(count: all.count)
+                    #endif
                     if isOffline {
                         OfflineChip(title: OfflineChip.offline) { Task { await load() } }
                             .padding(.horizontal, Spacing.page)
@@ -135,7 +143,7 @@ private struct BooksHome: View {
                                 .padding(.horizontal, Spacing.page)
                                 .accessibilityAddTraits(.isHeader)
                             ScrollView(.horizontal) {
-                                LazyHStack(alignment: .top, spacing: 16) {
+                                LazyHStack(alignment: .top, spacing: Self.rowSpacing) {
                                     ForEach(listening) { book in
                                         ContinueCard(book: book).frame(width: 160)
                                     }
@@ -152,7 +160,7 @@ private struct BooksHome: View {
                                 .padding(.horizontal, Spacing.page)
                                 .accessibilityAddTraits(.isHeader)
                             ScrollView(.horizontal) {
-                                LazyHStack(alignment: .top, spacing: 16) {
+                                LazyHStack(alignment: .top, spacing: Self.rowSpacing) {
                                     ForEach(series) { one in SeriesCard(series: one) }
                                 }
                                 .padding(.horizontal, Spacing.page)
@@ -221,37 +229,102 @@ private struct BooksHome: View {
         }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Menu {
-                Picker(selection: $sort) {
-                    Text(String(localized: "Title", bundle: .module, comment: "Sort order.")).tag(Sort.title)
-                    Text(String(localized: "Author", bundle: .module, comment: "Sort order.")).tag(Sort.author)
-                    Text(String(localized: "Recently Added", bundle: .module, comment: "Sort order.")).tag(Sort.added)
-                    Text(String(localized: "Recently Played", bundle: .module, comment: "Sort order.")).tag(
-                        Sort.recent)
-                } label: {
-                    Label(
-                        String(localized: "Sort By", bundle: .module, comment: "Menu of sort orders."),
-                        systemImage: "arrow.up.arrow.down")
-                }
-                Picker(selection: $show) {
-                    Text(String(localized: "All", bundle: .module, comment: "Filter of books.")).tag(Show.all)
-                    Text(String(localized: "Not Finished", bundle: .module, comment: "Filter of books.")).tag(
-                        Show.unfinished)
-                    Text(String(localized: "Finished", bundle: .module, comment: "Filter of books.")).tag(Show.finished)
-                    Text(String(localized: "Downloaded", bundle: .module, comment: "Filter of books.")).tag(
-                        Show.downloaded)
+    #if targetEnvironment(macCatalyst)
+        private static let rowSpacing = Spacing.large
+
+        /// The page's name, how many books there are, and the search, filter and order, in the page itself.
+        private func macHeader(count: Int) -> some View {
+            HStack(spacing: Spacing.small) {
+                Text(String(localized: "Books", bundle: .module, comment: "Title of the books tab."))
+                    .font(.system(size: 28, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Text(count, format: .number)
+                    .font(.system(size: 17))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing, Spacing.xSmall)
+                Menu {
+                    showPicker.pickerStyle(.inline)
                 } label: {
                     Label(
                         String(localized: "Show", bundle: .module, comment: "Menu of book filters."),
-                        systemImage: "line.3.horizontal.decrease")
+                        systemImage: "line.3.horizontal.decrease"
+                    )
+                    .macChip(isSelected: show != .all)
                 }
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                Spacer(minLength: 0)
+                HStack(spacing: Spacing.xSmall) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(
+                        String(
+                            localized: "Search title or author", bundle: .module,
+                            comment: "Prompt of the books filter."), text: $filter
+                    )
+                    .textFieldStyle(.plain)
+                }
+                .font(.system(size: 13))
+                .padding(.horizontal, Spacing.small)
+                .frame(width: 220, height: 32)
+                .background(.primary.opacity(0.08), in: .capsule)
+                Menu {
+                    sortPicker.pickerStyle(.inline)
+                } label: {
+                    Label(
+                        String(localized: "Sort", bundle: .module, comment: "Button that opens the sort menu."),
+                        systemImage: "arrow.up.arrow.down"
+                    )
+                    .macChip()
+                }
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
+            .padding(.horizontal, Spacing.page)
+            .padding(.top, Spacing.xSmall)
+        }
+    #else
+        private static let rowSpacing: CGFloat = 16
+    #endif
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Menu {
+                sortPicker
+                showPicker
             } label: {
                 // Filled while a filter hides some books, so a short list isn't a mystery.
                 Image(systemName: "line.3.horizontal.decrease.circle\(show == .all ? "" : ".fill")")
                     .accessibilityLabel(String(localized: "Sort and Filter", bundle: .module, comment: "Menu button."))
             }
+        }
+    }
+
+    private var sortPicker: some View {
+        Picker(selection: $sort) {
+            Text(String(localized: "Title", bundle: .module, comment: "Sort order.")).tag(Sort.title)
+            Text(String(localized: "Author", bundle: .module, comment: "Sort order.")).tag(Sort.author)
+            Text(String(localized: "Recently Added", bundle: .module, comment: "Sort order.")).tag(Sort.added)
+            Text(String(localized: "Recently Played", bundle: .module, comment: "Sort order.")).tag(Sort.recent)
+        } label: {
+            Label(
+                String(localized: "Sort By", bundle: .module, comment: "Menu of sort orders."),
+                systemImage: "arrow.up.arrow.down")
+        }
+    }
+
+    private var showPicker: some View {
+        Picker(selection: $show) {
+            Text(String(localized: "All", bundle: .module, comment: "Filter of books.")).tag(Show.all)
+            Text(String(localized: "Not Finished", bundle: .module, comment: "Filter of books.")).tag(Show.unfinished)
+            Text(String(localized: "Finished", bundle: .module, comment: "Filter of books.")).tag(Show.finished)
+            Text(String(localized: "Downloaded", bundle: .module, comment: "Filter of books.")).tag(Show.downloaded)
+        } label: {
+            Label(
+                String(localized: "Show", bundle: .module, comment: "Menu of book filters."),
+                systemImage: "line.3.horizontal.decrease")
         }
     }
 
@@ -610,8 +683,14 @@ private struct ContinueCard: View {
         VStack(alignment: .leading, spacing: 6) {
             AudioLink(AudioRoute.book(book)) {
                 BookCover(book: book)
+                    #if targetEnvironment(macCatalyst)
+                        .cardHoverEffect()
+                    #endif
             }
             .buttonStyle(.plain)
+            #if targetEnvironment(macCatalyst)
+                .overlay(alignment: .bottomTrailing) { resumeButton }
+            #endif
             .accessibilityLabel(remaining.isEmpty ? book.title : "\(book.title), \(remaining)")
             Text(book.title)
                 .font(.subheadline.weight(.medium))
@@ -620,15 +699,17 @@ private struct ContinueCard: View {
                 Text(remaining)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    audio?.play(book: book)
-                } label: {
-                    Image(systemName: "play.fill")
-                        .accessibilityLabel(String(localized: "Resume", bundle: .module, comment: "Button."))
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
+                #if !targetEnvironment(macCatalyst)
+                    Spacer()
+                    Button {
+                        audio?.play(book: book)
+                    } label: {
+                        Image(systemName: "play.fill")
+                            .accessibilityLabel(String(localized: "Resume", bundle: .module, comment: "Button."))
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                #endif
             }
         }
         #if targetEnvironment(macCatalyst)
@@ -637,6 +718,25 @@ private struct ContinueCard: View {
             .frame(width: 160)
         #endif
     }
+
+    #if targetEnvironment(macCatalyst)
+        private var resumeButton: some View {
+            Button {
+                audio?.play(book: book)
+            } label: {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(.black)
+                    .frame(width: 36, height: 36)
+                    .background(.white, in: .circle)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.card)
+            .pointerLift()
+            .padding(10)
+            .accessibilityLabel(String(localized: "Resume", bundle: .module, comment: "Button."))
+        }
+    #endif
 
     private var remaining: String {
         guard let total = book.durationTicks else { return "" }
@@ -656,6 +756,11 @@ struct BookView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var parts: [BaseItemDto] { detailed ?? book.parts }
+    #if targetEnvironment(macCatalyst)
+        private static let overviewWidth: CGFloat = 860
+    #else
+        private static let overviewWidth = CGFloat.infinity
+    #endif
     /// The chapters with how long each runs, worked out once for the parts: a long book has thousands, and doing it
     /// for every row as it's drawn froze the page.
     @State private var listed: [(chapter: AudioChapter, length: Duration)] = []
@@ -681,68 +786,40 @@ struct BookView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                BookCover(book: book, cornerRadius: 14)
-                    .frame(maxWidth: 260)
-                    .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
-                    .padding(.top, 8)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(book.title)
-                        .font(.title2.bold())
-                    if let author = book.author {
-                        Text(author)
-                            .font(.title3)
-                            .foregroundStyle(.tint)
-                    }
-                    Text(summary)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 12) {
-                    Button {
-                        if isThisBookPlaying {
-                            audio?.togglePlayPause()
-                        } else {
-                            audio?.play(book: book)
+                #if targetEnvironment(macCatalyst)
+                    MacMusicHeader(
+                        kind: String(localized: "Audiobook", bundle: .module, comment: "Kind of item on a card."),
+                        title: book.title
+                    ) {
+                        BookCover(book: book, cornerRadius: 10)
+                    } details: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let author = book.author { Text(author) }
+                            Text(summary).foregroundStyle(.secondary)
                         }
-                    } label: {
-                        Label(playTitle, systemImage: isThisBookPlaying && audio?.isPlaying == true
-                            ? "pause.fill" : "play.fill")
-                            .frame(maxWidth: .infinity)
+                    } buttons: {
+                        buttons.frame(maxWidth: 260)
                     }
-                    .buttonStyle(.glassProminent)
-                    Menu {
-                        DownloadMenuItems(items: parts)
-                        if book.isFinished || BookProgress(book).isInProgress(book) {
-                            Button {
-                                Task { await mark(played: false) }
-                            } label: {
-                                Label(
-                                    String(
-                                        localized: "Start Over", bundle: .module,
-                                        comment: "Menu item that clears a book's progress."),
-                                    systemImage: "arrow.counterclockwise")
-                            }
+                #else
+                    BookCover(book: book, cornerRadius: 14)
+                        .frame(maxWidth: 260)
+                        .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
+                        .padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(book.title)
+                            .font(.title2.bold())
+                        if let author = book.author {
+                            Text(author)
+                                .font(.title3)
+                                .foregroundStyle(.tint)
                         }
-                        if !book.isFinished {
-                            Button {
-                                Task { await mark(played: true) }
-                            } label: {
-                                Label(
-                                    String(
-                                        localized: "Mark as Finished", bundle: .module,
-                                        comment: "Menu item that marks a book heard."),
-                                    systemImage: "checkmark.circle")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .frame(width: 24, height: 24)
-                            .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
+                        Text(summary)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.glass)
-                }
-                .controlSize(.large)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    buttons
+                #endif
                 if let overview = book.first.overview, !overview.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(overview)
@@ -757,13 +834,16 @@ struct BookView: View {
                         }
                         .font(.callout.weight(.semibold))
                     }
+                    .frame(maxWidth: Self.overviewWidth, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 chapterList
             }
             .padding(.horizontal, Spacing.page)
             .padding(.bottom, 24)
-            .readableWidth()
+            #if !targetEnvironment(macCatalyst)
+                .readableWidth()
+            #endif
         }
         .navigationBarTitleDisplayMode(.inline)
         .pageBar(book.title, after: 300, isScrolled: $isScrolled, play: playFromBar)
@@ -773,6 +853,54 @@ struct BookView: View {
         .task { await loadDetails() }
         .onAppear(perform: listChapters)
         .onChange(of: detailed?.count) { listChapters() }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 12) {
+            Button {
+                if isThisBookPlaying {
+                    audio?.togglePlayPause()
+                } else {
+                    audio?.play(book: book)
+                }
+            } label: {
+                Label(playTitle, systemImage: isThisBookPlaying && audio?.isPlaying == true
+                    ? "pause.fill" : "play.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            Menu {
+                DownloadMenuItems(items: parts)
+                if book.isFinished || BookProgress(book).isInProgress(book) {
+                    Button {
+                        Task { await mark(played: false) }
+                    } label: {
+                        Label(
+                            String(
+                                localized: "Start Over", bundle: .module,
+                                comment: "Menu item that clears a book's progress."),
+                            systemImage: "arrow.counterclockwise")
+                    }
+                }
+                if !book.isFinished {
+                    Button {
+                        Task { await mark(played: true) }
+                    } label: {
+                        Label(
+                            String(
+                                localized: "Mark as Finished", bundle: .module,
+                                comment: "Menu item that marks a book heard."),
+                            systemImage: "checkmark.circle")
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(width: 24, height: 24)
+                    .accessibilityLabel(String(localized: "More", bundle: .module, comment: "Menu button."))
+            }
+            .buttonStyle(.glass)
+        }
+        .controlSize(.large)
     }
 
     /// Plays the book from the bar, or nil while it's playing, which needs no button.

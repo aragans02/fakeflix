@@ -128,10 +128,10 @@ extension MediaCard {
         if isFavourite {
             parts.append(
                 String(
-                    localized: "Favorite",
+                    localized: "Favourite",
                     bundle: .module,
                     locale: locale,
-                    comment: "Spoken state of a favorite item."
+                    comment: "Spoken state of a favourite item."
                 )
             )
         }
@@ -227,10 +227,10 @@ extension MediaCard {
         if isFavourite {
             parts.append(
                 String(
-                    localized: "Favorite",
+                    localized: "Favourite",
                     bundle: .module,
                     locale: locale,
-                    comment: "Spoken state of a favorite item."
+                    comment: "Spoken state of a favourite item."
                 )
             )
         }

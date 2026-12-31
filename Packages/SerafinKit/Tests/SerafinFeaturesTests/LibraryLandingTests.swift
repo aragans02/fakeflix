@@ -20,7 +20,7 @@ import Testing
                 .shortcut(.unwatched), .genres,
             ])
         #expect(
-            model.visibleRows.map(\.title) == ["Movies", "Shows", "Collections", "Favorites", "Unwatched", "Genres"])
+            model.visibleRows.map(\.title) == ["Movies", "Shows", "Collections", "Favourites", "Unwatched", "Genres"])
     }
 
     @Test func eachRowHoldsItsTwelveNewestTitlesNewestFirst() async throws {

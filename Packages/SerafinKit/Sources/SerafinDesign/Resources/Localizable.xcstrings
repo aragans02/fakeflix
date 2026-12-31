@@ -75,8 +75,8 @@
     "Episode %lld" : {
       "comment" : "The number over an episode's title on its show's page, such as Episode 3. Shown in capitals."
     },
-    "Favorite" : {
-      "comment" : "Spoken state of a favorite item."
+    "Favourite" : {
+      "comment" : "Spoken state of a favourite item."
     },
     "Featured" : {
       "comment" : "Spoken name of Home's featured items' page dots."

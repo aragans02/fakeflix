@@ -90,9 +90,7 @@
         }
       }
     },
-    "%lld" : {
-
-    },
+    "%lld" : {},
     "%lld books" : {
       "comment" : "Books in a series.",
       "localizations" : {
@@ -280,9 +278,7 @@
     "%@ Mix" : {
       "comment" : "The name of a mix made from a song, album or artist, such as Clair de Lune Mix."
     },
-    "A" : {
-
-    },
+    "A" : {},
     "A different Jellyfin server answers at that address. Add it as a server of its own." : {
       "comment" : "Explanation when an address added to a server answers as a different Jellyfin server."
     },
@@ -322,9 +318,6 @@
     "Add Server" : {
       "comment" : "Title of the add server screen, and its row in Settings."
     },
-    "Add to Favorites" : {
-      "comment" : "Button and menu item that adds an item to the favorites."
-    },
     "Add to Favourites" : {
       "comment" : "Button."
     },
@@ -337,8 +330,8 @@
     "Add to Queue" : {
       "comment" : "Menu item that queues a song last.\nSwipe action."
     },
-    "Added to Favorites" : {
-      "comment" : "Spoken once a favorite is added."
+    "Added to Favourites" : {
+      "comment" : "Spoken once a favourite is added."
     },
     "Addresses" : {
       "comment" : "Title of the screen listing a server's addresses in Settings, and of its row."
@@ -798,9 +791,6 @@
     "Fakeflix works with Jellyfin 10.10 or newer and is tested through %@. This server runs %@." : {
       "comment" : "Explanation when the server is too old. The first argument is the newest Jellyfin version Fakeflix is tested with, such as 12.4, and the second is the server's, such as 10.9.11."
     },
-    "Favorites" : {
-      "comment" : "Favorites: the library filter chip, and the Library tab's row and grid."
-    },
     "Favourite" : {
       "comment" : "Marker."
     },
@@ -1080,8 +1070,8 @@
     "Movies and shows you add to your server appear here." : {
       "comment" : "Explanation when Home or the Library tab is empty."
     },
-    "Movies and shows you mark as favorites appear here." : {
-      "comment" : "Explanation when there are no favorites."
+    "Movies and shows you mark as favourites appear here." : {
+      "comment" : "Explanation when there are no favourites."
     },
     "Movies and shows your server matches to this genre appear here." : {
       "comment" : "Explanation for an empty genre."
@@ -1134,8 +1124,8 @@
     "No episodes in this season yet." : {
       "comment" : "Shown under the season menu for a season with no episodes."
     },
-    "No Favorites" : {
-      "comment" : "Title when there are no favorites."
+    "No Favourites" : {
+      "comment" : "Title when there are no favourites."
     },
     "No Favourites Yet" : {
       "comment" : "No favourites of a kind."
@@ -1287,9 +1277,7 @@
     "Play %@" : {
       "comment" : "Plays the next book of a series."
     },
-    "Play ${item}" : {
-
-    },
+    "Play ${item}" : {},
     "Play Genre Mix" : {
       "comment" : "Button."
     },
@@ -1431,9 +1419,6 @@
     "Remove Download" : {
       "comment" : "Confirmation button.\nMenu item."
     },
-    "Remove from Favorites" : {
-      "comment" : "Button and menu item that takes an item out of the favorites."
-    },
     "Remove from Favourites" : {
       "comment" : "Button."
     },
@@ -1452,8 +1437,8 @@
     "Remove this server?" : {
       "comment" : "Title of the remove server dialog."
     },
-    "Removed from Favorites" : {
-      "comment" : "Spoken once a favorite is taken out."
+    "Removed from Favourites" : {
+      "comment" : "Spoken once a favourite is taken out."
     },
     "Removes saved artwork, and the copy of Home that shows when your server can't be reached. Both download again as you browse." : {
       "comment" : "Settings footer under Clear Cache."
@@ -1503,9 +1488,7 @@
     "Run Time" : {
       "comment" : "Detail fact: running time."
     },
-    "S" : {
-
-    },
+    "S" : {},
     "Save as Playlist" : {
       "comment" : "Button."
     },
@@ -2066,6 +2049,29 @@
     },
     "Audiobooks" : {
       "comment" : "Search results section."
+    },
+    "%lld albums" : {
+      "comment" : "Number of albums in a list.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld album"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld albums"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

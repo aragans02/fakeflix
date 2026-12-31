@@ -1617,6 +1617,48 @@ import SwiftUI
         }
 
         private var header: some View {
+            #if targetEnvironment(macCatalyst)
+                MacMusicHeader(
+                    kind: String(localized: "Artist", bundle: .module, comment: "Kind of item on a card."),
+                    title: artist.name ?? ""
+                ) {
+                    AudioCover(item: details ?? artist, cornerRadius: 104, symbol: "music.mic")
+                } details: {
+                    if case .loaded(let albums) = albums, !albums.isEmpty {
+                        Text(
+                            String(
+                                localized: "\(albums.count) albums", bundle: .module, comment: "Number of albums in a list.")
+                        )
+                        .foregroundStyle(.secondary)
+                    }
+                } buttons: {
+                    HStack(spacing: 20) {
+                        Button {
+                            Task { await shuffle() }
+                        } label: {
+                            Image(systemName: "play.fill")
+                                .font(.title2.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 56, height: 56)
+                                .background(.tint, in: .circle)
+                                .contentShape(.circle)
+                        }
+                        .pointerLift()
+                        .accessibilityLabel(
+                            String(localized: "Play", bundle: .module, comment: "Button that starts playback."))
+                        Button {
+                            Task { await playMix() }
+                        } label: {
+                            Label(
+                                String(localized: "Mix", bundle: .module, comment: "Button that plays a mix."),
+                                systemImage: "dot.radiowaves.left.and.right"
+                            )
+                            .macChip()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            #else
             VStack(alignment: .leading, spacing: 12) {
                 AudioCover(item: details ?? artist, cornerRadius: 90, symbol: "music.mic")
                     .frame(width: 180)
@@ -1649,6 +1691,7 @@ import SwiftUI
                 .controlSize(.large)
             }
             .frame(maxWidth: .infinity)
+            #endif
         }
 
         @ViewBuilder private var discography: some View {

@@ -91,6 +91,11 @@ import SwiftUI
                     guard let line else { return }
                     withAnimation(.snappy) { proxy.scrollTo(line, anchor: .center) }
                 }
+                // Opened part way through a song, it starts at the line being sung.
+                .task {
+                    guard let current else { return }
+                    proxy.scrollTo(current, anchor: .center)
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(String(localized: "Lyrics", bundle: .module, comment: "Lyrics view."))

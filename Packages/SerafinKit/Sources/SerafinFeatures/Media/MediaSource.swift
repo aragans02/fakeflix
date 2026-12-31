@@ -137,8 +137,8 @@ enum LibraryShortcut: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .favourites:
             String(
-                localized: "Favorites", bundle: .module,
-                comment: "Favorites: the library filter chip, and the Library tab's row and grid.")
+                localized: "Favourites", bundle: .module,
+                comment: "Favourites: the library filter chip, and the Library tab's row and grid.")
         case .unwatched:
             String(
                 localized: "Unwatched", bundle: .module,

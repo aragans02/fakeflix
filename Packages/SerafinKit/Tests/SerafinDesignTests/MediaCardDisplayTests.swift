@@ -55,7 +55,7 @@ import Testing
         watched.isFavourite = true
         #expect(
             watched.episodeAccessibilityLabel(locale: english)
-                == "Episode 2, Gran Dillama, 3 minutes, Watched, Favorite")
+                == "Episode 2, Gran Dillama, 3 minutes, Watched, Favourite")
         #expect(movie.episodeCaption == nil)
     }
 
@@ -114,7 +114,7 @@ import Testing
         card.isFavourite = true
         #expect(
             card.accessibilityLabel(locale: english)
-                == "Gran Dillama, Caminandes, Season 1, episode 2, 3 minutes, Watched, Favorite"
+                == "Gran Dillama, Caminandes, Season 1, episode 2, 3 minutes, Watched, Favourite"
         )
     }
 

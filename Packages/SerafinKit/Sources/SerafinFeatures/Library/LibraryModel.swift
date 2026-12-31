@@ -166,7 +166,7 @@ extension LibrariesModel.Row {
         }
     }
 
-    /// The row's title: the library's own name, or what the row holds, such as "Favorites".
+    /// The row's title: the library's own name, or what the row holds, such as "Favourites".
     var title: String {
         scope?.title ?? String(localized: "Genres", bundle: .module, comment: "Genres, as a heading or a label.")
     }
