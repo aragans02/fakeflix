@@ -25,6 +25,16 @@ To update, download the newest file and install it again.
 - A media bar on Home (needs the Media Bar Enhanced plugin).
 - Requests through Seerr, and 4K and HDR labels (both need the Jellyfin Enhanced plugin).
 
+## What your server needs
+
+Films and shows work with any Jellyfin server. The media bar, requests, intro skipping, and 4K and HDR labels each need a plugin. **[How to set each one up](https://github.com/aragans02/fakeflix/blob/main/docs/SERVER.md)**
+
+Your Jellyfin sign-in goes only to your own server. Posters for titles you don't have come from TMDB, and trailers from YouTube.
+
+## Made with AI
+
+Most of the code in Fakeflix was written by AI (Anthropic's Claude), directed by [Aragan](https://github.com/aragans02), who uses the apps on their own server. It's an early version that few people have tried, so expect rough edges. Try it with a Jellyfin account that isn't an administrator first.
+
 ## Build it yourself
 
 `bash build.sh --public` makes the same `Fakeflix.wgt` as the download. It only needs Python 3.
