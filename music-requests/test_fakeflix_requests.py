@@ -105,6 +105,17 @@ class Rounds(unittest.TestCase):
         servers = Servers([{**self.song, 'kind': 'album'}], [album('Song (Bootlegs)', 'Band'), album('Song', 'Band')])
         self.assertEqual(servers.run()['r.X.0'], 'requested:Song')
 
+    def test_searches_even_when_monitoring_fails(self):
+        servers = Servers([self.song], [album('Song', 'Band', 'Single')])
+        real = servers.http
+        def failing(url, *rest, **more):
+            if url.endswith('/album/monitor'):
+                raise Refused(500, '')
+            return real(url, *rest, **more)
+        servers.http = failing
+        servers.run()
+        self.assertEqual(servers.searched, [1])
+
     def test_a_dry_run_changes_nothing(self):
         servers = Servers([self.song], [album('Song', 'Band', 'Single')])
         servers.run(dry_run=True)
