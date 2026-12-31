@@ -24,6 +24,8 @@ public struct HeroHeader: View {
     private let badges: [String]
     private let nextEpisode: MediaCard?
     private let artworkID: String?
+    private let ratings: AnyView?
+    private let actions: AnyView?
     private let artworkAnchor: Alignment
     @State private var playCount = 0
     /// How much of Home's hero fade still shows, from 1 as the screen zooms in from the hero to 0 once it has.
@@ -50,6 +52,8 @@ public struct HeroHeader: View {
     ///     stays the same picture.
     ///   - artworkAnchor: Which part of the artwork stays in view when it's cropped to fill the header: the top for a
     ///     poster, whose title and faces sit high, otherwise the centre.
+    ///   - ratings: What goes under the metadata line, such as the title's scores.
+    ///   - actions: Buttons beside the play pill.
     ///   - play: Called when the play pill is tapped.
     public init(
         card: MediaCard,
@@ -63,8 +67,12 @@ public struct HeroHeader: View {
         nextEpisode: MediaCard? = nil,
         artworkID: String? = nil,
         artworkAnchor: Alignment = .center,
+        ratings: AnyView? = nil,
+        actions: AnyView? = nil,
         play: @escaping () -> Void
     ) {
+        self.ratings = ratings
+        self.actions = actions
         self.card = card
         self.backdrop = backdrop
         self.logo = logo
@@ -110,8 +118,11 @@ public struct HeroHeader: View {
                             .transition(.opacity)
                     }
                     .fadesBeforeTopSafeArea(safeAreaTop)
-                    pill
-                        .fadesBeforeTopSafeArea(safeAreaTop)
+                    HStack(spacing: Spacing.small) {
+                        pill
+                        actions
+                    }
+                    .fadesBeforeTopSafeArea(safeAreaTop)
                 }
                 .padding(.horizontal, max(Spacing.large, Spacing.page))
                 .padding(.bottom, Spacing.xLarge + Spacing.large)
@@ -136,6 +147,7 @@ public struct HeroHeader: View {
     private var details: some View {
         VStack(alignment: Self.side, spacing: Spacing.xSmall) {
             HeroMetadata(card: card)
+            ratings
             if let nextEpisode, let code = nextEpisode.episodeCode {
                 Text(
                     String(

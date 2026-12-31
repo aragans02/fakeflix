@@ -57,6 +57,14 @@ struct SerafinApp: App {
         // Another account has another library, and the lock takes the titles away.
         .onChange(of: session.account) { SerafinShortcuts.updateAppShortcutParameters() }
         .onChange(of: lock.isEnabled) { SerafinShortcuts.updateAppShortcutParameters() }
+        #if targetEnvironment(macCatalyst)
+            WindowGroup(id: MacSettingsWindow.id, for: String.self) { _ in
+                MacSettingsWindow()
+                    .environment(session)
+                    .environment(lock)
+            }
+            .defaultSize(width: 860, height: 640)
+        #endif
     }
 
     /// Asks the system for a background refresh in a few hours' time.

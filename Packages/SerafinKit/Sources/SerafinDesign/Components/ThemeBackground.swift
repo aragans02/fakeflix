@@ -1,10 +1,16 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The colour under the theme's wash: the page's own, or a panel's.
+    @Entry public var themeBase = Color.background
+}
+
 /// A page background with a faint wash of the theme colour from the top, when Settings asks for one.
 public struct ThemeBackground: View {
     @Environment(\.accent) private var accent
     @Environment(\.themeBackgrounds) private var isOn
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.themeBase) private var base
 
     public init() {}
 
@@ -13,7 +19,7 @@ public struct ThemeBackground: View {
 
     public var body: some View {
         ZStack {
-            Color.background
+            base
             if isOn {
                 LinearGradient(
                     stops: [
@@ -32,12 +38,13 @@ public struct ThemeTopColour: View {
     @Environment(\.accent) private var accent
     @Environment(\.themeBackgrounds) private var isOn
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.themeBase) private var base
 
     public init() {}
 
     public var body: some View {
         ZStack {
-            Color.background
+            base
             if isOn { accent.opacity(scheme == .dark ? 0.26 : 0.17) }
         }
         .ignoresSafeArea(edges: .top)

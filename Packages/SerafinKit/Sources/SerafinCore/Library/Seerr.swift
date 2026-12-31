@@ -259,16 +259,26 @@ public struct MediaBarSettings: Decodable, Sendable {
     public var interval: Duration
     /// Whether it features titles already watched.
     public var includesWatched: Bool
+    /// Whether a title's trailer plays in the bar.
+    public var playsTrailers: Bool
+    /// Whether a trailer plays to its end before the next title.
+    public var waitsForTrailers: Bool
 
     /// What Fakeflix does on a server without the plugin.
     public static let standard = MediaBarSettings(
-        isEnabled: true, limit: 12, interval: .seconds(8), includesWatched: false)
+        isEnabled: true, limit: 12, interval: .seconds(8), includesWatched: false, playsTrailers: true,
+        waitsForTrailers: true)
 
-    private init(isEnabled: Bool, limit: Int, interval: Duration, includesWatched: Bool) {
+    private init(
+        isEnabled: Bool, limit: Int, interval: Duration, includesWatched: Bool, playsTrailers: Bool,
+        waitsForTrailers: Bool
+    ) {
         self.isEnabled = isEnabled
         self.limit = limit
         self.interval = interval
         self.includesWatched = includesWatched
+        self.playsTrailers = playsTrailers
+        self.waitsForTrailers = waitsForTrailers
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -276,6 +286,8 @@ public struct MediaBarSettings: Decodable, Sendable {
         case limit = "MaxItems"
         case interval = "ShuffleInterval"
         case includesWatched = "IncludeWatchedContent"
+        case playsTrailers = "EnableVideoBackdrop"
+        case waitsForTrailers = "WaitForTrailerToEnd"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -286,6 +298,8 @@ public struct MediaBarSettings: Decodable, Sendable {
         let milliseconds = (try? values.decode(Int.self, forKey: .interval)) ?? 8000
         interval = .milliseconds(min(max(milliseconds, 4000), 60_000))
         includesWatched = (try? values.decode(Bool.self, forKey: .includesWatched)) ?? standard.includesWatched
+        playsTrailers = (try? values.decode(Bool.self, forKey: .playsTrailers)) ?? standard.playsTrailers
+        waitsForTrailers = (try? values.decode(Bool.self, forKey: .waitsForTrailers)) ?? standard.waitsForTrailers
     }
 }
 

@@ -391,6 +391,15 @@ import SwiftUI
         @State private var showsJam = false
         private let jam = Jam.shared
 
+        /// The lists with a chip. The Mac has the others in the library beside the page.
+        private static var sections: [MusicSection] {
+            #if targetEnvironment(macCatalyst)
+                [.songs, .genres, .downloaded]
+            #else
+                MusicSection.chips
+            #endif
+        }
+
         var body: some View {
             HStack(spacing: 6) {
                 #if !targetEnvironment(macCatalyst)
@@ -415,7 +424,7 @@ import SwiftUI
                                 title: String(localized: "Search", bundle: .module, comment: "Chip opening music search."),
                                 symbol: "magnifyingglass")
                         }
-                        ForEach(MusicSection.chips, id: \.self) { section in
+                        ForEach(Self.sections, id: \.self) { section in
                             AudioLink(AudioRoute.musicSection(section)) {
                                 ChipLabel(title: section.title)
                             }
@@ -425,13 +434,16 @@ import SwiftUI
                                 title: String(localized: "Import", bundle: .module, comment: "Chip opening playlist import."),
                                 symbol: "square.and.arrow.down")
                         }
-                        Button {
-                            showsTheme = true
-                        } label: {
-                            ChipLabel(
-                                title: String(localized: "Theme", bundle: .module, comment: "Chip opening the theme colour."),
-                                symbol: "paintpalette")
-                        }
+                        #if !targetEnvironment(macCatalyst)
+                            // Settings has it on the Mac.
+                            Button {
+                                showsTheme = true
+                            } label: {
+                                ChipLabel(
+                                    title: String(localized: "Theme", bundle: .module, comment: "Chip opening the theme colour."),
+                                    symbol: "paintpalette")
+                            }
+                        #endif
                         if views.count > 1 {
                             Menu {
                                 Picker(selection: $viewID) {
@@ -450,7 +462,11 @@ import SwiftUI
                 }
                 .scrollIndicators(.hidden)
             }
-            .padding(.leading, Spacing.page - 8)
+            #if targetEnvironment(macCatalyst)
+                .padding(.leading, Spacing.panel)
+            #else
+                .padding(.leading, 8)
+            #endif
             .padding(.vertical, 2)
             .background { ThemeTopColour() }
             .sheet(isPresented: $showsJam) { JamView() }
@@ -479,6 +495,10 @@ import SwiftUI
                 if let symbol { Image(systemName: symbol).font(.subheadline.weight(.semibold)) }
                 Text(title).font(.subheadline.weight(.medium))
             }
+            #if targetEnvironment(macCatalyst)
+                .macChip(isSelected: isSelected)
+                .frame(minHeight: 48)
+            #else
             .padding(.horizontal, 15)
             .padding(.vertical, 8)
             .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
@@ -487,6 +507,7 @@ import SwiftUI
             // The chip looks the same size, but takes taps over the full 44 points.
             .frame(minHeight: 44)
             .contentShape(.rect)
+            #endif
         }
     }
 
@@ -504,7 +525,7 @@ import SwiftUI
                 VStack(alignment: .leading, spacing: 32) {
                     if let offlineNotice {
                         OfflineChip(title: offlineNotice, retry: retry)
-                            .padding(.horizontal, Spacing.page)
+                            .padding(.horizontal, Spacing.panel)
                             .padding(.bottom, -16)
                     }
                     QuickGrid()
@@ -611,6 +632,14 @@ import SwiftUI
             return Array(tiles.prefix(tiles.count - tiles.count % 2))
         }
 
+        private static var tileFont: Font {
+            #if targetEnvironment(macCatalyst)
+                .system(size: 14, weight: .semibold)
+            #else
+                .footnote.bold()
+            #endif
+        }
+
         /// Two columns on a phone, and four on the Mac, so the eight tiles fill both rows.
         private static var columns: [GridItem] {
             #if targetEnvironment(macCatalyst)
@@ -629,7 +658,7 @@ import SwiftUI
                             HStack(spacing: 10) {
                                 tile.cover.frame(width: 56, height: 56).clipped()
                                 Text(tile.title)
-                                    .font(.footnote.bold())
+                                    .font(Self.tileFont)
                                     .foregroundStyle(.primary)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.leading)
@@ -645,7 +674,7 @@ import SwiftUI
                         .accessibilityLabel(tile.title)
                     }
                 }
-                .padding(.horizontal, Spacing.page)
+                .padding(.horizontal, Spacing.panel)
             }
         }
     }
@@ -660,11 +689,11 @@ import SwiftUI
             VStack(alignment: .leading, spacing: 14) {
                 heading
                     .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, Spacing.page)
+                    .padding(.horizontal, Spacing.panel)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 14) { cards }
                         .buttonStyle(.plain)
-                        .padding(.horizontal, Spacing.page)
+                        .padding(.horizontal, Spacing.panel)
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
@@ -676,7 +705,7 @@ import SwiftUI
                 AudioLink(AudioRoute.musicSection(all)) {
                     HStack(spacing: Spacing.xxSmall) {
                         Text(title)
-                            .font(.title2.bold())
+                            .typography(.title)
                         Image(systemName: "chevron.right")
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -687,9 +716,27 @@ import SwiftUI
                 .buttonStyle(.plain)
             } else {
                 Text(title)
-                    .font(.title2.bold())
+                    .typography(.title)
             }
         }
+    }
+
+    /// A small card's title.
+    private var cardName: Font {
+        #if targetEnvironment(macCatalyst)
+            .system(size: 14, weight: .semibold)
+        #else
+            .subheadline.bold()
+        #endif
+    }
+
+    /// The small text under a card. The Mac's footnote is too small to read there.
+    private var cardCaption: Font {
+        #if targetEnvironment(macCatalyst)
+            .system(size: 13)
+        #else
+            .footnote
+        #endif
     }
 
     /// A big square cover with a description under it.
@@ -703,7 +750,7 @@ import SwiftUI
                     .frame(width: 168, height: 168)
                     .clipShape(.rect(cornerRadius: 8, style: .continuous))
                 Text(subtitle)
-                    .font(.footnote)
+                    .font(cardCaption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
@@ -813,10 +860,10 @@ import SwiftUI
             VStack(alignment: .leading, spacing: 6) {
                 cover.frame(width: 136, height: 136)
                 Text(title)
-                    .font(.subheadline.bold())
+                    .font(cardName)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.footnote)
+                    .font(cardCaption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -981,7 +1028,7 @@ import SwiftUI
                         .shadow(color: .black.opacity(0.3), radius: 20, y: 10)
                         .frame(maxWidth: .infinity)
                     Text(mix.title)
-                        .font(.title2.bold())
+                        .typography(.title)
                     Text(mix.subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)

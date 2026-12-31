@@ -10,6 +10,8 @@
         case library(MediaLibrary)
         case collections
         case favourites
+        /// The Music page's playlists.
+        case playlists
     }
 
     /// Opens a page from inside another, as Home's library tiles do.
@@ -32,6 +34,7 @@
             case .music: .tab(.music)
             case .books: .tab(.books)
             case .boxsets: .collections
+            case .playlists: .playlists
             case .livetv: .tab(.liveTV)
             default: MediaLibrary(view: self).map(MacPage.library) ?? .tab(.server)
             }
@@ -52,6 +55,7 @@
         @State private var libraries: [BaseItemDto] = []
         @State private var hasLiveTV = false
         @Environment(AppSession.self) private var session
+        @Environment(\.openWindow) private var openWindow
 
         private var page: MacPage { shelf ?? .tab(selection) }
 
@@ -75,8 +79,6 @@
                 .zIndex(2)
             }
             .background(Color.background)
-            // Black whatever the Mac's appearance, as Fakeflix for TV is.
-            .preferredColorScheme(.dark)
             .environment(\.openMacPage, OpenMacPageAction { open($0) })
             .environment(\.macLibraries, libraries)
             .onChange(of: page, initial: true) { _, page in
@@ -88,7 +90,14 @@
             .onChange(of: paths) { shelf = nil }
             .task(id: session.account?.key) { await load() }
             .background { MacWindowSetup() }
+            .environment(
+                \.showSettings,
+                ShowSettingsAction { openWindow(id: MacSettingsWindow.id, value: MacSettingsWindow.only) }
+            )
             .onAppear {
+                MacMenuBar.shared.showSettings = {
+                    openWindow(id: MacSettingsWindow.id, value: MacSettingsWindow.only)
+                }
                 MacMenuBar.shared.open = { open($0) }
                 MacMenuBar.shared.goBack = { goBack() }
                 MacMenuBar.shared.openDownloads = { openDownloads() }
@@ -96,6 +105,7 @@
             .onDisappear { MacMenuBar.shared.clear() }
             .onChange(of: libraries, initial: true) { MacMenuBar.shared.libraries = libraries }
             .onChange(of: hasLiveTV, initial: true) { MacMenuBar.shared.hasLiveTV = hasLiveTV }
+            .onChange(of: page, initial: true) { MacMenuBar.shared.page = page }
             .onChange(of: canGoBack, initial: true) { MacMenuBar.shared.canGoBack = canGoBack }
         }
 
@@ -123,7 +133,10 @@
 
         /// Opens a page, or goes back to the first screen of the one already showing.
         private func open(_ page: MacPage) {
-            if case .tab(let tab) = page {
+            if page == .playlists {
+                open(.tab(.music))
+                AudioNavigator.shared.open(.musicSection(.playlists))
+            } else if case .tab(let tab) = page {
                 if self.page == page { paths[tab] = [] }
                 shelf = nil
                 selection = tab
@@ -139,16 +152,17 @@
             case .library(let library): TabStack(path: path(of: page)) { LibraryView(scope: .library(library)) }
             case .collections: TabStack(path: path(of: page)) { LibraryView(scope: .collections) }
             case .favourites: TabStack(path: path(of: page)) { LibraryView(scope: .shortcut(.favourites)) }
+            case .playlists: EmptyView()
             case .tab(let tab):
                 switch tab {
                 case .home: TabStack(path: $paths.home) { HomeView() }
                 case .library: TabStack(path: $paths.library) { LibrariesView().themeBackground() }
-                case .music: MusicTab()
+                case .music: MacMusicPage()
                 case .books: BooksTab()
                 case .search: TabStack(path: $paths.search) { SearchView().themeBackground() }
                 case .liveTV: LiveTVTab()
                 case .syncPlay: SyncPlayTab()
-                case .server: ServerTab()
+                case .server: MacServerPage()
                 }
             }
         }
@@ -233,7 +247,7 @@
                         .font(.system(size: 14, weight: .medium))
                     if showsName { Text(entry.name).font(.system(size: 14, weight: .medium)) }
                 }
-                .foregroundStyle(isShowing ? Color.black : Color.primary)
+                .foregroundStyle(isShowing ? Color.background : Color.primary)
                 .padding(.horizontal, Spacing.small)
                 .frame(height: 34)
                 .contentShape(.capsule)
@@ -248,9 +262,9 @@
 
         @ViewBuilder private func mark(_ marked: MacPage) -> some View {
             if marked == page {
-                Capsule().fill(.white).matchedGeometryEffect(id: "page", in: marker)
+                Capsule().fill(.primary).matchedGeometryEffect(id: "page", in: marker)
             } else if marked == hovered {
-                Capsule().fill(.white.opacity(0.2)).transition(.opacity)
+                Capsule().fill(.primary.opacity(0.15)).transition(.opacity)
             }
         }
 
@@ -303,7 +317,7 @@
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(isUnderMore ? Color.black : Color.primary)
+                    .foregroundStyle(isUnderMore ? Color.background : Color.primary)
                     .frame(width: 38, height: 34)
                     .contentShape(.capsule)
             }
@@ -311,9 +325,9 @@
             .menuIndicator(.hidden)
             .background {
                 if isUnderMore {
-                    Capsule().fill(.white)
+                    Capsule().fill(.primary)
                 } else if isOverMore {
-                    Capsule().fill(.white.opacity(0.2))
+                    Capsule().fill(.primary.opacity(0.15))
                 }
             }
             .onHover { isOverMore = $0 }

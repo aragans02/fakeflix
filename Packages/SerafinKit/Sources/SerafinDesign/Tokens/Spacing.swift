@@ -17,7 +17,11 @@ public enum Spacing {
     /// The space between a page's content and the window's sides: roomier on the Mac, where windows are wide.
     #if targetEnvironment(macCatalyst)
         public static let page: CGFloat = 56
+        /// The same inside a panel, such as the Mac's music.
+        public static let panel: CGFloat = 32
     #else
         public static let page: CGFloat = 16
+        /// The same inside a panel, such as the Mac's music.
+        public static let panel: CGFloat = 16
     #endif
 }

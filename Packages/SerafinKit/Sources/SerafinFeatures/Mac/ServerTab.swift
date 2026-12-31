@@ -5,64 +5,35 @@
     import SwiftUI
     import WebKit
 
-    /// The server's own pages: its dashboard for administrators, and its full web app for anything Fakeflix has no
-    /// screen for, such as photos and e-books.
+    /// The server's own pages: its dashboard for administrators, for the settings Fakeflix has no screen for, and its
+    /// web app for everyone else.
     ///
-    /// The pages get a sign-in of their own, made with Quick Connect when the tab opens and ended when it closes, so
-    /// they never see the app's token and signing out in them doesn't sign the app out. It's kept in memory only.
-    struct ServerTab: View {
-        private enum Page: String, Hashable { case dashboard, web }
-        private enum Phase { case loading, ready(WebSession), failed(UserMessage) }
-
+    /// The pages get a sign-in of their own, made with Quick Connect when they open and ended when they close, so they
+    /// never see the app's token and signing out in them doesn't sign the app out. It's kept in memory only.
+    struct ServerWebPages: View {
+        let isAdministrator: Bool
         @Environment(AppSession.self) private var session
-        @State private var page = Page.web
-        @State private var isAdministrator = false
         @State private var phase = Phase.loading
 
+        private enum Phase { case loading, ready(WebSession), failed(UserMessage) }
+
         var body: some View {
-            NavigationStack {
-                content
-                    .navigationTitle(session.account?.server.name ?? "")
-                    .navigationBarTitleDisplayMode(.inline)
-                    // Over the page rather than in the toolbar, whose middle a Mac window doesn't show.
-                    .safeAreaInset(edge: .top) {
-                        if isAdministrator {
-                            Picker(selection: $page) {
-                                Text("Dashboard", bundle: .module, comment: "The server's admin pages.")
-                                    .tag(Page.dashboard)
-                                Text("Web App", bundle: .module, comment: "The server's own web app.")
-                                    .tag(Page.web)
-                            } label: {
-                                EmptyView()
-                            }
-                            .pickerStyle(.segmented)
-                            .fixedSize()
-                            .padding(.vertical, Spacing.small)
-                        }
-                    }
-                    .profileToolbar()
-                    .hidesBarInBackground()
+            Group {
+                switch phase {
+                case .loading:
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .failed(let message):
+                    FailureState(message: message) { Task { await open() } }
+                case .ready(let web):
+                    WebPages(web: web, path: isAdministrator ? "/dashboard" : "/home")
+                }
             }
             .task(id: session.account?.key) { await open() }
-        }
-
-        @ViewBuilder private var content: some View {
-            switch phase {
-            case .loading:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .failed(let message):
-                FailureState(message: message) { Task { await open() } }
-            case .ready(let web):
-                WebPages(web: web, path: page == .dashboard ? "/dashboard" : "/home")
-                    .ignoresSafeArea(edges: .bottom)
-            }
         }
 
         private func open() async {
             phase = .loading
             guard let client = session.client, let account = session.account else { return }
-            isAdministrator = (try? await session.library?.isAdministrator()) ?? false
-            page = isAdministrator ? .dashboard : .web
             do {
                 phase = .ready(try await WebSession.open(for: account, client: client))
             } catch {

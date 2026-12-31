@@ -200,7 +200,9 @@ private struct DetailContent: View {
                     badges: model.badges,
                     nextEpisode: isSeries ? model.playable?.card : nil,
                     artworkID: model.seasonArtwork?.seasonID ?? details.item.id,
-                    artworkAnchor: model.seasonArtwork?.isPoster == true ? .top : .center
+                    artworkAnchor: model.seasonArtwork?.isPoster == true ? .top : .center,
+                    ratings: heroRatings,
+                    actions: heroActions
                 ) {
                     playback.play(playable, zoomSource: pillZoom)
                 }
@@ -211,6 +213,24 @@ private struct DetailContent: View {
         } action: {
             heroSize = $0
         }
+    }
+
+    /// The title's scores and when it would end, which the Mac's wide header has room for.
+    private var heroRatings: AnyView? {
+        #if targetEnvironment(macCatalyst)
+            AnyView(MacHeroRatings(item: details.item))
+        #else
+            nil
+        #endif
+    }
+
+    /// The Mac's buttons beside Play, which other devices have in the bar.
+    private var heroActions: AnyView? {
+        #if targetEnvironment(macCatalyst)
+            AnyView(MacHeroActions(item: details.item))
+        #else
+            nil
+        #endif
     }
 
     /// What the hero's Play starts: the item, or for a show its episode.
@@ -585,7 +605,9 @@ private struct DetailToolbar: ToolbarContent {
     @Environment(DownloadCenter.self) private var downloads: DownloadCenter?
 
     var body: some ToolbarContent {
-        markButtons
+        #if !targetEnvironment(macCatalyst)
+            markButtons
+        #endif
         downloadButton
         if offersUnwatched || offersRefresh || shareURL != nil {
             moreMenu

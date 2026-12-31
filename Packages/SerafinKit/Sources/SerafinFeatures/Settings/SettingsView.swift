@@ -211,14 +211,19 @@ private struct PlaybackSection: View {
                 Text(SkipSegmentsView.title)
             }
             Picker(
-                String(localized: "Quality at Home", bundle: .module, comment: "Settings row: streaming cap when the server is reached at home."),
+                String(
+                    localized: "Quality at Home", bundle: .module,
+                    comment: "Settings row: streaming cap when the server is reached at home."),
                 selection: $wifiQuality
             ) {
                 ForEach(PlaybackQuality.allCases) { Text($0.title).tag($0) }
             }
             .rebuiltForAccent()
             Picker(
-                String(localized: "Quality Away from Home", bundle: .module, comment: "Settings row: streaming cap on mobile data or when the server is reached over the internet."),
+                String(
+                    localized: "Quality Away from Home", bundle: .module,
+                    comment:
+                        "Settings row: streaming cap on mobile data or when the server is reached over the internet."),
                 selection: $cellularQuality
             ) {
                 ForEach(PlaybackQuality.allCases) { Text($0.title).tag($0) }
@@ -536,9 +541,18 @@ private struct DownloadsSection: View {
 
     var body: some View {
         Section {
-            NavigationLink(value: Route.downloads) {
-                LabeledContent(DownloadsView.title, value: DownloadRow.size(downloads.usedBytes))
-            }
+            #if targetEnvironment(macCatalyst)
+                // Settings has a window of its own there, and the downloads belong to the main one.
+                Button {
+                    MacMenuBar.shared.openDownloads()
+                } label: {
+                    LabeledContent(DownloadsView.title, value: DownloadRow.size(downloads.usedBytes))
+                }
+            #else
+                NavigationLink(value: Route.downloads) {
+                    LabeledContent(DownloadsView.title, value: DownloadRow.size(downloads.usedBytes))
+                }
+            #endif
             Picker(
                 String(
                     localized: "Download Quality", bundle: .module,
@@ -667,9 +681,10 @@ private struct MusicSettingsSection: View {
                     Text(
                         String(
                             localized: "Songs fade into each other. Off, they still play back to back with no gap.",
-                            bundle: .module, comment: "Explanation under the crossfade setting."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                            bundle: .module, comment: "Explanation under the crossfade setting.")
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
             Toggle(isOn: $djVoice) {
@@ -678,9 +693,10 @@ private struct MusicSettingsSection: View {
                     Text(
                         String(
                             localized: "The DJ introduces each set of songs. Off, it just plays them.", bundle: .module,
-                            comment: "Explanation under the DJ voice toggle."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                            comment: "Explanation under the DJ voice toggle.")
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
             #if os(iOS)
@@ -688,7 +704,8 @@ private struct MusicSettingsSection: View {
                     EqualiserView()
                 } label: {
                     LabeledContent(
-                        String(localized: "Equaliser", bundle: .module, comment: "Settings row that opens the equaliser."),
+                        String(
+                            localized: "Equaliser", bundle: .module, comment: "Settings row that opens the equaliser."),
                         value: Equaliser.shared.isOn
                             ? (Equaliser.shared.preset?.title
                                 ?? String(localized: "Custom", bundle: .module, comment: "Equaliser set by hand."))
@@ -699,7 +716,8 @@ private struct MusicSettingsSection: View {
                         DJVoicePicker()
                     } label: {
                         LabeledContent(
-                            String(localized: "DJ's Voice", bundle: .module, comment: "Setting: which voice the DJ uses."),
+                            String(
+                                localized: "DJ's Voice", bundle: .module, comment: "Setting: which voice the DJ uses."),
                             value: DJVoices.chosen?.name ?? "")
                     }
                 }
@@ -721,7 +739,8 @@ private struct MusicSettingsSection: View {
                     Section {
                         Label(
                             String(
-                                localized: "Only basic voices are on this iPhone, which sound robotic. For a natural voice, download a Premium or Enhanced English (UK) voice, then choose it here.",
+                                localized:
+                                    "Only basic voices are on this iPhone, which sound robotic. For a natural voice, download a Premium or Enhanced English (UK) voice, then choose it here.",
                                 bundle: .module, comment: "Advice when no natural voice is installed."),
                             systemImage: "waveform.badge.exclamationmark")
                     }
@@ -751,13 +770,15 @@ private struct MusicSettingsSection: View {
                                 Image(systemName: "play.circle")
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel(String(localized: "Preview", bundle: .module, comment: "Plays a sample of a voice."))
+                            .accessibilityLabel(
+                                String(localized: "Preview", bundle: .module, comment: "Plays a sample of a voice."))
                         }
                     }
                 } footer: {
                     Text(
                         String(
-                            localized: "More voices: iOS Settings › Accessibility › Spoken Content › Voices › English. Premium voices sound the most natural. New ones show here once downloaded.",
+                            localized:
+                                "More voices: iOS Settings › Accessibility › Spoken Content › Voices › English. Premium voices sound the most natural. New ones show here once downloaded.",
                             bundle: .module, comment: "Where to download more voices."))
                 }
             }
@@ -780,7 +801,10 @@ private struct BooksSection: View {
 
     var body: some View {
         Section {
-            Picker(String(localized: "Skip Back", bundle: .module, comment: "Setting: how far Back goes."), selection: $skipBack) {
+            Picker(
+                String(localized: "Skip Back", bundle: .module, comment: "Setting: how far Back goes."),
+                selection: $skipBack
+            ) {
                 ForEach(BookPreferences.skipChoices, id: \.self) { Text(seconds($0)).tag($0) }
             }
             Picker(
@@ -802,9 +826,10 @@ private struct BooksSection: View {
                     Text(
                         String(
                             localized: "The scrubber spans the whole book instead of the chapter.", bundle: .module,
-                            comment: "Explanation under the whole-book scrubber toggle."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                            comment: "Explanation under the whole-book scrubber toggle.")
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
             Toggle(isOn: $keepAwake) {
@@ -813,9 +838,10 @@ private struct BooksSection: View {
                     Text(
                         String(
                             localized: "The screen doesn't lock while a book plays.", bundle: .module,
-                            comment: "Explanation under the keep screen on toggle."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                            comment: "Explanation under the keep screen on toggle.")
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
             }
         }
@@ -874,14 +900,22 @@ private struct AudioDownloadsSection: View {
                 String(localized: "Downloaded Music and Books", bundle: .module, comment: "Settings row."),
                 value: downloads.usedBytes.formatted(.byteCount(style: .file)))
             if !downloads.saved.isEmpty {
-                Button(String(localized: "Delete All Music and Book Downloads", bundle: .module, comment: "Button."), role: .destructive) {
+                Button(
+                    String(localized: "Delete All Music and Book Downloads", bundle: .module, comment: "Button."),
+                    role: .destructive
+                ) {
                     confirming = true
                 }
                 .confirmationDialog(
-                    String(localized: "Delete every downloaded song and book?", bundle: .module, comment: "Confirmation title."),
+                    String(
+                        localized: "Delete every downloaded song and book?", bundle: .module,
+                        comment: "Confirmation title."),
                     isPresented: $confirming, titleVisibility: .visible
                 ) {
-                    Button(String(localized: "Delete All", bundle: .module, comment: "Confirmation button."), role: .destructive) {
+                    Button(
+                        String(localized: "Delete All", bundle: .module, comment: "Confirmation button."),
+                        role: .destructive
+                    ) {
                         downloads.deleteAll()
                     }
                 }
@@ -894,3 +928,32 @@ private struct AudioDownloadsSection: View {
         }
     }
 }
+
+#if targetEnvironment(macCatalyst)
+    /// One page of the Mac's Settings window, made of the same sections as Settings on iPhone and iPad.
+    struct MacSettingsPage: View {
+        let pane: MacSettingsPane
+
+        var body: some View {
+            switch pane {
+            case .video: SettingsPageView(page: .video).formStyle(.grouped)
+            case .music: SettingsPageView(page: .music).formStyle(.grouped)
+            case .books: SettingsPageView(page: .books).formStyle(.grouped)
+            case .downloads: SettingsPageView(page: .downloads).formStyle(.grouped)
+            case .data: SettingsPageView(page: .data).formStyle(.grouped)
+            case .general, .accounts, .privacy, .about:
+                Form {
+                    switch pane {
+                    case .general: MacGeneralSettings()
+                    case .accounts: AccountsSection()
+                    case .privacy: LockSection()
+                    default: AboutSection()
+                    }
+                }
+                .formStyle(.grouped)
+                .readableWidth()
+                .navigationTitle(pane.title)
+            }
+        }
+    }
+#endif

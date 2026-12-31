@@ -14,16 +14,18 @@
         let symbol: String
         var id: MacPage { page }
 
-        /// The server's libraries, what's watched most first, then favourites and live TV.
+        /// The server's libraries, what's watched most first, then live TV.
         static func all(libraries: [BaseItemDto], hasLiveTV: Bool) -> [MacPageEntry] {
             var seen: Set<MacPage> = []
             var entries = libraries.compactMap { library -> MacPageEntry? in
                 let page = library.macPage
-                guard page != .tab(.server), page != .tab(.liveTV), seen.insert(page).inserted else { return nil }
+                // Collections and playlists have a tile on Home, and live TV an entry of its own.
+                guard ![.tab(.server), .tab(.liveTV), .collections, .playlists].contains(page),
+                    seen.insert(page).inserted
+                else { return nil }
                 return MacPageEntry(page: page, name: library.name ?? "", symbol: symbol(of: library.collectionType))
             }
             entries.sort { rank($0.page) < rank($1.page) }
-            entries.append(MacPageEntry(page: .favourites, name: LibraryShortcut.favourites.title, symbol: "heart"))
             if hasLiveTV {
                 entries.append(
                     MacPageEntry(
@@ -37,20 +39,22 @@
         private static func rank(_ page: MacPage) -> Int {
             switch page {
             case .library(let library): library.kind.homeOrder
-            case .collections: 3
             case .tab(.music): 4
             case .tab(.books): 5
             default: 6
             }
         }
 
-        private static func symbol(of kind: CollectionType?) -> String {
+        static func symbol(of kind: CollectionType?) -> String {
             switch kind {
             case .movies: "film"
             case .tvshows: "tv"
             case .music: "music.note"
             case .books: "headphones"
             case .boxsets: "rectangle.stack"
+            case .playlists: "music.note.list"
+            case .livetv: "play.tv"
+            case .homevideos, .photos: "photo.on.rectangle"
             default: "square.stack"
             }
         }
@@ -63,6 +67,8 @@
         var libraries: [BaseItemDto] = []
         var hasLiveTV = false
         var canGoBack = false
+        /// The page showing.
+        var page = MacPage.tab(.home)
         /// Opens a page, or nil while no one is signed in.
         var open: ((MacPage) -> Void)?
         @ObservationIgnored var goBack: () -> Void = {}

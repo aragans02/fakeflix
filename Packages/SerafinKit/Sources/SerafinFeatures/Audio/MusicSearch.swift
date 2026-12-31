@@ -274,7 +274,7 @@ import SwiftUI
                 }
                 .buttonStyle(.glass)
             }
-            .padding(.horizontal, Spacing.page)
+            .padding(.horizontal, Spacing.panel)
             .padding(.vertical, 8)
         }
 
@@ -796,7 +796,7 @@ import SwiftUI
                                 .buttonStyle(.plain)
                             }
                         }
-                        .padding(.horizontal, Spacing.page)
+                        .padding(.horizontal, Spacing.panel)
                     }
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)

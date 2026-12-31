@@ -127,7 +127,8 @@ targets:
         NSFaceIDUsageDescription: Fakeflix uses Touch ID to unlock when you turn on its lock in Settings.
         NSLocalNetworkUsageDescription: Fakeflix looks for Jellyfin servers on your network.
         UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
+          # Settings opens in a window of its own.
+          UIApplicationSupportsMultipleScenes: true
         UIBackgroundModes:
           - audio
         UILaunchScreen: {}

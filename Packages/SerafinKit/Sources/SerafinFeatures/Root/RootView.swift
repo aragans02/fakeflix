@@ -56,6 +56,9 @@ public struct RootView: View {
         .environment(\.accent, accent.color)
         .environment(\.themeEverywhere, themeEverywhere)
         .environment(\.themeBackgrounds, themeBackgrounds)
+        #if targetEnvironment(macCatalyst)
+            .modifier(MacAppearanceStyle())
+        #endif
         // No scroll bar anywhere, in any direction. Sheets don't take this from here, so each sets it too.
         .scrollIndicators(.never)
         .modifier(AddressCheck())
@@ -419,11 +422,7 @@ private struct TabShortcuts: View {
     var body: some View {
         #if targetEnvironment(macCatalyst)
             // The menu bar has these, apart from the player's.
-            Color.clear.onAppear {
-                MacMenuBar.shared.showSettings = { [showsSettings = $showsSettings] in
-                    showsSettings.wrappedValue = true
-                }
-            }
+            EmptyView()
         #else
             if !playback.isPlayerPresented {
                 buttons
@@ -671,12 +670,9 @@ private struct AudioChrome: ViewModifier {
         #if os(iOS)
             content
                 #if targetEnvironment(macCatalyst)
-                    .safeAreaInset(edge: .bottom) {
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
                         if let audio, audio.isActive {
-                            AudioMiniPlayer(audio: audio, showsPlayer: $showsPlayer)
-                            .frame(maxWidth: 560)
-                            .glassEffect(.regular, in: .capsule)
-                            .padding(.bottom, Spacing.small)
+                            MacAudioBar(audio: audio, showsPlayer: $showsPlayer)
                         }
                     }
                 #else

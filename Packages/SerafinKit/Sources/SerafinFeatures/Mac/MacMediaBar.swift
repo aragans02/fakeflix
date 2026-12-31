@@ -33,7 +33,7 @@
             parameters.isPlayed = settings.includesWatched ? nil : false
             parameters.sortBy = [.random]
             parameters.limit = settings.limit
-            parameters.fields = [.overview, .genres]
+            parameters.fields = [.overview, .genres, .remoteTrailers]
             guard let found = try? await client.send(Paths.getItems(parameters: parameters)).value.items else { return }
             items = MediaItem.from(found)
             hasLoaded = true
@@ -54,8 +54,13 @@
     /// rated and what it's about.
     struct MacMediaBar: View {
         @State private var model = MacMediaBarModel()
-        @State private var isPointerInside = false
+        @State private var trailer = MacTrailer()
+        @State private var isOnScreen = true
         @State private var progress: CGFloat = 0
+        @AppStorage(MacTrailer.playsKey) private var playsTrailers = true
+        @AppStorage(MacTrailer.mutedKey) private var isMuted = true
+        @State private var isPaused = false
+        @Environment(\.isPageShowing) private var isPageShowing
         @Environment(AppSession.self) private var session
         @Environment(PlaybackCoordinator.self) private var playback
         @Environment(MediaActions.self) private var actions
@@ -72,8 +77,8 @@
         }
 
         private var moves: Bool {
-            !isPointerInside && !reduceMotion && !voiceOver && !playback.isPlayerPresented && scenePhase == .active
-                && model.items.count > 1
+            isOnScreen && isPageShowing && !isPaused && !reduceMotion && !voiceOver && !playback.isPlayerPresented
+                && scenePhase == .active && !model.items.isEmpty
         }
 
         var body: some View {
@@ -95,11 +100,54 @@
         }
 
         private func turn() async {
+            if isPaused {
+                trailer.pause()
+                return
+            }
+            // Paused and carried on, the same trailer goes on from where it was.
+            if moves, trailer.resume(for: model.item?.id) {
+                await followTrailer()
+                return
+            }
             progress = 0
-            guard moves else { return }
-            withAnimation(.linear(duration: Double(model.settings.interval.components.seconds))) { progress = 1 }
-            try? await Task.sleep(for: model.settings.interval)
+            trailer.stop()
+            guard moves, let item = model.item else { return }
+            if playsTrailers, model.settings.playsTrailers, let video = item.source?.youTubeTrailer {
+                // The picture first, so passing quickly through the titles starts nothing.
+                try? await Task.sleep(for: .milliseconds(900))
+                guard !Task.isCancelled else { return }
+                trailer.play(video, for: item.id, muted: isMuted)
+                if await trailer.starts() {
+                    await followTrailer()
+                    return
+                }
+                guard !Task.isCancelled else { return }
+            }
+            await wait(model.settings.interval)
+        }
+
+        /// Shows how far the trailer is, and moves on when it ends.
+        private func followTrailer() async {
+            let shown = ContinuousClock.now
+            while !Task.isCancelled, trailer.isPlaying {
+                progress = trailer.progress
+                if !model.settings.waitsForTrailers, .now - shown > model.settings.interval { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
             guard !Task.isCancelled else { return }
+            next()
+        }
+
+        private func wait(_ interval: Duration) async {
+            guard model.items.count > 1 else { return }
+            withAnimation(.linear(duration: Double(interval.components.seconds))) { progress = 1 }
+            try? await Task.sleep(for: interval)
+            guard !Task.isCancelled else { return }
+            next()
+        }
+
+        private func next() {
+            guard model.items.count > 1 else { return trailer.stop() }
             show { model.move(by: 1) }
         }
 
@@ -112,6 +160,11 @@
                 Backdrop(item: item)
                     .id(item.id)
                     .transition(.opacity)
+                MacTrailerView(trailer: trailer)
+                    .opacity(trailer.isPlaying && trailer.itemID == item.id ? 1 : 0)
+                    .animation(.easeInOut(duration: 0.8), value: trailer.isPlaying)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 shade
                 VStack(alignment: .leading, spacing: Spacing.medium) {
                     Title(item: item)
@@ -130,19 +183,28 @@
                 .transition(.opacity)
                 .padding(.leading, Spacing.page)
                 .padding(.bottom, Spacing.page + Spacing.large)
+                .environment(\.colorScheme, .dark)
             }
             .overlay(alignment: .bottomTrailing) {
-                turner
-                    .padding(.trailing, Spacing.page)
-                    .padding(.bottom, Spacing.page + Spacing.large)
+                HStack(spacing: Spacing.small) {
+                    trailerButtons
+                    turner
+                }
+                .environment(\.colorScheme, .dark)
+                .padding(.trailing, Spacing.page)
+                .padding(.bottom, Spacing.page + Spacing.large)
             }
             .overlay(alignment: .bottom) {
-                if model.items.count > 1 { dots.padding(.bottom, Spacing.page + Spacing.small) }
+                if model.items.count > 1 {
+                    dots.padding(.bottom, Spacing.page + Spacing.small).environment(\.colorScheme, .dark)
+                }
             }
             .containerRelativeFrame(.vertical) { height, _ in max(height * 0.86, 480) }
             .clipped()
-            .environment(\.colorScheme, .dark)
-            .onHover { isPointerInside = $0 }
+            .onScrollVisibilityChange(threshold: 0.4) { isOnScreen = $0 }
+            .onChange(of: isMuted) { trailer.setMuted(isMuted) }
+            .onChange(of: model.index) { isPaused = false }
+            .onDisappear { trailer.stop() }
         }
 
         /// Darkens the picture under the words and into the rows, and leaves the rest of it alone.
@@ -157,7 +219,13 @@
                 LinearGradient(
                     stops: [
                         .init(color: .black.opacity(0.45), location: 0), .init(color: .clear, location: 0.2),
-                        .init(color: .clear, location: 0.6), .init(color: Color.background, location: 1),
+                        .init(color: .clear, location: 0.5), .init(color: .black.opacity(0.6), location: 0.9),
+                    ], startPoint: .top, endPoint: .bottom)
+                // Into the page, whichever colour it is.
+                LinearGradient(
+                    stops: [
+                        .init(color: Color.background.opacity(0), location: 0.88),
+                        .init(color: Color.background, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
             }
             .allowsHitTesting(false)
@@ -244,6 +312,41 @@
             }
             // The arrows beside the count do the same for anyone not using a mouse.
             .accessibilityHidden(true)
+        }
+
+        /// Pause and sound for the trailer, while one plays.
+        @ViewBuilder private var trailerButtons: some View {
+            if trailer.itemID != nil, trailer.itemID == model.item?.id, trailer.isPlaying || isPaused {
+                HStack(spacing: 0) {
+                    trailerButton(
+                        isPaused ? "play.fill" : "pause.fill",
+                        isPaused
+                            ? String(localized: "Play Trailer", bundle: .module, comment: "Button.")
+                            : String(localized: "Pause Trailer", bundle: .module, comment: "Button.")
+                    ) { isPaused.toggle() }
+                    trailerButton(
+                        isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                        isMuted
+                            ? String(localized: "Turn Sound On", bundle: .module, comment: "Button.")
+                            : String(localized: "Turn Sound Off", bundle: .module, comment: "Button.")
+                    ) { isMuted.toggle() }
+                }
+                .foregroundStyle(.white)
+                .glassEffect(.regular, in: .capsule)
+                .transition(.opacity)
+            }
+        }
+
+        private func trailerButton(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+            Button(action: action) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 38, height: 38)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(label)
+            .accessibilityLabel(label)
         }
 
         private func step(_ symbol: String, _ step: Int, _ label: String) -> some View {
@@ -371,12 +474,10 @@
         }
     }
 
-    /// Home's tiles for the server's libraries, with the pictures the server has for them.
+    /// Home's tiles for the server's libraries: one size and one style, each with its symbol and name.
     struct MacLibraryTiles: View {
         @Environment(\.macLibraries) private var libraries
         @Environment(\.openMacPage) private var open
-        @Environment(\.artwork) private var artwork
-        @Environment(\.displayScale) private var scale
 
         private struct Tile: Identifiable {
             let library: BaseItemDto
@@ -386,41 +487,52 @@
         var body: some View {
             let tiles = libraries.compactMap { library in library.id.map { Tile(library: library, id: $0) } }
             if !tiles.isEmpty {
-                MediaRow(
-                    String(localized: "My Media", bundle: .module, comment: "Home row of the server's libraries."),
-                    style: .landscape, items: tiles
-                ) { tile in
-                    Button {
-                        open(tile.library.macPage)
-                    } label: {
-                        VStack(alignment: .leading, spacing: Spacing.xSmall) {
-                            picture(tile.library).cardHoverEffect()
-                            Text(tile.library.name ?? "")
-                                .typography(.cardTitle)
-                                .foregroundStyle(.textPrimary)
-                                .lineLimit(1)
+                VStack(alignment: .leading, spacing: Spacing.small) {
+                    RowHeader(
+                        String(localized: "My Media", bundle: .module, comment: "Home row of the server's libraries."))
+                    // One row while they fit at a comfortable width, and more rows beyond that.
+                    LazyVGrid(
+                        columns: Array(
+                            repeating: GridItem(.flexible(), spacing: Spacing.small), count: min(tiles.count, 7)),
+                        spacing: Spacing.small
+                    ) {
+                        ForEach(tiles) { tile in
+                            MacLibraryTile(library: tile.library) { open(tile.library.macPage) }
                         }
                     }
-                    .buttonStyle(.card)
                 }
+                .padding(.horizontal, Spacing.page)
             }
         }
+    }
 
-        private func picture(_ library: BaseItemDto) -> some View {
-            Color.clear
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .overlay {
-                    if let artwork, let request = artwork.request(.poster, of: library, width: 380, scale: scale) {
-                        LazyImage(request: request) { state in
-                            if let image = state.image { image.resizable().scaledToFill() } else { Color.surface }
-                        }
-                        .pipeline(artwork.pipeline)
-                    } else {
-                        Color.surface
-                    }
+    private struct MacLibraryTile: View {
+        let library: BaseItemDto
+        let open: () -> Void
+        @State private var isPointerInside = false
+
+        var body: some View {
+            Button(action: open) {
+                HStack(spacing: Spacing.small) {
+                    Image(systemName: MacPageEntry.symbol(of: library.collectionType))
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 26)
+                    Text(library.name ?? "")
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
                 }
-                .clipShape(.rounded(.small))
-                .accessibilityHidden(true)
+                .foregroundStyle(.primary)
+                .padding(.horizontal, Spacing.medium)
+                .frame(height: 64)
+                .background(.primary.opacity(isPointerInside ? 0.16 : 0.08), in: .rounded(.small))
+                .contentShape(.rounded(.small))
+            }
+            .buttonStyle(.card)
+            .animation(.easeOut(duration: 0.12), value: isPointerInside)
+            .onHover { isPointerInside = $0 }
         }
     }
 

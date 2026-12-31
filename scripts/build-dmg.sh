@@ -50,6 +50,11 @@ if [ "${1:-}" = --follow ]; then
   }
 fi
 
+# While the branch is being followed, the Mac stays awake: it goes back to its own settings when that ends.
+if ps -o args= -p "$PPID" | grep -q -- --follow && ! pgrep -f "caffeinate -dis -w $PPID" > /dev/null; then
+  caffeinate -dis -w "$PPID" &
+fi
+
 scripts/generate.sh
 say "Building Fakeflix for the Mac (Release)... this takes a few minutes."
 # The last app goes first: Xcode would look in it for the empty frameworks that the build takes out.

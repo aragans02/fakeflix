@@ -198,7 +198,11 @@ public enum AudioFailure: Sendable, Hashable {
     @ObservationIgnored private var upNext: UpNext?
     @ObservationIgnored private var fadeTask: Task<Void, Never>?
     /// The volume music plays at: full, or lowered under the DJ.
-    @ObservationIgnored private var volumeLevel: Float = 1
+    private var volumeLevel: Float { duckLevel * volume }
+    /// How far the music is lowered under the DJ: 1 when it isn't.
+    @ObservationIgnored private var duckLevel: Float = 1
+    /// How loud the app plays, from 0 to 1, under the device's own volume. Only the Mac has a control for it.
+    public private(set) var volume: Float = 1
 
     private struct UpNext {
         let index: Int
@@ -627,10 +631,17 @@ public enum AudioFailure: Sendable, Hashable {
         isPlaying ? pause() : play()
     }
 
+    /// Changes how loud the app plays.
+    public func setVolume(_ level: Float) {
+        volume = min(max(level, 0), 1)
+        duckTask?.cancel()
+        player.volume = volumeLevel
+    }
+
     /// Lowers the music under something spoken over it, such as the DJ, or brings it back up, over a moment.
     public func duck(_ lowered: Bool) {
-        let target: Float = lowered ? 0.22 : 1
-        volumeLevel = target
+        duckLevel = lowered ? 0.22 : 1
+        let target = volumeLevel
         let start = player.volume
         duckTask?.cancel()
         duckTask = Task { @MainActor [weak self] in

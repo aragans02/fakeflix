@@ -273,7 +273,7 @@ extension EnvironmentValues {
             content
                 .overlay {
                     RoundedRectangle(cornerRadius: Radius.small.rawValue, style: .continuous)
-                        .strokeBorder(.white, lineWidth: 3)
+                        .strokeBorder(.primary, lineWidth: 3)
                         .opacity(isRaised ? 1 : 0)
                         .allowsHitTesting(false)
                 }

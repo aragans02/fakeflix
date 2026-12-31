@@ -9,12 +9,16 @@
     /// it, mark it watched, favourite it and open the rest of its menu. When the pointer rests there, a silent preview
     /// plays in it.
     struct MacCardControls: ViewModifier {
+        /// Settings' switch for the previews.
+        static let previewsKey = "macPlaysPreviews"
+
         let item: MediaItem
         let aspectRatio: CGFloat
         /// Whether the card shows its rating, as posters do.
         var showsRating = true
         @State private var isPointerInside = false
         @State private var preview: MacPreview?
+        @AppStorage(MacCardControls.previewsKey) private var playsPreviews = true
         @Environment(AppSession.self) private var session: AppSession?
         @Environment(PlaybackCoordinator.self) private var playback
         @Environment(MediaActions.self) private var actions
@@ -68,7 +72,8 @@
         /// Starts the preview once the pointer has stayed for a moment, so passing over a row starts nothing.
         private func previewWhileResting() async {
             endPreview()
-            guard isPointerInside, canPlay, !reduceMotion, !item.isSaved, !playback.isPlayerPresented else { return }
+            guard isPointerInside, canPlay, playsPreviews, !reduceMotion, !item.isSaved, !playback.isPlayerPresented
+            else { return }
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
             var shown = item
@@ -135,7 +140,7 @@
                 .clipShape(.rounded(.small))
                 .overlay {
                     RoundedRectangle(cornerRadius: Radius.small.rawValue, style: .continuous)
-                        .strokeBorder(.white, lineWidth: 3)
+                        .strokeBorder(.primary, lineWidth: 3)
                 }
                 .allowsHitTesting(false)
                 if canPlay, !showsPreview {
