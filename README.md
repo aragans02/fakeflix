@@ -24,6 +24,18 @@ It has what the iPad app has, apart from the newest iPhone work such as book boo
 - **Live TV** with the channels, a 12-hour guide, and recordings. **SyncPlay** starts and joins Jellyfin's groups for watching together.
 - **Server** shows Jellyfin's dashboard to administrators, and its web app for what Fakeflix has no screen for. It signs in on its own, so Quick Connect must be on.
 
+## What your server needs
+
+Films, shows, music, audiobooks and downloads work with any Jellyfin server. Requests for films and shows, intro skipping, lyrics, Jam and requests for missing music each need something extra on the server. **[How to set each one up](https://github.com/aragans02/fakeflix/blob/main/docs/SERVER.md)**
+
+## Privacy
+
+Your Jellyfin sign-in goes only to your own server. What you type in search is also sent to Apple, Deezer and Lidarr's catalogue, and sometimes Wikipedia, to find music you don't have. Trailers come from YouTube. [The full list](https://github.com/aragans02/fakeflix/blob/main/docs/SECURITY.md#outside-services) says what goes where.
+
+## Made with AI
+
+Most of the code in Fakeflix was written by AI (Anthropic's Claude), directed by [Aragan](https://github.com/aragans02), who uses the apps on their own server. It's an early version that few people have tried, so expect rough edges. Try it with a Jellyfin account that isn't an administrator first.
+
 ## Build it yourself
 
 You need Xcode 26 or later and [Homebrew](https://brew.sh).
