@@ -30,7 +30,7 @@ None of these gets the user's Jellyfin sign-in, server address or library. Like 
 | Picture hosts: TMDB (`image.tmdb.org`), the Cover Art Archive, and those Apple, Deezer and Lidarr point to | All; the TV app uses only TMDB | Showing titles, albums and artists that aren't in the library | Which picture is wanted |
 | YouTube | Mac, Samsung TV | Playing a trailer. The Mac app also plays them on Home, which Settings › Home turns off | Which video is wanted. YouTube's own player runs on the Mac, and the TV opens its YouTube app |
 
-There is no setting yet that turns off the outside music search. It happens whether or not the server can fetch music.
+Settings › Search › Search Outside Services (Settings › Privacy on the Mac) turns off the searches sent to Apple, Deezer, Lidarr's catalogue and Wikipedia. It's on to begin with, and while it's on they happen whether or not the server can fetch music. Every one of those requests goes through `OutsideSearch`, which refuses them while it's off. It doesn't affect playlist imports, trailers, or pictures of films, shows and music already requested.
 
 Films and shows to request come from Seerr, through the user's own Jellyfin server.
 

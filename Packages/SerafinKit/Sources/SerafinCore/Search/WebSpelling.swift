@@ -8,7 +8,7 @@ enum WebSpelling {
         guard term.count >= 4, term.count <= 80, NetworkConditions.shared.kind != .offline,
             let url = address(for: term)
         else { return nil }
-        guard let (data, response) = try? await session.data(from: url),
+        guard let (data, response) = try? await OutsideSearch.data(from: url, using: session),
             (response as? HTTPURLResponse)?.statusCode == 200
         else { return nil }
         return SearchSuggestions.correction(of: term, from: titles(in: data))

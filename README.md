@@ -57,7 +57,7 @@ Films, shows, music, audiobooks and downloads work with any Jellyfin server. The
 
 ## Privacy
 
-Fakeflix has no servers, accounts or tracking of its own. Your Jellyfin sign-in goes only to your own server. On iPhone, iPad and Mac, what you type in search is also sent to Apple, Deezer and Lidarr's catalogue, and sometimes Wikipedia, to find music you don't have. [The full list](docs/SECURITY.md#outside-services) says what goes where.
+Fakeflix has no servers, accounts or tracking of its own. Your Jellyfin sign-in goes only to your own server. On iPhone, iPad and Mac, what you type in search is also sent to Apple, Deezer and Lidarr's catalogue, and sometimes Wikipedia, to find music you don't have. You can turn that off in Settings. [The full list](docs/SECURITY.md#outside-services) says what goes where.
 
 ## Made with AI
 

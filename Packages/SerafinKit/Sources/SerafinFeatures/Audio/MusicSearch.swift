@@ -193,11 +193,20 @@ import SwiftUI
         /// Goes up when the library becomes searchable on the device, which is worth searching again for.
         @State private var preparations = 0
         @FocusState private var fieldFocused: Bool
+        @AppStorage(OutsideSearch.key) private var usesOutsideSearch = true
 
         private struct SearchKey: Hashable {
             let term: String
             let isExact: Bool
             let preparations: Int
+            let usesOutsideSearch: Bool
+        }
+
+        /// The recent searches to show. What came from outside the library is left out while outside search is off,
+        /// since its covers and artists' pages come from outside too.
+        private var shownRecents: [MusicHit] {
+            guard !usesOutsideSearch else { return recents.hits }
+            return recents.hits.filter { if case .library = $0 { true } else { false } }
         }
 
         private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -228,7 +237,11 @@ import SwiftUI
                 if let id = library?.userID { recents.load(userID: id) }
                 fieldFocused = true
             }
-            .task(id: SearchKey(term: term, isExact: exactTerm == term && !term.isEmpty, preparations: preparations)) {
+            .task(
+                id: SearchKey(
+                    term: term, isExact: exactTerm == term && !term.isEmpty, preparations: preparations,
+                    usesOutsideSearch: usesOutsideSearch)
+            ) {
                 await search()
             }
             .task {
@@ -280,9 +293,9 @@ import SwiftUI
         // MARK: Before typing
 
         @ViewBuilder private var start: some View {
-            if !recents.hits.isEmpty {
+            if !shownRecents.isEmpty {
                 Section {
-                    ForEach(recents.hits) { hit in
+                    ForEach(shownRecents) { hit in
                         row(hit, recent: true)
                     }
                 } header: {
@@ -318,7 +331,7 @@ import SwiftUI
 
         /// Up to four ways to finish or correct what's typed, from earlier searches and the names found.
         @ViewBuilder private var suggestions: some View {
-            let names = (recents.hits + hits.prefix(60)).flatMap { [$0.title, $0.isArtist ? "" : $0.artist] }
+            let names = (shownRecents + hits.prefix(60)).flatMap { [$0.title, $0.isArtist ? "" : $0.artist] }
             ForEach(SearchSuggestions.completions(of: term, from: names, limit: 4), id: \.self) { suggestion in
                 HStack(spacing: 14) {
                     Button {
