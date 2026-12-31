@@ -69,7 +69,7 @@
             if let authorization {
                 Self.appendHeader("Authorization: \(authorization)", to: handle)
             }
-            mpv_request_log_messages(handle, "v")  // TEMPORARY
+            mpv_request_log_messages(handle, "no")
             guard mpv_initialize(handle) >= 0 else {
                 mpv_terminate_destroy(handle)
                 self.handle = nil
@@ -173,30 +173,9 @@
                     return
                 }
                 let found = Self.event(from: event)
-                Self.note(event)
                 lock.unlock()
                 if event.event_id == MPV_EVENT_NONE { return }
                 if let found { continuation.yield(found) }
-            }
-        }
-
-        /// TEMPORARY: keeps what mpv says of decoding and drawing.
-        private static func note(_ event: mpv_event) {
-            guard event.event_id == MPV_EVENT_LOG_MESSAGE,
-                let message = event.data?.assumingMemoryBound(to: mpv_event_log_message.self).pointee
-            else { return }
-            let from = String(cString: message.prefix)
-            guard from.hasPrefix("vd") || from.hasPrefix("vo") || from.contains("hwdec") || from == "vf",
-                let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            else { return }
-            let file = folder.appending(path: "fakeflix-video.log")
-            let line = Data("\(from): \(String(cString: message.text))".utf8)
-            if let handle = try? FileHandle(forWritingTo: file) {
-                _ = try? handle.seekToEnd()
-                try? handle.write(contentsOf: line)
-                try? handle.close()
-            } else {
-                try? line.write(to: file)
             }
         }
 
