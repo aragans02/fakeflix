@@ -332,62 +332,93 @@ import SwiftUI
         @State private var failure: String?
 
         var body: some View {
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top, spacing: 16) {
-                        AsyncImage(url: item.coverURL) { image in
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Rectangle().fill(.quaternary)
-                        }
-                        .frame(width: 120, height: 120)
-                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(item.title).font(.title2.bold())
-                            Text(item.artist).foregroundStyle(.tint)
-                            Text(item.detail).foregroundStyle(.secondary)
-                        }
-                    }
-                    if isRequested || done {
-                        Label(
-                            String(
-                                localized: "Requested. Follow it in Your Requests on the Search tab.", bundle: .module,
-                                comment: "Shown after a music request."),
-                            systemImage: "checkmark.circle.fill"
-                        )
-                        .foregroundStyle(.green)
-                    } else {
-                        Button {
-                            Task { await request() }
-                        } label: {
-                            HStack {
-                                if isRequesting { ProgressView() }
-                                Label(
-                                    String(localized: "Request", bundle: .module, comment: "Button."),
-                                    systemImage: "plus.circle.fill")
+            #if targetEnvironment(macCatalyst)
+                // The close button sits in the page: in the sheet's navigation bar, clicks on it did nothing on the Mac.
+                details
+            #else
+                NavigationStack {
+                    details
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(role: .close) { dismiss() }
                             }
-                            .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.glassProminent)
-                        .controlSize(.large)
-                        .disabled(isRequesting)
-                    }
-                    if let failure {
-                        Label(failure, systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
                 }
-                .padding()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }
-                    }
-                }
-            }
-            .presentationDetents([.medium])
+                .presentationDetents([.medium])
+            #endif
         }
+
+        private var details: some View {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .top, spacing: 16) {
+                    AsyncImage(url: item.coverURL) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        Rectangle().fill(.quaternary)
+                    }
+                    .frame(width: 120, height: 120)
+                    .clipShape(.rect(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.title).font(.title2.bold())
+                        Text(item.artist).foregroundStyle(.tint)
+                        Text(item.detail).foregroundStyle(.secondary)
+                    }
+                    #if targetEnvironment(macCatalyst)
+                        Spacer(minLength: 0)
+                        closeButton
+                    #endif
+                }
+                if isRequested || done {
+                    Label(
+                        String(
+                            localized: "Requested. Follow it in Your Requests on the Search tab.", bundle: .module,
+                            comment: "Shown after a music request."),
+                        systemImage: "checkmark.circle.fill"
+                    )
+                    .foregroundStyle(.green)
+                } else {
+                    Button {
+                        Task { await request() }
+                    } label: {
+                        HStack {
+                            if isRequesting { ProgressView() }
+                            Label(
+                                String(localized: "Request", bundle: .module, comment: "Button."),
+                                systemImage: "plus.circle.fill")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+                    .disabled(isRequesting)
+                }
+                if let failure {
+                    Label(failure, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            .padding()
+        }
+
+        #if targetEnvironment(macCatalyst)
+            private var closeButton: some View {
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 32, height: 32)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel(
+                    String(localized: "Close", bundle: .module, comment: "Button that closes a screen."))
+            }
+        #endif
 
         private func request() async {
             guard let library else { return }
