@@ -64,7 +64,9 @@ targets:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
           - uk.aragan.fakeflix.refresh
-        UILaunchScreen: {}
+        # Black, as the opening animation starts (OpeningIntro).
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         # iPhone is portrait only; the player screen also turns to either side (InterfaceOrientations).
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
