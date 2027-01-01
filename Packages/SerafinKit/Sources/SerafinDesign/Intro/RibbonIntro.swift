@@ -19,12 +19,12 @@ public struct RibbonIntro: Sendable {
         public static let first: Double = 0.44
         /// The middle bar has hit the stem: "dum".
         public static let second: Double = 0.66
-        /// The ribbon starts to leave, a second after it has settled.
-        public static let leave: Double = 1.75
+        /// The ribbon starts to leave, two seconds after the F is whole, while the app loads behind it.
+        public static let leave: Double = 2.65
         /// The black behind the ribbon starts to clear, showing the app.
-        public static let reveal: Double = 2.08
+        public static let reveal: Double = 2.98
         /// The ribbon is gone and the app is in full view.
-        public static let end: Double = 2.4
+        public static let end: Double = 3.3
     }
 
     /// The logo's own height and middle, in the units of its 1024-point drawing.

@@ -37,10 +37,10 @@ struct RibbonIntroTests {
         }
     }
 
-    @Test("The F holds for about a second")
+    @Test("The F holds for about two seconds")
     func holds() {
         let intro = RibbonIntro(size: Self.screens[1])
-        #expect(RibbonIntro.Beat.leave - RibbonIntro.Beat.second >= 1)
+        #expect(RibbonIntro.Beat.leave - RibbonIntro.Beat.second >= 1.9)
         #expect(intro.sheen(at: RibbonIntro.Beat.second + 0.5) < 0.01)
         #expect(intro.sheen(at: RibbonIntro.Beat.leave - 0.1) < 0.01)
     }
