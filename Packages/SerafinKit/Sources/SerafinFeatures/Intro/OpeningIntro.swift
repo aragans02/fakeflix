@@ -15,7 +15,10 @@ enum OpeningIntro {
     static let key = "intro.isOn"
 
     /// Whether it's on screen now, so Home's trailer can wait for it.
-    @MainActor fileprivate(set) static var isShowing = false
+    @MainActor static var isShowing: Bool { endsBy.map { ContinuousClock.now < $0 } ?? false }
+
+    /// When it's over at the latest, in case its window closes before it can say so.
+    @MainActor fileprivate static var endsBy: ContinuousClock.Instant?
 
     static var isOn: Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? true
@@ -53,8 +56,11 @@ extension View {
     /// An empty view that waits for its scene to come on screen, then plays the animation in a window of its own, above
     /// the lock's: Face ID can answer meanwhile, and the lock screen is there underneath if it hasn't.
     private final class IntroStarter: UIView {
-        /// Once for each time the app starts, whatever happens to its views.
-        private static var hasStarted = false
+        /// When the first window played it. Only windows that open along with that one play it too: the Mac app can
+        /// open two as it starts and close either, and the one that stays has to have it.
+        private static var firstStarted: ContinuousClock.Instant?
+        /// Whether this window has had its turn, so it plays once for each time the app starts.
+        private var hasStarted = false
 
         private let isBusy: @MainActor () -> Bool
         private var introWindow: UIWindow?
@@ -75,9 +81,13 @@ extension View {
             nil
         }
 
+        private var isTooLate: Bool {
+            hasStarted || Self.firstStarted.map { ContinuousClock.now - $0 > .seconds(1.5) } ?? false
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard !Self.hasStarted, let scene = window?.windowScene else { return }
+            guard !isTooLate, let scene = window?.windowScene else { return }
             let centre = NotificationCenter.default
             centre.removeObserver(self)
             centre.addObserver(
@@ -111,14 +121,16 @@ extension View {
         }
 
         @objc private func sceneDidEnterBackground() {
-            guard Self.hasStarted else { return }
+            guard hasStarted else { return }
             finish()
         }
 
         /// Puts up the black the animation plays on, before the app's own first frame shows.
         private func cover(_ scene: UIWindowScene) {
-            guard !Self.hasStarted else { return }
-            Self.hasStarted = true
+            guard !isTooLate else { return }
+            hasStarted = true
+            let isFirst = Self.firstStarted == nil
+            Self.firstStarted = Self.firstStarted ?? ContinuousClock.now
             guard OpeningIntro.isOn, !isBusy() else { return }
             let window = UIWindow(windowScene: scene)
             // The lock's window is at .alert + 1.
@@ -131,9 +143,9 @@ extension View {
             // Shown without becoming key, so the keyboard stays with the app.
             window.isHidden = false
             introWindow = window
-            OpeningIntro.isShowing = true
+            OpeningIntro.endsBy = ContinuousClock.now + .seconds(RibbonIntro.Beat.end + 2)
             coverApp()
-            loadSound()
+            if isFirst { loadSound() }
         }
 
         private func coverApp() {
@@ -200,7 +212,7 @@ extension View {
             introWindow?.isHidden = true
             introWindow = nil
             uncoverApp()
-            OpeningIntro.isShowing = false
+            OpeningIntro.endsBy = nil
             if let soundID {
                 // Stops it too, if it's still sounding.
                 AudioServicesDisposeSystemSoundID(soundID)
