@@ -1889,10 +1889,10 @@ public enum AudioFailure: Sendable, Hashable {
     }
 
     #if canImport(UIKit)
-        /// Has a song's cover made into the picture that fills the Lock Screen from edge to edge, and shows it there.
-        /// Until it's ready, a moment later, and on a device whose Lock Screen has no such picture, the square one shows.
+        /// Has a cover made into the picture that fills the Lock Screen from edge to edge, and shows it there.
+        /// Until it's ready, a moment later, and on a device whose Lock Screen has no such picture, the plain one shows.
         private func makeTallCover(from cover: MPMediaItemArtwork, id: String) {
-            guard kind == .music, tallCovers[id] == nil, tallCoverTasks[id] == nil,
+            guard tallCovers[id] == nil, tallCoverTasks[id] == nil,
                 MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork),
                 let image = cover.image(at: cover.bounds.size)?.cgImage
             else { return }
@@ -2005,7 +2005,7 @@ public enum AudioFailure: Sendable, Hashable {
                 }
             }
             info[MPMediaItemPropertyArtwork] = Self.coverID(item).flatMap { covers[$0] }
-            if kind == .music, let id = Self.coverID(item), let tall = tallCovers[id] {
+            if let id = Self.coverID(item), let tall = tallCovers[id] {
                 info[MPNowPlayingInfoProperty3x4AnimatedArtwork] = tall
             }
             return info
@@ -2043,14 +2043,25 @@ public enum AudioFailure: Sendable, Hashable {
                     image = UIImage(cgImage: trimmed)
                 }
                 let side = min(image.size.width, image.size.height)
-                guard square, side > 0, max(image.size.width, image.size.height) > side * 1.01 else { return image }
+                guard side > 0 else { return nil }
+                var size = image.size
+                if square, max(size.width, size.height) > side * 1.01 { size = CGSize(width: side, height: side) }
+                // Always drawn afresh, as a plain picture no larger than was asked for, whatever kind of file it came
+                // from: the Lock Screen can show a small copy of a file and still leave its large cover empty.
+                let scale = min(Artwork.nowPlayingPixels / max(size.width, size.height), 1)
                 let format = UIGraphicsImageRendererFormat()
                 format.scale = 1
                 format.opaque = true
+                format.preferredRange = .standard
+                let canvas = CGSize(
+                    width: max((size.width * scale).rounded(), 1), height: max((size.height * scale).rounded(), 1))
+                let drawn = CGSize(width: image.size.width * scale, height: image.size.height * scale)
                 let picture = image
-                return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+                return UIGraphicsImageRenderer(size: canvas, format: format).image { _ in
                     picture.draw(
-                        at: CGPoint(x: (side - picture.size.width) / 2, y: (side - picture.size.height) / 2))
+                        in: CGRect(
+                            x: (canvas.width - drawn.width) / 2, y: (canvas.height - drawn.height) / 2,
+                            width: drawn.width, height: drawn.height))
                 }
             }.value
         }

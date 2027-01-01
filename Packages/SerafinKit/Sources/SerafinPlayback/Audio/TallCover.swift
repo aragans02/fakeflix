@@ -1,45 +1,77 @@
 import CoreGraphics
 import Foundation
 
-/// An album cover as the iPhone's Lock Screen shows it from edge to edge: the square cover, whole, in a taller picture
-/// whose colours carry on above and below it, so there's no border around it. It doesn't move.
+/// A cover as the iPhone's Lock Screen shows it from edge to edge: whole, in a taller picture where its colours carry on
+/// around it, so there's no border. It doesn't move.
 enum TallCover {
     /// The size of the picture, in pixels: as wide as the Lock Screen's and three to four, the shape iOS asks for.
     static let width = 1080
     static let height = 1440
-    /// How far down the picture the cover starts. There's more room under it, where the controls are.
+    /// How far down the picture a square cover starts. There's more room under it, where the controls are.
     static let top = (height - width) / 3
+    /// The part of the picture's height between the Lock Screen's clock and its controls, which a tall cover stays in.
+    static let clear = 90..<1390
 
-    /// The tall picture of `cover`, which is upright. One that isn't square is cropped to its middle.
+    /// The tall picture of `cover`, which is upright. A cover within a few per cent of square fills the width, and loses
+    /// that little. Any other, such as a book's, keeps its own shape.
     static func picture(of cover: CGImage) -> CGImage? {
-        guard let square = square(cover, side: width), let pixels = pixels(of: square, width: width, height: width)
-        else { return nil }
-        return image(of: extended(pixels, width: width, height: height, top: top), width: width, height: height)
+        guard cover.width > 0, cover.height > 0 else { return nil }
+        let frame = frame(ofCover: cover.width, by: cover.height)
+        let fitted = frame.width == frame.height ? square(cover, side: frame.width) : cover
+        guard let fitted, var pixels = pixels(of: fitted, width: frame.width, height: frame.height) else { return nil }
+        if frame.width < width {
+            // The sides are the top and bottom of the cover on its side.
+            pixels = turned(pixels, width: frame.width, height: frame.height)
+            pixels = extended(pixels, width: frame.height, rows: frame.width, height: width, top: frame.left)
+            pixels = turned(pixels, width: frame.height, height: width)
+        }
+        pixels = extended(pixels, width: width, rows: frame.height, height: height, top: frame.top)
+        return image(of: pixels, width: width, height: height)
     }
 
-    // MARK: - Above and below the cover
+    /// Where a cover of this width and height goes in the picture, in pixels from its top left.
+    static func frame(ofCover coverWidth: Int, by coverHeight: Int) -> (left: Int, top: Int, width: Int, height: Int) {
+        let ratio = Double(coverWidth) / Double(coverHeight)
+        if (0.92...1.09).contains(ratio) { return (0, top, width, width) }
+        let tallest = min(Double(width) / ratio, Double(clear.count))
+        let size = (width: max(min(Int((tallest * ratio).rounded()), width), 1), height: max(Int(tallest.rounded()), 1))
+        // Around the same middle as a square one, as far as the clock allows.
+        let start = max(top + (width - size.height) / 2, clear.lowerBound)
+        return ((width - size.width) / 2, start, size.width, size.height)
+    }
 
-    /// The square cover `pixels` in a taller picture, `top` pixels down.
+    /// `pixels` with its rows as columns.
+    private static func turned(_ pixels: [UInt32], width: Int, height: Int) -> [UInt32] {
+        var result = [UInt32](repeating: 0, count: pixels.count)
+        for y in 0..<height {
+            for x in 0..<width { result[x * height + y] = pixels[y * width + x] }
+        }
+        return result
+    }
+
+    // MARK: - Around the cover
+
+    /// The cover `pixels`, `rows` high, in a picture of the same width that's `height` high, `top` pixels down.
     ///
     /// Past the cover's first and last rows their colours carry on, more blurred the further they go, until only the
     /// broad colours along that side are left. It starts from the very row it meets, so no line shows where the cover
     /// ends, and takes nothing from further in, so no title or face shows there again.
-    static func extended(_ pixels: [UInt32], width: Int, height: Int, top: Int) -> [UInt32] {
+    static func extended(_ pixels: [UInt32], width: Int, rows: Int, height: Int, top: Int) -> [UInt32] {
         var result = [UInt32](repeating: 0, count: width * height)
-        for place in 0..<width * width { result[top * width + place] = pixels[place] }
-        let bottom = height - top - width
+        for place in 0..<width * rows { result[top * width + place] = pixels[place] }
+        let bottom = height - top - rows
         for isTop in [true, false] {
             /// The average of the `count` rows of the cover nearest this side.
             func outer(_ count: Int) -> [SIMD3<Float>] {
                 var sums = [SIMD3<Float>](repeating: .zero, count: width)
                 for row in 0..<count {
-                    let line = (isTop ? row : width - 1 - row) * width
+                    let line = (isTop ? row : rows - 1 - row) * width
                     for x in 0..<width { sums[x] += colour(pixels[line + x]) }
                 }
                 return sums.map { $0 / Float(count) }
             }
-            let near = [outer(1)] + [6, 24, 72].map { blurred(outer(4), radius: $0 * width / 1080) }
-            let far = blurred(outer(max(width / 17, 1)), radius: width / 9)
+            let near = [outer(1)] + [6, 24, 72].map { blurred(outer(min(4, rows)), radius: $0 * width / 1080) }
+            let far = blurred(outer(min(max(width / 17, 1), rows)), radius: width / 9)
             let depth = isTop ? top : bottom
             for past in 0..<depth {
                 let distance = Float(past + 1)
@@ -48,7 +80,7 @@ enum TallCover {
                 let part = level - Float(Int(level))
                 let along = distance / Float(depth)
                 let fade = along * along * (3 - 2 * along)
-                let line = (isTop ? top - 1 - past : top + width + past) * width
+                let line = (isTop ? top - 1 - past : top + rows + past) * width
                 for x in 0..<width {
                     let close = less[x] + (more[x] - less[x]) * part
                     result[line + x] = pixel(close + (far[x] - close) * fade)
@@ -126,6 +158,7 @@ enum TallCover {
                     data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
                     bytesPerRow: width * 4, space: colourSpace, bitmapInfo: bitmapInfo)
             else { return false }
+            context.interpolationQuality = .high
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
