@@ -156,12 +156,12 @@
         private func panelButton(_ symbol: String, _ label: String, _ page: MacAudioPanel.Page) -> some View {
             let bar = MacMenuBar.shared
             let isOnMusic = bar.page == .tab(.music)
-            return button(symbol, label, isOn: isOnMusic && panel.page == page) {
+            return button(symbol, label, isOn: isOnMusic && panel.showing == page) {
                 if isOnMusic {
                     panel.toggle(page)
                 } else {
                     bar.open?(.tab(.music))
-                    panel.page = page
+                    panel.open(page)
                 }
             }
         }

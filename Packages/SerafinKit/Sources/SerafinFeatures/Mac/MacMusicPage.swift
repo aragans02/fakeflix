@@ -12,11 +12,31 @@
 
         enum Page { case song, lyrics, queue }
 
-        /// The page showing, or nil while the panel is closed.
-        var page: Page? = .song
+        /// The page it's on, or nil once it's closed.
+        private(set) var page: Page? = .song
+        /// Whether the window is wide enough for the panel beside the library.
+        var hasRoom = true
+        /// Whether the listener opened the panel. In a smaller window it takes the library's place, so it waits to be
+        /// asked for.
+        private var isAskedFor = false
+
+        /// The page in view, or nil while the panel is closed or waiting to be asked for.
+        var showing: Page? { hasRoom || isAskedFor ? page : nil }
+
+        func open(_ page: Page) {
+            self.page = page
+            isAskedFor = true
+        }
+
+        func close() {
+            page = nil
+            isAskedFor = false
+        }
 
         /// Opens `page`, or closes the panel when it's the one showing.
-        func toggle(_ page: Page) { self.page = self.page == page ? nil : page }
+        func toggle(_ page: Page) {
+            if showing == page { close() } else { open(page) }
+        }
     }
 
     /// Music on the Mac: the listener's library down the side, the music itself in the middle, and what's playing on the
@@ -30,16 +50,17 @@
         private static let top: CGFloat = 54
 
         private var playing: AudioEngine? {
-            guard panel.page != nil, width > 1080, let audio, audio.isActive, audio.kind == .music else { return nil }
+            guard panel.showing != nil, width > 0, let audio, audio.isActive, audio.kind == .music else { return nil }
             return audio
         }
 
         var body: some View {
             HStack(spacing: Spacing.xSmall) {
-                if width > 820 {
+                if width > 820, panel.hasRoom || playing == nil {
                     MacMusicLibrary()
                         .frame(width: 280)
                         .macPanel()
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                 }
                 MusicTab()
                     .environment(\.themeBase, .macPanel)
@@ -61,6 +82,7 @@
                 $0.size.width
             } action: {
                 width = $0
+                panel.hasRoom = $0 > 1080
             }
         }
     }
@@ -303,7 +325,7 @@
                     Text(heading).font(.system(size: 14, weight: .bold)).lineLimit(1)
                     Spacer()
                     Button {
-                        panel.page = nil
+                        panel.close()
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 12, weight: .bold))
@@ -346,7 +368,7 @@
                         Spacer(minLength: 0)
                         if let song = audio.current { FavouriteButton(item: song) }
                     }
-                    MacLyricsPreview(audio: audio) { panel.page = .lyrics }
+                    MacLyricsPreview(audio: audio) { panel.open(.lyrics) }
                     if audio.hasNext {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack {
@@ -354,7 +376,7 @@
                                     .font(.system(size: 14, weight: .bold))
                                 Spacer()
                                 Button(String(localized: "Open Queue", bundle: .module, comment: "Button.")) {
-                                    panel.page = .queue
+                                    panel.open(.queue)
                                 }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 12, weight: .semibold))
