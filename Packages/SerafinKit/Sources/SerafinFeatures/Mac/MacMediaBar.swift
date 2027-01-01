@@ -115,6 +115,10 @@
             if playsTrailers, model.settings.playsTrailers, let video = item.source?.youTubeTrailer {
                 // The picture first, so passing quickly through the titles starts nothing.
                 try? await Task.sleep(for: .milliseconds(900))
+                // A trailer would play, and could be heard, behind the opening animation.
+                while OpeningIntro.isShowing, !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
                 guard !Task.isCancelled else { return }
                 trailer.play(video, for: item.id, muted: isMuted)
                 // Time for the player to arrive and for the picture to sharpen.

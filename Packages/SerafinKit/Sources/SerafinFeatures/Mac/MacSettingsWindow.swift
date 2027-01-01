@@ -162,6 +162,7 @@
     struct MacGeneralSettings: View {
         @AppStorage(MacAppearance.key) private var appearance = MacAppearance.system
         @AppStorage(Accent.storageKey) private var accent = Accent.standard
+        @AppStorage(OpeningIntro.key) private var playsIntro = true
         @AppStorage(MacMediaStyle.key) private var mediaStyle = MacMediaStyle.logo
         @AppStorage(MacTrailer.playsKey) private var playsTrailers = true
         @AppStorage(MacTrailer.mutedKey) private var isMuted = true
@@ -175,6 +176,11 @@
                     Text("Appearance", bundle: .module, comment: "Settings row: light or dark.")
                 }
                 .pickerStyle(.segmented)
+                Toggle(
+                    String(
+                        localized: "Opening Animation", bundle: .module,
+                        comment: "Settings toggle: the animated F and its sound when Fakeflix opens."),
+                    isOn: $playsIntro)
             }
             Section {
                 AccentPicker(selection: $accent)
