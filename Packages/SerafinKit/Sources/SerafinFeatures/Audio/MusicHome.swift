@@ -639,10 +639,16 @@ import SwiftUI
             #endif
         }
 
-        /// Two columns on a phone, and four on the Mac, so the eight tiles fill both rows.
-        private static var columns: [GridItem] {
+        #if targetEnvironment(macCatalyst)
+            /// Whether four tiles side by side leave room for their names.
+            @State private var fitsFour = true
+        #endif
+
+        /// Two columns on a phone. Four on the Mac, or two where the library and panel leave less room: never three, so
+        /// the eight tiles fill every row.
+        private var columns: [GridItem] {
             #if targetEnvironment(macCatalyst)
-                Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+                Array(repeating: GridItem(.flexible(), spacing: 8), count: fitsFour ? 4 : 2)
             #else
                 [GridItem(.flexible(), spacing: 8), GridItem(.flexible())]
             #endif
@@ -651,7 +657,7 @@ import SwiftUI
         var body: some View {
             let tiles = tiles
             if tiles.count >= 2 {
-                LazyVGrid(columns: Self.columns, spacing: 8) {
+                LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(tiles) { tile in
                         AudioLink(tile.route) {
                             HStack(spacing: 10) {
@@ -673,6 +679,13 @@ import SwiftUI
                         .accessibilityLabel(tile.title)
                     }
                 }
+                #if targetEnvironment(macCatalyst)
+                    .onGeometryChange(for: Bool.self) {
+                        $0.size.width >= 700
+                    } action: {
+                        fitsFour = $0
+                    }
+                #endif
                 .padding(.horizontal, Spacing.panel)
             }
         }
