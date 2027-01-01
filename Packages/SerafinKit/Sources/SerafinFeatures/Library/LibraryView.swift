@@ -37,6 +37,8 @@ struct LibraryView: View {
     @State private var model: LibraryModel
     @State private var position = ScrollPosition(idType: Int.self)
     @State private var jump: Task<Void, Never>?
+    @State private var probe = ""
+    @State private var probeID = 0
     @Environment(\.media) private var media
     @Environment(MediaActions.self) private var actions
     #if targetEnvironment(macCatalyst)
@@ -156,6 +158,23 @@ struct LibraryView: View {
             .contentMargins(.vertical, Spacing.small, for: .scrollContent)
         #endif
         .scrollPosition($position)
+        .id(probeID)
+        .onScrollGeometryChange(for: String.self) { g in
+            "off \(Int(g.contentOffset.y)) ins \(Int(g.contentInsets.top)) vis \(Int(g.visibleRect.minY)) box \(Int(g.bounds.minY)) h \(Int(g.containerSize.height))"
+        } action: { _, new in probe = new }
+        .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading) {
+                Text(probe).font(.title3.bold())
+                HStack {
+                    Button("EDGE") { position.scrollTo(edge: .top) }
+                    Button("YZERO") { position.scrollTo(y: 0) }
+                    Button("ID0") { position.scrollTo(id: 0, anchor: .top) }
+                    Button("ID4") { position.scrollTo(id: 4, anchor: .top) }
+                    Button("RESET") { position = ScrollPosition(idType: Int.self); probeID += 1 }
+                    Button("NEWEDGE") { position = ScrollPosition(idType: Int.self, edge: .top) }
+                }.buttonStyle(.borderedProminent)
+            }.padding().background(.red)
+        }
         .overlay(alignment: .trailing) {
             if !letters.isEmpty {
                 LetterIndex(letters: letters, jump: jumpTo)
