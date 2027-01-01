@@ -1247,6 +1247,9 @@
     "Open Playlist" : {
       "comment" : "Button."
     },
+    "Opening Animation" : {
+      "comment" : "Settings toggle: the animated F and its sound when Fakeflix opens."
+    },
     "Opens the artist" : {
       "comment" : "Hint on the artist in the player."
     },
