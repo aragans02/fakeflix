@@ -31,7 +31,8 @@ struct ShortcutEmptyState: View {
 }
 
 /// A poster grid of a library, a genre, the collections or one collection. A library or a genre has glass chips for
-/// sorting and filtering floating over it, and a long grid sorted by name has a letter index along its edge.
+/// sorting and filtering floating over it, or scrolling away with it on the Mac, and a long grid sorted by name has a
+/// letter index along its edge.
 struct LibraryView: View {
     @State private var model: LibraryModel
     @State private var position = ScrollPosition(idType: Int.self)
@@ -54,11 +55,8 @@ struct LibraryView: View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
                 #if targetEnvironment(macCatalyst)
-                    MacGridHeader(model: model) {
-                        if model.scope.offersChips { LibraryChips(model: model) }
-                    } sort: {
-                        if model.scope.offersChips { SortMenu(model: model).buttonStyle(.plain).menuIndicator(.hidden) }
-                    }
+                    // Over a grid the heading is the top of the page itself, so it scrolls away with the posters.
+                    if !showsGrid { macHeader.padding(.horizontal, Spacing.page) }
                 #else
                     if model.scope.offersChips {
                         LibraryChips(model: model)
@@ -89,6 +87,20 @@ struct LibraryView: View {
             .onChange(of: model.options) { position.scrollTo(edge: .top) }
     }
 
+    #if targetEnvironment(macCatalyst)
+        private var showsGrid: Bool {
+            if case .loaded = model.phase { model.total > 0 } else { false }
+        }
+
+        private var macHeader: some View {
+            MacGridHeader(model: model) {
+                if model.scope.offersChips { LibraryChips(model: model) }
+            } sort: {
+                if model.scope.offersChips { SortMenu(model: model).buttonStyle(.plain).menuIndicator(.hidden) }
+            }
+        }
+    #endif
+
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .loading:
@@ -105,19 +117,11 @@ struct LibraryView: View {
     private var grid: some View {
         let letters = model.indexLetters
         return ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.large) {
-                if case .person(let person) = model.scope {
-                    PersonHeader(person: person, total: model.total)
-                }
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: columnWidth), spacing: gap, alignment: .top)],
-                    spacing: Spacing.large
-                ) {
-                    ForEach(0..<model.total, id: \.self) { index in
-                        GridPlace(model: model, index: index)
-                    }
-                }
-                .scrollTargetLayout()
+            VStack(alignment: .leading, spacing: 0) {
+                #if targetEnvironment(macCatalyst)
+                    macHeader.padding(.bottom, Spacing.small)
+                #endif
+                posters
             }
         }
         // Margins rather than padding, so jumping to the top or to a letter lines up with the margins. Padding sits
@@ -127,7 +131,12 @@ struct LibraryView: View {
         .contentMargins(
             .trailing, letters.isEmpty ? Spacing.page : max(Spacing.page, Spacing.large), for: .scrollContent
         )
-        .contentMargins(.vertical, Spacing.small, for: .scrollContent)
+        #if targetEnvironment(macCatalyst)
+            // The heading has its own space above it, so it stays put when the grid takes over from the skeleton.
+            .contentMargins(.bottom, Spacing.small, for: .scrollContent)
+        #else
+            .contentMargins(.vertical, Spacing.small, for: .scrollContent)
+        #endif
         .scrollPosition($position)
         .overlay(alignment: .trailing) {
             if !letters.isEmpty {
@@ -137,6 +146,23 @@ struct LibraryView: View {
             }
         }
         .refreshable { await model.refresh(from: media) }
+    }
+
+    private var posters: some View {
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            if case .person(let person) = model.scope {
+                PersonHeader(person: person, total: model.total)
+            }
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: columnWidth), spacing: gap, alignment: .top)],
+                spacing: Spacing.large
+            ) {
+                ForEach(0..<model.total, id: \.self) { index in
+                    GridPlace(model: model, index: index)
+                }
+            }
+            .scrollTargetLayout()
+        }
     }
 
     /// Scrolls to the titles under `letter`. A newer letter cancels the jump to an older one, so dragging along the

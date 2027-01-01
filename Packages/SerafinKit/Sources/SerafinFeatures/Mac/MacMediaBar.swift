@@ -522,7 +522,6 @@
                 }
                 sort().fixedSize()
             }
-            .padding(.horizontal, Spacing.page)
             .padding(.vertical, Spacing.xSmall)
         }
     }
