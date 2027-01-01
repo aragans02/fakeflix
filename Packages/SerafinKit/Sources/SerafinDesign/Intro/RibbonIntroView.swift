@@ -11,6 +11,8 @@
 
         private let backdrop = CALayer()
         private let parts = RibbonIntro.Part.allCases.map { ($0, CAShapeLayer()) }
+        /// What's playing, when it started, and the size it was worked out for.
+        private var playing: (isStill: Bool, start: CFTimeInterval, size: CGSize)?
 
         /// Creates the view, showing only black until ``play()``.
         public override init(frame: CGRect) {
@@ -38,11 +40,29 @@
                 shape.frame = bounds
             }
             CATransaction.commit()
+            // Resized or turned part of the way through: the same moment, worked out again for the new size.
+            if let playing, playing.size != bounds.size {
+                self.playing?.size = bounds.size
+                playing.isStill ? addStill(from: playing.start) : addMovement(from: playing.start)
+            }
         }
 
         /// Pulls the F in, holds it, and pulls it out, over ``RibbonIntro/Beat/end`` seconds.
         public func play() {
             layoutIfNeeded()
+            addMovement(from: nil)
+            playing = (false, CACurrentMediaTime(), bounds.size)
+        }
+
+        /// Shows the F without moving it, fading in and out over the same time, for Reduce Motion.
+        public func playStill() {
+            layoutIfNeeded()
+            addStill(from: nil)
+            playing = (true, CACurrentMediaTime(), bounds.size)
+        }
+
+        /// - Parameter start: When it began, or `nil` to begin now.
+        private func addMovement(from start: CFTimeInterval?) {
             let intro = RibbonIntro(size: bounds.size)
             let times = Self.frameTimes
             let frames = times.map { intro.outlines(at: $0) }
@@ -55,25 +75,24 @@
                 movement.values = frames.map { Self.path($0[part] ?? []) }
                 movement.keyTimes = starts
                 movement.calculationMode = .discrete
-                add(movement, to: shape)
+                add(movement, to: shape, from: start)
                 if part.isSheen {
                     let light = CAKeyframeAnimation(keyPath: "opacity")
                     light.values = sheen
                     light.keyTimes = starts
                     light.calculationMode = .discrete
-                    add(light, to: shape)
+                    add(light, to: shape, from: start)
                 }
             }
             let clearing = CAKeyframeAnimation(keyPath: "opacity")
             clearing.values = times.map { NSNumber(value: Double(RibbonIntro.backdrop(at: $0))) }
             clearing.keyTimes = starts
             clearing.calculationMode = .discrete
-            add(clearing, to: backdrop)
+            add(clearing, to: backdrop, from: start)
         }
 
-        /// Shows the F without moving it, fading in and out over the same time, for Reduce Motion.
-        public func playStill() {
-            layoutIfNeeded()
+        /// - Parameter start: When it began, or `nil` to begin now.
+        private func addStill(from start: CFTimeInterval?) {
             let outlines = RibbonIntro(size: bounds.size).outlines(at: RibbonIntro.Beat.leave)
             let end = RibbonIntro.Beat.end
             for (part, shape) in parts where !part.isSheen {
@@ -84,15 +103,18 @@
                     0, NSNumber(value: RibbonIntro.Beat.first / end), NSNumber(value: RibbonIntro.Beat.leave / end),
                     NSNumber(value: RibbonIntro.Beat.reveal / end),
                 ]
-                add(fade, to: shape)
+                add(fade, to: shape, from: start)
             }
             let clearing = CAKeyframeAnimation(keyPath: "opacity")
             clearing.values = [1, 1, 0]
             clearing.keyTimes = [0, NSNumber(value: RibbonIntro.Beat.reveal / end), 1]
-            add(clearing, to: backdrop)
+            add(clearing, to: backdrop, from: start)
         }
 
-        private func add(_ animation: CAKeyframeAnimation, to layer: CALayer) {
+        private func add(_ animation: CAKeyframeAnimation, to layer: CALayer, from start: CFTimeInterval?) {
+            if let start {
+                animation.beginTime = layer.convertTime(start, from: nil)
+            }
             animation.duration = RibbonIntro.Beat.end
             animation.fillMode = .both
             animation.isRemovedOnCompletion = false
