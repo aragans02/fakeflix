@@ -63,6 +63,7 @@ public struct RootView: View {
         .modifier(JamUpkeep())
         .modifier(CarFavourites(favourites: musicFavourites))
         .appLock(lock)
+        .openingIntro(unless: { [session] in session.audio?.isPlaying == true })
         // Here rather than on the tabs, so a result tapped while the app is still starting isn't lost.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String {

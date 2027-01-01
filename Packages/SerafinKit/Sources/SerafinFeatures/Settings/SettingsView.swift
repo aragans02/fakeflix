@@ -10,6 +10,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppSession.self) private var session
     @AppStorage(Accent.storageKey) private var accent = Accent.standard
+    @AppStorage(OpeningIntro.key) private var playsIntro = true
 
     var body: some View {
         Form {
@@ -21,6 +22,13 @@ struct SettingsView: View {
                     } label: {
                         Label(AccentColourView.title, systemImage: "paintpalette")
                     }
+                }
+                Toggle(isOn: $playsIntro) {
+                    Label(
+                        String(
+                            localized: "Opening Animation", bundle: .module,
+                            comment: "Settings toggle: the animated F and its sound when Fakeflix opens."),
+                        systemImage: "sparkles.tv")
                 }
             }
             Section {
