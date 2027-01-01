@@ -107,8 +107,11 @@ struct LibraryView: View {
             Skeleton(.posterGrid(columnMinimum: columnWidth))
         case .failed(let message):
             FailureState(message: message) { Task { await model.reload(from: media) } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded where model.total == 0:
+            // Fills the page, so the heading stays at the top instead of sitting in the middle with the message.
             emptyState
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded:
             grid
         }
