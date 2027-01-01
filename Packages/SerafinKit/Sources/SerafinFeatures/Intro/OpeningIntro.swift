@@ -14,6 +14,9 @@ enum OpeningIntro {
     /// The setting's key in user defaults. It's on until turned off in Settings.
     static let key = "intro.isOn"
 
+    /// Whether it's on screen now, so Home's trailer can wait for it.
+    @MainActor fileprivate(set) static var isShowing = false
+
     static var isOn: Bool {
         UserDefaults.standard.object(forKey: key) as? Bool ?? true
     }
@@ -125,6 +128,7 @@ extension View {
             // Shown without becoming key, so the keyboard stays with the app.
             window.isHidden = false
             introWindow = window
+            OpeningIntro.isShowing = true
             loadSound()
         }
 
@@ -171,6 +175,7 @@ extension View {
             ending?.cancel()
             introWindow?.isHidden = true
             introWindow = nil
+            OpeningIntro.isShowing = false
             if let soundID {
                 // Stops it too, if it's still sounding.
                 AudioServicesDisposeSystemSoundID(soundID)
