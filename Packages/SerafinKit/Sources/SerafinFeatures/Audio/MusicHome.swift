@@ -681,7 +681,7 @@ import SwiftUI
                 }
                 #if targetEnvironment(macCatalyst)
                     .onGeometryChange(for: Bool.self) {
-                        $0.size.width >= 700
+                        $0.size.width >= 720
                     } action: {
                         fitsFour = $0
                     }
