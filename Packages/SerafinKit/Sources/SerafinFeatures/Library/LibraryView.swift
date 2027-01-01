@@ -35,7 +35,9 @@ struct ShortcutEmptyState: View {
 /// letter index along its edge.
 struct LibraryView: View {
     @State private var model: LibraryModel
-    @State private var position = ScrollPosition(idType: Int.self)
+    #if !targetEnvironment(macCatalyst)
+        @State private var position = ScrollPosition(idType: Int.self)
+    #endif
     @State private var jump: Task<Void, Never>?
     @Environment(\.media) private var media
     @Environment(MediaActions.self) private var actions
@@ -84,16 +86,14 @@ struct LibraryView: View {
             .task(id: ReloadKey(options: model.options, revision: actions.revision)) {
                 await model.reload(from: media)
             }
-            .onChange(of: model.options) {
-                #if targetEnvironment(macCatalyst)
-                    // Asked before the grid is there, it would open scrolled a little way down, under the menu.
-                    guard showsGrid else { return }
-                #endif
-                position.scrollTo(edge: .top)
-            }
+            #if !targetEnvironment(macCatalyst)
+                .onChange(of: model.options) { position.scrollTo(edge: .top) }
+            #endif
     }
 
     #if targetEnvironment(macCatalyst)
+        private static let headingID = "heading"
+
         private var showsGrid: Bool {
             if case .loaded = model.phase { true } else { false }
         }
@@ -124,11 +124,25 @@ struct LibraryView: View {
     }
 
     private var grid: some View {
+        #if targetEnvironment(macCatalyst)
+            // A scroll position keeps the first poster at the top when the grid reloads, which would push the heading
+            // above it under the menu.
+            ScrollViewReader { proxy in
+                page { letter in jumpTo(letter) { proxy.scrollTo($0, anchor: .top) } }
+                    .onChange(of: model.options) { proxy.scrollTo(Self.headingID, anchor: .top) }
+            }
+        #else
+            page { letter in jumpTo(letter) { position.scrollTo(id: $0, anchor: .top) } }
+                .scrollPosition($position)
+        #endif
+    }
+
+    private func page(jump: @escaping (String) -> Void) -> some View {
         let letters = model.indexLetters
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 #if targetEnvironment(macCatalyst)
-                    macHeader.padding(.bottom, Spacing.small)
+                    macHeader.padding(.bottom, Spacing.small).id(Self.headingID)
                     // In the same page as the posters, so the heading stays where it is as filters come and go.
                     if model.total == 0 {
                         emptyState
@@ -155,10 +169,9 @@ struct LibraryView: View {
         #else
             .contentMargins(.vertical, Spacing.small, for: .scrollContent)
         #endif
-        .scrollPosition($position)
         .overlay(alignment: .trailing) {
             if !letters.isEmpty {
-                LetterIndex(letters: letters, jump: jumpTo)
+                LetterIndex(letters: letters, jump: jump)
                     .padding(.vertical, Spacing.medium)
                     .padding(.trailing, Spacing.xxSmall)
             }
@@ -185,11 +198,11 @@ struct LibraryView: View {
 
     /// Scrolls to the titles under `letter`. A newer letter cancels the jump to an older one, so dragging along the
     /// index lands where the finger stops.
-    private func jumpTo(_ letter: String) {
+    private func jumpTo(_ letter: String, scroll: @escaping (Int) -> Void) {
         jump?.cancel()
         jump = Task {
             guard let index = await model.position(of: letter, from: media), !Task.isCancelled else { return }
-            position.scrollTo(id: index, anchor: .top)
+            scroll(index)
         }
     }
 
