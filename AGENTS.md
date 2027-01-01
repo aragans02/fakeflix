@@ -42,7 +42,7 @@ Downloads are Phase 4 in `docs/PLAN.md`, for 1.1, built on their own branch unti
 ### Getting a change to the iPhone (Fakeflix)
 
 1. Push the branch, then compile and test it on Aragan's Mac, in a throwaway clone, through Remote Control (Aragan's choice, 31 December 2026: GitHub is often short of Macs). GitHub tests only the scripts and the Jam service on every push. It builds the apps for the downloads alone, from `main` and `MacOS`, or any branch when asked with "Run workflow".
-2. Wait for that build and the package tests to pass before asking Aragan to install anything or merging into `main` or `MacOS`. If they haven't passed, say so. On GitHub, a job that ends as cancelled with no steps never got a Mac, which says nothing about the code; `retry.yml` starts the downloads' builds again every hour for a day.
+2. Wait for that build and the package tests to pass before asking Aragan to install anything or merging into `main` or `MacOS`. If they haven't passed, say so. On GitHub, a job that ends as cancelled with no steps never got a Mac, which says nothing about the code; `retry.yml` keeps starting the downloads' builds again for a day.
 3. Give Aragan one command: `scripts/iphone.sh <branch>`, with the full path to their folder. It moves the folder to the branch, builds, installs and prints the expiry date.
 
 Don't hand over patches or `git switch` and `git pull` commands; `scripts/update.sh` copes with whatever state the folder is in and keeps a backup. Change signing through Xcode or `Config/Local.xcconfig`, never in `project.yml`. After changing anything in `scripts/`, run `scripts/tests/update_test.sh` and `python3 -m unittest discover scripts/tests`.
