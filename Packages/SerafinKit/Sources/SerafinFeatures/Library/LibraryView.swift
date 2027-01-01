@@ -84,12 +84,18 @@ struct LibraryView: View {
             .task(id: ReloadKey(options: model.options, revision: actions.revision)) {
                 await model.reload(from: media)
             }
-            .onChange(of: model.options) { position.scrollTo(edge: .top) }
+            .onChange(of: model.options) {
+                #if targetEnvironment(macCatalyst)
+                    // Asked before the grid is there, it would open scrolled a little way down, under the menu.
+                    guard showsGrid else { return }
+                #endif
+                position.scrollTo(edge: .top)
+            }
     }
 
     #if targetEnvironment(macCatalyst)
         private var showsGrid: Bool {
-            if case .loaded = model.phase { model.total > 0 } else { false }
+            if case .loaded = model.phase { true } else { false }
         }
 
         private var macHeader: some View {
@@ -108,10 +114,10 @@ struct LibraryView: View {
         case .failed(let message):
             FailureState(message: message) { Task { await model.reload(from: media) } }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .loaded where model.total == 0:
-            // Fills the page, so the heading stays at the top instead of sitting in the middle with the message.
-            emptyState
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if !targetEnvironment(macCatalyst)
+            case .loaded where model.total == 0:
+                emptyState
+        #endif
         case .loaded:
             grid
         }
@@ -123,8 +129,17 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 0) {
                 #if targetEnvironment(macCatalyst)
                     macHeader.padding(.bottom, Spacing.small)
+                    // In the same page as the posters, so the heading stays where it is as filters come and go.
+                    if model.total == 0 {
+                        emptyState
+                            .frame(maxWidth: .infinity)
+                            .containerRelativeFrame(.vertical) { height, _ in height * 0.8 }
+                    } else {
+                        posters
+                    }
+                #else
+                    posters
                 #endif
-                posters
             }
         }
         // Margins rather than padding, so jumping to the top or to a letter lines up with the margins. Padding sits
