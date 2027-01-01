@@ -2,7 +2,7 @@
 # With --public it needs no local.env: every address is left empty, so the app asks for one, updates from nowhere and reports nothing.
 import json,os,re,sys
 from settings import load,fill,blank
-ORDER='config core api server cards profiles home browse details search player main'.split()
+ORDER='config core api server cards intro-sound intro profiles home browse details search player main'.split()
 public='--public' in sys.argv; args=[a for a in sys.argv[1:] if a!='--public']
 if public: fill=lambda text,env: blank(text)
 env=None if public else load()

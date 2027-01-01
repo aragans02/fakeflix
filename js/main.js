@@ -9,12 +9,19 @@
       h('div.btns', { z: 'row' }, h('button.btn.f', { onclick: () => { F.pop(); boot(); } }, 'Try again'), F.ownServer ? h('button.btn.f', { onclick: () => F.askServer() }, 'Change server') : null, h('button.btn.f', { onclick: F.exit }, 'Close app')));
     F.push(el, { onback: () => { F.exit(); return true; } }); F.focusFirst(el);
   };
-  const boot = async () => {
-    const splash = F.$('#splash'); splash.classList.remove('gone');
+  const first = async () => {
     if (F.ownServer && !F.savedServer()) F.askServer();
     else if (await F.connect()) F.who(); else offline();
-    splash.classList.add('gone');
     if (window.ffReady) window.ffReady();
+  };
+  let opened = false;
+  const boot = async () => {
+    const plays = !opened && F.introOn(); opened = true;
+    if (plays && F.ownServer && !F.savedServer()) { await F.intro(Promise.resolve()); return first(); }   // the address box brings up the TV's keyboard, so it comes after
+    if (plays) return F.intro(first());
+    const clear = F.still();
+    await first();
+    clear();
   };
 
   F.boot = boot;

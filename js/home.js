@@ -38,10 +38,14 @@
       const val = h('span', null, show(F.set[k]));
       return h('button.f', { onclick: () => { F.set[k] = step(F.set[k]); val.textContent = show(F.set[k]); } }, h('span', null, label), val);
     };
+    const opening = () => {
+      const val = h('span', null, onoff(F.introOn()));
+      return h('button.f', { onclick: () => { F.store.set('intro', !F.introOn()); val.textContent = onoff(F.introOn()); } }, h('span', null, 'Opening animation'), val);
+    };
     const el = h('div.settings', null, h('div.title', null, 'Settings'), h('div.list', { z: 'col' },
       row('Skip intros automatically', 'skipIntro'), row('Skip credits automatically', 'skipCredits'), row('Play the next episode automatically', 'nextEp'),
-      F.TRAILER_PAGE ? row('Trailers in the media bar', 'trailers') : null, row('Subtitle size', 'subSize', v => SIZES[v], v => (v + 1) % 3)),
-    h('p', null, `These settings are for ${F.me.name} on this TV. Connected to ${F.base.replace(/^https?:\/\//, '')}. Version ${F.VERSION}.`));
+      F.TRAILER_PAGE ? row('Trailers in the media bar', 'trailers') : null, row('Subtitle size', 'subSize', v => SIZES[v], v => (v + 1) % 3), opening()),
+    h('p', null, `The opening animation is for everyone on this TV. The other settings are for ${F.me.name} on this TV. Connected to ${F.base.replace(/^https?:\/\//, '')}. Version ${F.VERSION}.`));
     F.push(el, { onclose: () => { if (tabs.home) tabs.home._bar.restart(); } }); F.focusFirst(el);
   };
 

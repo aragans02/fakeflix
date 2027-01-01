@@ -15,8 +15,8 @@ button,input{font:inherit;color:inherit;border:0;background:none}
 #layers{pointer-events:none}.layer{pointer-events:auto;background:#000}
 .layer.sheet{background:rgba(0,0,0,.72)}
 .covered{visibility:hidden}
-#splash{position:absolute;left:0;top:0;width:1920px;height:1080px;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .35s;z-index:50}
-#splash img{height:260px}#splash.gone{opacity:0;pointer-events:none}
+#splash{position:absolute;left:0;top:0;width:1920px;height:1080px;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .35s,background-color .3s;z-index:50}
+#splash.clear{background-color:transparent}#splash.gone{opacity:0;pointer-events:none}
 #toast{position:absolute;left:50%;top:60px;transform:translate(-50%,-160px);background:#f2f2f4;color:#000;font-weight:600;padding:18px 36px;border-radius:40px;transition:transform .3s var(--ease);z-index:60;max-width:1300px}
 #toast.show{transform:translate(-50%,0)}
 

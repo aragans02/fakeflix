@@ -23,6 +23,7 @@ To update, download the newest file and install it again.
 - A profile picker, with Quick Connect so nobody has to type a password on the TV.
 - Automatic skipping of intros and credits, preview pictures while seeking, and a next episode countdown.
 - A media bar on Home (needs the Media Bar Enhanced plugin).
+- An opening animation with its own sound. Any button skips it, and Settings can turn it off.
 - Requests through Seerr, and 4K and HDR labels (both need the Jellyfin Enhanced plugin).
 
 ## What your server needs
@@ -68,7 +69,7 @@ Only needed if `config.xml`, `js/loader.js`, fonts or images change: raise the v
 - Optional trailer page: `server/install-trailer-page.sh` (same web folder; `--remove` undoes it). Without it the media bar shows still pictures and the Trailer button opens the YouTube app.
 
 ### Files
-`js/config.js` addresses, `js/server.js` asks for one in the public build, `js/core.js` remote and layers, `js/api.js` server calls, `js/player.js` AVPlay and the device profile, the rest are screens.
+`js/config.js` addresses, `js/server.js` asks for one in the public build, `js/core.js` remote and layers, `js/api.js` server calls, `js/player.js` AVPlay and the device profile, `js/intro.js` the opening animation (`js/intro-sound.js` is its sound), the rest are screens.
 
 ### Tests
 `test/record-fixtures.py` saves a read-only copy of library data, `test/mock.js` serves it on port 9000, `test/check-playback.py` asks the server how every file would play on the TV.
