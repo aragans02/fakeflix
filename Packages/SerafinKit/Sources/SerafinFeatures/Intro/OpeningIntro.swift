@@ -55,6 +55,9 @@ extension View {
 
         private let isBusy: @MainActor () -> Bool
         private var introWindow: UIWindow?
+        /// Black over the app's own window too. As the launch screen goes, iOS can show that window for a moment
+        /// without the one above it, which was a pale flash in light appearance.
+        private var underlay: UIView?
         private var soundID: SystemSoundID?
         private var ending: Task<Void, Never>?
 
@@ -125,7 +128,22 @@ extension View {
             // Shown without becoming key, so the keyboard stays with the app.
             window.isHidden = false
             introWindow = window
+            coverApp()
             loadSound()
+        }
+
+        private func coverApp() {
+            guard let appWindow = self.window else { return }
+            let black = UIView(frame: appWindow.bounds)
+            black.backgroundColor = .black
+            black.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            appWindow.addSubview(black)
+            underlay = black
+        }
+
+        private func uncoverApp() {
+            underlay?.removeFromSuperview()
+            underlay = nil
         }
 
         private func start() {
@@ -141,7 +159,12 @@ extension View {
                 AudioServicesPlaySystemSound(soundID)
             }
             ending = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(RibbonIntro.Beat.end))
+                // While the F is held, so the app is there underneath by the time the black clears, even if it's busy.
+                let uncover = RibbonIntro.Beat.leave - 1
+                try? await Task.sleep(for: .seconds(uncover))
+                guard !Task.isCancelled else { return }
+                self?.uncoverApp()
+                try? await Task.sleep(for: .seconds(RibbonIntro.Beat.end - uncover))
                 guard !Task.isCancelled else { return }
                 self?.finish()
             }
@@ -159,6 +182,7 @@ extension View {
 
         private func skip() {
             ending?.cancel()
+            uncoverApp()
             UIView.animate(withDuration: 0.2) { [introWindow] in
                 introWindow?.alpha = 0
             } completion: { [weak self] _ in
@@ -171,6 +195,7 @@ extension View {
             ending?.cancel()
             introWindow?.isHidden = true
             introWindow = nil
+            uncoverApp()
             if let soundID {
                 // Stops it too, if it's still sounding.
                 AudioServicesDisposeSystemSoundID(soundID)
