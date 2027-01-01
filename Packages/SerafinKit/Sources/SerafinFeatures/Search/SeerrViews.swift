@@ -352,6 +352,7 @@ struct RequestsView: View {
             #endif
         }
         .navigationTitle(String(localized: "Your Requests", bundle: .module, comment: "Screen title."))
+        .macInlineTitle()
         .refreshable { await load() }
         .task {
             // Downloads move on while the screen is open.

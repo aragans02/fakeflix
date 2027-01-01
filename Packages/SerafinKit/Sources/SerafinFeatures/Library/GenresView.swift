@@ -10,6 +10,7 @@ struct GenresView: View {
     var body: some View {
         content
             .navigationTitle(String(localized: "Genres", bundle: .module, comment: "Genres, as a heading or a label."))
+            .macInlineTitle()
             .task { await model.load(from: media) }
     }
 

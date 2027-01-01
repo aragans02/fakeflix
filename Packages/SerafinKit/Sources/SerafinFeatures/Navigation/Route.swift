@@ -159,6 +159,18 @@ extension View {
             self
         #endif
     }
+
+    /// Gives a list that can be pulled to refresh a small title on the Mac, and leaves it as it is elsewhere.
+    ///
+    /// A large title's height follows the list's scroll position, which follows the height of the bar. Going back to
+    /// such a list on the Mac, the app froze laying out the page over and over between the two.
+    func macInlineTitle() -> some View {
+        #if targetEnvironment(macCatalyst)
+            navigationBarTitleDisplayMode(.inline)
+        #else
+            self
+        #endif
+    }
 }
 
 #if targetEnvironment(macCatalyst)

@@ -17,6 +17,7 @@ import SwiftUI
         var body: some View {
             content
                 .navigationTitle(String(localized: "Imported Playlists", bundle: .module, comment: "Screen title."))
+                .macInlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
