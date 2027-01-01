@@ -14,16 +14,20 @@
 
         private var isBook: Bool { audio.kind == .audiobook }
 
+        /// The least room each side keeps: the lyrics, queue and volume buttons fill it on the right, and the title
+        /// and artist get what the cover and heart leave of it on the left. The scrubber shrinks first.
+        private let sideWidth: CGFloat = 290
+
         var body: some View {
             HStack(spacing: Spacing.medium) {
-                what.frame(maxWidth: .infinity, alignment: .leading)
+                what.frame(minWidth: sideWidth, maxWidth: .infinity, alignment: .leading)
                 VStack(spacing: 6) {
                     controls
                     MacScrubber(audio: audio)
                 }
-                .frame(minWidth: 280, maxWidth: 620)
+                .frame(minWidth: 240, maxWidth: 620)
                 .layoutPriority(1)
-                extras.frame(maxWidth: .infinity, alignment: .trailing)
+                extras.frame(minWidth: sideWidth, maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.horizontal, Spacing.medium)
             .frame(height: 80)
